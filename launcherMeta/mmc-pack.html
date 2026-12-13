@@ -23,13 +23,13 @@
         };
 
         function setPatch(name, component) {
-            files.set(`patches/${name}`, new JsonSource(component));
+            files.set(`patches/${name}.json`, new JsonSource(component));
         }
 
-        setPatch("org.lwjgl3.json", LWJGL3);
-        setPatch("net.minecraft.json", Minecraft);
-        setPatch("babric.intermediary.json", Intermediary);
-        setPatch("net.fabricmc.fabric-loader.json", FabricLoader);
+        setPatch("org.lwjgl3", LWJGL3);
+        setPatch("net.minecraft", Minecraft);
+        setPatch("babric.intermediary", Intermediary);
+        setPatch("net.fabricmc.fabric-loader", FabricLoader);
 
         files.set("mmc-pack.json", new JsonSource(PACK));
     </script>
