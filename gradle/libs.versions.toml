@@ -3,7 +3,7 @@ minecraft = "b1.7.3"
 nostalgia_mappings = "b1.7.3+build.47"
 fabric_loader = "0.19.3"
 
-asm = "9.10.1"
+asm = "9.11.1"
 lwjgl = "3.3.6"
 lwjgl_injector = "0.2.5.0"
 rhino = "1.9.1"
