@@ -1,6 +1,6 @@
 [versions]
 minecraft = "b1.7.3"
-nostalgia_mappings = "b1.7.3+build.47"
+nostalgia_mappings = "b1.7.3-ac.1"
 fabric_loader = "0.19.3"
 
 asm = "9.11.1"

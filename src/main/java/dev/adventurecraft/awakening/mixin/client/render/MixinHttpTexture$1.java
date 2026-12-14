@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.nio.charset.StandardCharsets;
 
-@Mixin(targets = "net/minecraft/class_130$1")
+@Mixin(targets = "net/minecraft/client/renderer/HttpTexture$1")
 public abstract class MixinHttpTexture$1 {
 
     @Shadow

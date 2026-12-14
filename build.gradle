@@ -76,10 +76,20 @@ babric {
 }
 
 repositories {
-    // Used for Nostalgia mappings.
-    maven {
-        name = "Wisp Forest"
-        url = "https://maven.wispforest.io"
+    // Used for Nostalgia mappings, from GitHub Releases on our fork.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "Nostalgia Mappings"
+                url = "https://github.com/Adventurecraft-Awakening/nostalgia-mappings/releases/download"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                    ivy "[revision]/ivy-[revision].xml"
+                }
+                metadataSources { ivyDescriptor() }
+            }
+        }
+        filter { includeModule "me.alphamode", "nostalgia" }
     }
 
     // Used for Brigadier.
