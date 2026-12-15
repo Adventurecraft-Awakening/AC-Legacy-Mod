@@ -8,6 +8,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.system.jni.JNINativeInterface;
 
+import javax.annotation.WillNotClose;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -21,7 +22,12 @@ import java.nio.channels.SeekableByteChannel;
 
 public class ImageLoader {
 
-    public static ImageBuffer load(ReadableByteChannel channel, ImageLoadOptions options)
+    /**
+     * Decodes an image. The channel is left open: closing it is up to the caller.
+     *
+     * @throws IOException if reading fails or the data is not an image stb_image can decode.
+     */
+    public static ImageBuffer load(@WillNotClose ReadableByteChannel channel, ImageLoadOptions options)
         throws IOException {
         var callbacks = STBIIOCallbacks.create().set(
             (user, data, size) -> {
@@ -87,8 +93,8 @@ public class ImageLoader {
                 metaBuffer.slice(1, 1),
                 metaBuffer.slice(2, 1),
                 targetChannels);
-            if (pixelBuffer == null && context.ioe != null) {
-                throw context.ioe;
+            if (pixelBuffer == null) {
+                throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason(), context.ioe);
             }
             return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
         } finally {
@@ -98,10 +104,12 @@ public class ImageLoader {
 
     public static ImageBuffer load(URL url, ImageLoadOptions options)
         throws IOException {
-        return load(Channels.newChannel(url.openStream()), options);
+        try (var stream = url.openStream()) {
+            return load(stream, options);
+        }
     }
 
-    public static ImageBuffer load(InputStream stream, ImageLoadOptions options)
+    public static ImageBuffer load(@WillNotClose InputStream stream, ImageLoadOptions options)
         throws IOException {
         return load(Channels.newChannel(stream), options);
     }
@@ -115,9 +123,6 @@ public class ImageLoader {
 
     private static ImageBuffer fromMeta(
         IntBuffer metaData, ByteBuffer pixelData, int desiredChannels, int bitDepth) {
-        if (pixelData == null) {
-            return null;
-        }
         int width = metaData.get(0);
         int height = metaData.get(1);
         int channels = desiredChannels != 0 ? desiredChannels : metaData.get(2);

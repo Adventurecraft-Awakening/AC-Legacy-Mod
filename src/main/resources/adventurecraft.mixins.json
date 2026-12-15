@@ -55,6 +55,7 @@
     "client.render.entity.block.MixinPistonRenderer",
     "client.renderer.entity.MixinArrowRenderer",
     "client.renderer.tileentity.MixinSignRenderer",
+    "client.resource.MixinDefaultTexturePack",
     "client.resource.MixinTexturePack",
     "client.resource.MixinZippedTexturePack",
     "client.sound.MixinSoundHelper",

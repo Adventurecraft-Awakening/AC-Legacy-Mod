@@ -28,6 +28,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -67,9 +70,16 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Unique private boolean strip;
     @Unique private HashMap<String, String> replacedTextures = new HashMap<>();
     @Unique private HashMap<String, AC_TextureAnimated> textureAnimations = new HashMap<>();
+    /** Images uploaded by {@link #getTexture(ImageBuffer)}, the counterpart to {@code loadedImages}. */
+    @Unique private final HashMap<Integer, ImageBuffer> loadedBuffers = new HashMap<>();
 
     @Shadow
     public abstract void releaseTexture(int id);
+
+    @Inject(method = "releaseTexture", at = @At("HEAD"))
+    private void releaseLoadedBuffer(int id, CallbackInfo ci) {
+        this.loadedBuffers.remove(id);
+    }
 
     @Overwrite
     public void loadTexture(BufferedImage image, int texId) {
@@ -211,6 +221,13 @@ public abstract class MixinTextureManager implements ExTextureManager {
         return id;
     }
 
+    @Override
+    public int getTexture(ImageBuffer image) {
+        int id = this.loadTexture(image);
+        this.loadedBuffers.put(id, image);
+        return id;
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public <T extends DynamicTexture> Stream<T> getTextureBinders(Class<T> type) {
@@ -273,11 +290,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
             throw new FileNotFoundException(name);
         }
         try (stream) {
-            ImageBuffer image = ImageLoader.load(stream, LOAD_RGBA_U8);
-            if (image == null) {
-                throw new IOException("Failed to decode \"" + name + "\".");
-            }
-            return image;
+            return ImageLoader.load(stream, LOAD_RGBA_U8);
         }
     }
 
@@ -347,14 +360,15 @@ public abstract class MixinTextureManager implements ExTextureManager {
             }
 
             this.loadTexture(image, id);
-
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to load texture \"{}\".", originalName, ex);
+            this.loadTexture(this.missingTex, id);
+        }
+        finally {
             this.strip = false;
             this.clamp = false;
             this.blur = false;
-        }
-        catch (IOException var8) {
-            var8.printStackTrace();
-            this.loadTexture(this.missingTex, id);
         }
     }
 
@@ -503,6 +517,9 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Overwrite
     public void reloadAll() {
         for (Map.Entry<Integer, BufferedImage> entry : this.loadedImages.entrySet()) {
+            this.loadTexture(entry.getValue(), entry.getKey());
+        }
+        for (Map.Entry<Integer, ImageBuffer> entry : this.loadedBuffers.entrySet()) {
             this.loadTexture(entry.getValue(), entry.getKey());
         }
 

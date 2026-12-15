@@ -3,8 +3,14 @@ package dev.adventurecraft.awakening.mixin.client.render;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.common.TextRect;
 import dev.adventurecraft.awakening.common.TextRendererState;
+import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
+import dev.adventurecraft.awakening.image.ImageBuffer;
+import dev.adventurecraft.awakening.image.ImageFormat;
+import dev.adventurecraft.awakening.image.ImageLoadOptions;
+import dev.adventurecraft.awakening.image.ImageLoader;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.layout.IntRect;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
@@ -15,7 +21,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.awt.image.BufferedImage;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.IntBuffer;
 
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
@@ -55,6 +65,76 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
         @Local(argsOnly = true) Textures texMan
     ) {
         return texMan.skins.selected.getResource(name);
+    }
+
+    // The constructor decodes the font with ImageIO into a BufferedImage, measures each glyph from
+    // its pixels and uploads it. Decode with ImageLoader instead: ImageIO.read returns null and the
+    // BufferedImage calls after it read from fontImage.
+
+    @Unique
+    private ImageBuffer fontImage;
+
+    @Redirect(
+        method = "<init>",
+        at = @At(
+            value = "INVOKE",
+            target = "Ljavax/imageio/ImageIO;read(Ljava/io/InputStream;)Ljava/awt/image/BufferedImage;",
+            remap = false
+        )
+    )
+    private BufferedImage readFontImage(InputStream stream, @Local(argsOnly = true) String name)
+        throws IOException {
+        if (stream == null) {
+            throw new FileNotFoundException(name);
+        }
+        try (stream) {
+            this.fontImage = ImageLoader.load(stream, ImageLoadOptions.withFormat(ImageFormat.RGBA_U8));
+        }
+        return null;
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getWidth()I", remap = false)
+    )
+    private int getFontImageWidth(BufferedImage image) {
+        return this.fontImage.getWidth();
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getHeight()I", remap = false)
+    )
+    private int getFontImageHeight(BufferedImage image) {
+        return this.fontImage.getHeight();
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getRGB(IIII[III)[I", remap = false)
+    )
+    private int[] getFontImagePixels(
+        BufferedImage image, int x, int y, int w, int h, int[] pixels, int offset, int scan
+    ) {
+        // Vanilla always reads whole rows into the start of the array.
+        if (offset != 0 || scan != w) {
+            throw new IllegalArgumentException("getRGB with offset " + offset + " and scan " + scan + " for width " + w);
+        }
+        this.fontImage.slice(new IntRect(x, y, w, h)).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        return pixels;
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Textures;getTexture(Ljava/awt/image/BufferedImage;)I"
+        )
+    )
+    private int uploadFontImage(Textures textures, BufferedImage image) {
+        int id = ((ExTextureManager) textures).getTexture(this.fontImage);
+        this.fontImage = null;
+        return id;
     }
 
     @Inject(

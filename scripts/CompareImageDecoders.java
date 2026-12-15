@@ -2,6 +2,7 @@ import dev.adventurecraft.awakening.image.ImageBuffer;
 import dev.adventurecraft.awakening.image.ImageFormat;
 import dev.adventurecraft.awakening.image.ImageLoadOptions;
 import dev.adventurecraft.awakening.image.ImageLoader;
+import dev.adventurecraft.awakening.layout.IntRect;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -56,10 +57,12 @@ public class CompareImageDecoders {
         int h = awt.getHeight();
         int[] expected = awt.getRGB(0, 0, w, h, null, 0, w);
 
-        ImageBuffer stb = ImageLoader.load(
-            new ByteArrayInputStream(bytes), ImageLoadOptions.withFormat(ImageFormat.RGBA_U8));
-        if (stb == null) {
-            System.out.printf("%s: ImageLoader could not decode it%n", name);
+        ImageBuffer stb;
+        try {
+            stb = ImageLoader.load(new ByteArrayInputStream(bytes), ImageLoadOptions.withFormat(ImageFormat.RGBA_U8));
+        }
+        catch (IOException ex) {
+            System.out.printf("%s: ImageLoader could not decode it: %s%n", name, ex.getMessage());
             return false;
         }
         if (stb.getWidth() != w || stb.getHeight() != h) {
@@ -68,6 +71,19 @@ public class CompareImageDecoders {
         }
         int[] actual = new int[w * h];
         stb.copyTo(IntBuffer.wrap(actual), ImageFormat.BGRA_U8);
+
+        // ImageBuffer.slice stands in for getRGB on a region in vanilla code: check one off the origin,
+        // touching the bottom-right corner, where the view's last row is shorter than its stride.
+        int rx = w / 4, ry = h / 4, rw = w - rx, rh = h - ry;
+        if (rw > 0 && rh > 0) {
+            int[] awtRegion = awt.getRGB(rx, ry, rw, rh, null, 0, rw);
+            int[] stbRegion = new int[rw * rh];
+            stb.slice(new IntRect(rx, ry, rw, rh)).copyTo(IntBuffer.wrap(stbRegion), ImageFormat.BGRA_U8);
+            if (!java.util.Arrays.equals(awtRegion, stbRegion)) {
+                System.out.printf("%s: slice (%d, %d, %d, %d) differs from getRGB%n", name, rx, ry, rw, rh);
+                return false;
+            }
+        }
 
         int diffs = 0;
         int first = -1;

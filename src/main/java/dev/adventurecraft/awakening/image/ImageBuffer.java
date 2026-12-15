@@ -33,13 +33,15 @@ public final class ImageBuffer {
             ));
         }
 
-        final int size = stride * height;
+        // The last row only needs room for its pixels, so a view of a region (see slice) fits.
+        final int size = height == 0 ? 0 : stride * (height - 1) + minStride;
         if (buffer.remaining() < size) {
             throw new IllegalArgumentException(String.format(
-                "'buffer' size (%d) is less than bounds (%d * %d = %d).",
+                "'buffer' size (%d) is less than bounds (%d * (%d - 1) + %d = %d).",
                 buffer.remaining(),
                 stride,
                 height,
+                minStride,
                 size
             ));
         }
@@ -79,8 +81,26 @@ public final class ImageBuffer {
         return this.buffer;
     }
 
+    /** The pixels of one row, without the padding up to the stride. */
     public ByteBuffer getRowSlice(int y) {
-        return this.buffer.slice(y * this.stride, this.stride).order(ByteOrder.nativeOrder());
+        int rowSize = this.format.getByteStride(this.width);
+        return this.buffer.slice(y * this.stride, rowSize).order(ByteOrder.nativeOrder());
+    }
+
+    /**
+     * A view of a region of this image, sharing its buffer and stride.
+     */
+    public ImageBuffer slice(IntRect rect) {
+        if (rect.x < 0 || rect.y < 0 || rect.w < 0 || rect.h < 0 ||
+            rect.x + rect.w > this.width || rect.y + rect.h > this.height) {
+            throw new IndexOutOfBoundsException(String.format(
+                "Region (%d, %d, %d, %d) is outside the image (%d x %d).",
+                rect.x, rect.y, rect.w, rect.h, this.width, this.height
+            ));
+        }
+        int start = rect.y * this.stride + this.format.getByteStride(rect.x);
+        int size = rect.h == 0 ? 0 : this.stride * (rect.h - 1) + this.format.getByteStride(rect.w);
+        return new ImageBuffer(this.buffer.slice(start, size), rect.w, rect.h, this.stride, this.format);
     }
 
     public void copyTo(ImageBuffer dst, IntPoint dstPoint, IntPoint srcPoint, Size size) {

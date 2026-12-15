@@ -1,12 +1,26 @@
 package dev.adventurecraft.awakening.mixin.client.render;
 
+import dev.adventurecraft.awakening.image.ImageBuffer;
+import dev.adventurecraft.awakening.image.ImageFormat;
+import dev.adventurecraft.awakening.image.ImageLoadOptions;
+import dev.adventurecraft.awakening.image.ImageLoader;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.layout.IntRect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ptexture.CompassTexture;
 import net.minecraft.util.Vec3i;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+import java.awt.image.BufferedImage;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.net.URL;
+import java.nio.IntBuffer;
 
 @Mixin(CompassTexture.class)
 public class MixinCompassTexture extends MixinTextureBinder {
@@ -22,6 +36,44 @@ public class MixinCompassTexture extends MixinTextureBinder {
 
     @Shadow
     private double rot;
+
+    // The constructor decodes its images with ImageIO and copies pixels out with getRGB.
+    // Decode with ImageLoader instead: ImageIO.read returns null and getRGB reads from loadedImage.
+
+    @Unique
+    private ImageBuffer loadedImage;
+
+    @Redirect(
+        method = "<init>",
+        at = @At(
+            value = "INVOKE",
+            target = "Ljavax/imageio/ImageIO;read(Ljava/net/URL;)Ljava/awt/image/BufferedImage;",
+            remap = false
+        )
+    )
+    private BufferedImage readImage(URL url)
+        throws IOException {
+        if (url == null) {
+            throw new FileNotFoundException("image of " + this.getClass().getSimpleName());
+        }
+        this.loadedImage = ImageLoader.load(url, ImageLoadOptions.withFormat(ImageFormat.RGBA_U8));
+        return null;
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getRGB(IIII[III)[I", remap = false)
+    )
+    private int[] getImagePixels(BufferedImage image, int x, int y, int w, int h, int[] pixels, int offset, int scan) {
+        // Each image is read once, so let it go right away.
+        // Vanilla always reads whole rows into the start of the array.
+        if (offset != 0 || scan != w) {
+            throw new IllegalArgumentException("getRGB with offset " + offset + " and scan " + scan + " for width " + w);
+        }
+        this.loadedImage.slice(new IntRect(x, y, w, h)).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        this.loadedImage = null;
+        return pixels;
+    }
 
     @Overwrite
     public void tick() {
