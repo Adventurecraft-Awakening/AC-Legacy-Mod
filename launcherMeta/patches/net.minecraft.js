@@ -26,10 +26,10 @@ const Minecraft = {
         new Library("com.mojang:brigadier:1.3.10", "https://libraries.minecraft.net"),
 
         repos.maven.lib("net.minecrell:terminalconsoleappender:1.3.0"),
-        repos.maven.lib("org.slf4j:slf4j-api:1.8.0-beta4"),
-        repos.maven.lib("org.apache.logging.log4j:log4j-slf4j18-impl:2.18.0"),
-        repos.maven.lib("org.apache.logging.log4j:log4j-api:2.18.0"),
-        repos.maven.lib("org.apache.logging.log4j:log4j-core:2.18.0"),
+        repos.maven.lib("org.slf4j:slf4j-api:2.0.20"),
+        repos.maven.lib("org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"),
+        repos.maven.lib("org.apache.logging.log4j:log4j-api:2.26.1"),
+        repos.maven.lib("org.apache.logging.log4j:log4j-core:2.26.1"),
 
         repos.maven.lib("org.apache.commons:commons-lang3:3.17.0"),
         repos.maven.lib("com.google.guava:guava:33.4.0-jre"),
