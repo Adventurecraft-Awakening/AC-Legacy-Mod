@@ -317,9 +317,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
         setGLAttribute(SDLVideo.SDL_GL_CONTEXT_FLAGS, contextFlags);
 
-        // GLFW_COCOA_RETINA_FRAMEBUFFER = false needs no SDL counterpart: SDL only gives a
-        // window a high-density framebuffer with SDL_WINDOW_HIGH_PIXEL_DENSITY, which
-        // Display.create does not pass.
+        // GLFW_COCOA_RETINA_FRAMEBUFFER = false needs no SDL counterpart: Display.create only
+        // asks for a high-density framebuffer with -Dorg.lwjgl.opengl.Display.enableHighDPI=true.
 
         var pixelFormat = new PixelFormat();
         try {
@@ -329,6 +328,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
             ACMod.LOGGER.warn("Error setting MSAA {}x: ", sampleCount, ex);
             this.createDisplay(pixelFormat, false);
         }
+
+        // The loading screens draw at width x height before the first resize check; with a
+        // high-density framebuffer the display is larger than the size Minecraft started with.
+        this.width = Display.getWidth();
+        this.height = Display.getHeight();
 
         var caps = GLContext.getCapabilities();
         Config.logOpenGlCaps(caps);
