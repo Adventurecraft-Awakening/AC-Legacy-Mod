@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
 import dev.adventurecraft.awakening.client.gui.EditSelection;
+import dev.adventurecraft.awakening.client.gui.TextInputArea;
 import dev.adventurecraft.awakening.common.ClipboardHandler;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
@@ -297,6 +298,19 @@ public class AC_EditBox extends GuiComponent {
             }
         }
         state.end();
+
+        this.reportTextInputArea(font);
+    }
+
+    /** Tells the IME where this box is being edited, while it has focus. */
+    private void reportTextInputArea(Font font) {
+        EditSelection sel = this.selection;
+        if (sel == null) {
+            return;
+        }
+        int caretX = this.getValueRenderPoint().x
+            + ((ExTextRenderer) font).measureText(this.value, 0, sel.end()).width();
+        TextInputArea.report(this.rect.asFloat(), caretX);
     }
 
     public IntPoint getValueRenderPoint() {
