@@ -103,6 +103,10 @@ repositories {
         name = "Jitpack"
         url = "https://jitpack.io"
     }
+
+    mavenLocal {
+        content { includeGroup "com.github.Adventurecraft-Awakening" }
+    }
 }
 
 static String getOsArchSuffix() {
