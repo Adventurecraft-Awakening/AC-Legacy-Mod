@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.mixin.client.texture;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gl.*;
 import dev.adventurecraft.awakening.client.render.AC_TextureBinder;
+import dev.adventurecraft.awakening.client.render.MissingTexture;
 import dev.adventurecraft.awakening.common.AC_TextureAnimated;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
@@ -24,14 +25,19 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GLContext;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.awt.Color;
+import java.awt.Graphics;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.ByteBuffer;
@@ -62,7 +68,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Shadow private List<DynamicTexture> dynamicTextures;
     @Shadow private boolean clamp;
     @Shadow private boolean blur;
-    @Shadow private BufferedImage missingTex;
     @Shadow private Map<String, HttpTexture> htt;
     @Shadow private HashMap<String, int[]> pixelMap;
     @Shadow private HashMap<Integer, BufferedImage> loadedImages;
@@ -72,6 +77,40 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Unique private HashMap<String, AC_TextureAnimated> textureAnimations = new HashMap<>();
     /** Images uploaded by {@link #getTexture(ImageBuffer)}, the counterpart to {@code loadedImages}. */
     @Unique private final HashMap<Integer, ImageBuffer> loadedBuffers = new HashMap<>();
+
+    // The constructor draws vanilla's missingTex with Java2D. Skip every step of it; missingTex stays null.
+
+    // A @Redirect of NEW may not return null, so wrap it instead and never call the original.
+    @WrapOperation(method = "<init>", at = @At(value = "NEW", target = "java/awt/image/BufferedImage", remap = false))
+    private BufferedImage skipMissingTexImage(int width, int height, int type, Operation<BufferedImage> original) {
+        return null;
+    }
+
+    @Redirect(method = "<init>", at = @At(
+        value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getGraphics()Ljava/awt/Graphics;", remap = false))
+    private Graphics skipMissingTexGraphics(BufferedImage image) {
+        return null;
+    }
+
+    @Redirect(method = "<init>", at = @At(
+        value = "INVOKE", target = "Ljava/awt/Graphics;setColor(Ljava/awt/Color;)V", remap = false))
+    private void skipMissingTexColor(Graphics graphics, Color color) {
+    }
+
+    @Redirect(method = "<init>", at = @At(
+        value = "INVOKE", target = "Ljava/awt/Graphics;fillRect(IIII)V", remap = false))
+    private void skipMissingTexFill(Graphics graphics, int x, int y, int width, int height) {
+    }
+
+    @Redirect(method = "<init>", at = @At(
+        value = "INVOKE", target = "Ljava/awt/Graphics;drawString(Ljava/lang/String;II)V", remap = false))
+    private void skipMissingTexText(Graphics graphics, String text, int x, int y) {
+    }
+
+    @Redirect(method = "<init>", at = @At(
+        value = "INVOKE", target = "Ljava/awt/Graphics;dispose()V", remap = false))
+    private void skipMissingTexDispose(Graphics graphics) {
+    }
 
     @Shadow
     public abstract void releaseTexture(int id);
@@ -263,9 +302,8 @@ public abstract class MixinTextureManager implements ExTextureManager {
         }
         catch (IOException ex) {
             ACMod.LOGGER.error("Failed to read pixels of \"{}\".", name, ex);
-            ImageBuffer missing = ImageBuffer.from(this.missingTex);
-            pixels = new int[missing.getWidth() * missing.getHeight()];
-            missing.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+            pixels = new int[MissingTexture.IMAGE.getWidth() * MissingTexture.IMAGE.getHeight()];
+            MissingTexture.IMAGE.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
         }
         this.pixelMap.put(name, pixels);
         return pixels;
@@ -351,7 +389,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
             }
 
             if (image == null) {
-                image = ImageBuffer.from(this.missingTex);
+                image = MissingTexture.IMAGE;
             }
 
             if (this.strip) {
@@ -363,7 +401,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
         }
         catch (IOException ex) {
             ACMod.LOGGER.error("Failed to load texture \"{}\".", originalName, ex);
-            this.loadTexture(this.missingTex, id);
+            this.loadTexture(MissingTexture.IMAGE, id);
         }
         finally {
             this.strip = false;
