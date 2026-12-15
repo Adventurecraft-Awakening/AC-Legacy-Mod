@@ -321,10 +321,17 @@ public abstract class MixinMob extends MixinEntity implements ExMob {
         if (this.getIsFlying()) {
             double speed = Math.sqrt(xInput * xInput + zInput * zInput);
             double xRot = Math.toRadians(this.xRot);
-            double yVel = (double) (-0.1F * zInput) * Math.sin(xRot) * Math.min(speed, 1.0D);
-
-            this.yd += yVel;
             double flySpeed = this.getFlightSpeed() * 0.1;
+
+            double yVel = (double) (-0.1F * zInput) * Math.sin(xRot) * Math.min(speed, 1.0D);
+            if (this.isSneaking()) {
+                yVel = -flySpeed;
+            }
+            else if (this.jumping) {
+                yVel = flySpeed;
+            }
+            this.yd += yVel;
+
             float inputSpeed = (float) (flySpeed * (Math.abs(zInput * Math.cos(xRot)) + Math.abs(xInput)));
             this.moveRelative(xInput, zInput, inputSpeed);
             this.move(this.xd, this.yd, this.zd);
