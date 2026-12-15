@@ -89,6 +89,10 @@ import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 // TODO: clear RegionFileCache on world exit to not keep file handles alive
 
@@ -200,6 +204,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
 
     @Unique private String loadingStep;
     @Unique private long loadingStepStart;
+    /** SoundEngine.init(options), running on its own thread while init() loads the rest. */
+    @Unique private FutureTask<Void> soundEngineInit;
 
     @Overwrite(remap = false)
     public static void main(String[] args) {
@@ -446,7 +452,55 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void init_stepSound(CallbackInfo ci) {
-        this.setLoadingStep("Starting sound engine");
+        this.setLoadingStep("Waiting for sound engine");
+    }
+
+    /**
+     * Starts the sound engine as soon as options exist. Most of its startup is OpenAL opening
+     * the audio device (~130 ms, on paulscode's command thread), which can overlap with main thread.
+     */
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;options:Lnet/minecraft/client/Options;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_startSoundEngine(CallbackInfo ci) {
+        SoundEngine engine = this.soundEngine;
+        Options options = this.options;
+        this.soundEngineInit = new FutureTask<>(() -> engine.init(options), null);
+        var thread = new Thread(this.soundEngineInit, "Sound engine init");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /**
+     * Wait for the sound engine where init() used to start it,
+     * so everything after sees the same state as before, including static fields.
+     */
+    @Redirect(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_waitForSoundEngine(SoundEngine engine, Options options) {
+        try {
+            this.soundEngineInit.get(50, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while waiting for the sound engine", e);
+        } catch (ExecutionException e) {
+            throw new RuntimeException("Starting the sound engine failed", e.getCause());
+        }
+        catch (TimeoutException e) {
+            throw new RuntimeException("Sound engine timed out", e);
+        }
+        this.soundEngineInit = null;
     }
 
     @Inject(
