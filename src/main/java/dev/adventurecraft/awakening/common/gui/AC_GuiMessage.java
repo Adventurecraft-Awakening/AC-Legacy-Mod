@@ -1,24 +1,41 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMessage;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
 
 public class AC_GuiMessage extends Screen {
 
+    private static final String MESSAGE_LABEL = "Message:";
+
     private AC_TileEntityMessage msg;
     private int page;
+    private AC_EditBox messageBox;
 
     public AC_GuiMessage(AC_TileEntityMessage msg) {
         this.msg = msg;
     }
 
     public void init() {
+        Keyboard.enableRepeatEvents(true);
+
+        int boxX = 4 + this.font.width(MESSAGE_LABEL) + 4;
+        var rect = new IntRect(boxX, 2, this.width - boxX - 4, 16);
+        if (this.messageBox == null) {
+            this.messageBox = new AC_EditBox(rect, this.msg.message);
+            this.messageBox.setActive(true);
+        }
+        else {
+            this.messageBox.setRect(rect);
+        }
+
         ArrayList<String> soundList = ((ExWorld) msg.level).getSoundList();
 
         int soundsPerPage = 3 * ((this.height - 60) / 20);
@@ -64,29 +81,42 @@ public class AC_GuiMessage extends Screen {
     }
 
     @Override
+    public void removed() {
+        Keyboard.enableRepeatEvents(false);
+    }
+
+    @Override
+    public void tick() {
+        // The only text field: keep it focused (Enter would otherwise unfocus it).
+        this.messageBox.setActive(true);
+        this.messageBox.tick();
+    }
+
+    @Override
     protected void keyPressed(char ch, int key) {
         super.keyPressed(ch, key);
 
-        String message = this.msg.message;
-        if (key == 14 && !message.isEmpty()) {
-            message = message.substring(0, message.length() - 1);
-        }
-
-        if (SharedConstants.acceptableLetters.indexOf(ch) >= 0) {
-            message = message + ch;
-        }
-
+        this.messageBox.charTyped(ch, key);
+        String message = this.messageBox.getValue();
         if (!this.msg.message.equals(message)) {
             this.msg.message = message;
             this.msg.setChanged();
         }
     }
 
+    @Override
+    protected void mouseClicked(int mouseX, int mouseY, int button) {
+        super.mouseClicked(mouseX, mouseY, button);
+        this.messageBox.clicked(mouseX, mouseY, button);
+        this.messageBox.setActive(true); // clicking a button must not unfocus the only text field
+    }
+
     public void render(int mouseX, int mouseY, float deltaTime) {
         this.renderBackground();
 
         int color = 14737632;
-        this.drawString(this.font, String.format("Message: '%s'", this.msg.message), 4, 4, color);
+        this.drawString(this.font, MESSAGE_LABEL, 4, 6, color);
+        this.messageBox.render(this.font);
 
         if (!this.msg.sound.isEmpty()) {
             this.drawString(this.font, String.format("Sound: %s", this.msg.sound), 4, 24, color);
