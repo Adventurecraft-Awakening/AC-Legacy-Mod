@@ -59,6 +59,7 @@
     "client.resource.MixinZippedTexturePack",
     "client.sound.MixinSoundHelper",
     "client.sound.MixinSoundMap",
+    "client.sound.MixinSoundSystem",
     "client.util.MixinCamera",
     "client.util.MixinFrustum",
     "client.util.MixinMouseHelper",
