@@ -1,15 +1,12 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import java.awt.Desktop;
-import java.awt.Desktop.Action;
-import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
-
+import dev.adventurecraft.awakening.ACMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.OptionButton;
 import net.minecraft.client.gui.screens.Screen;
+import org.lwjgl.LWJGLException;
+import org.lwjgl.Sys;
 
 public class AC_GuiUrlRequest extends Screen {
     private String url;
@@ -34,19 +31,22 @@ public class AC_GuiUrlRequest extends Screen {
 
     protected void buttonClicked(Button var1) {
         if (var1.id == 0) {
-            Desktop var2 = Desktop.getDesktop();
-            if (var2.isSupported(Action.BROWSE)) {
+            if (!isWebUrl(this.url)) {
+                ACMod.LOGGER.warn("Refusing to open \"{}\": only http and https URLs are allowed.", this.url);
+            } else {
                 try {
-                    var2.browse(new URI(this.url));
-                } catch (IOException var4) {
-                    var4.printStackTrace();
-                } catch (URISyntaxException var5) {
-                    var5.printStackTrace();
+                    Sys.openUrlOrThrow(this.url);
+                } catch (LWJGLException e) {
+                    ACMod.LOGGER.warn(e.getMessage());
                 }
             }
         }
 
         this.minecraft.setScreen(null);
+    }
+
+    private static boolean isWebUrl(String url) {
+        return url.regionMatches(true, 0, "http://", 0, 7) || url.regionMatches(true, 0, "https://", 0, 8);
     }
 
     public void render(int mouseX, int mouseY, float tick) {
