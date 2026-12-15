@@ -37,6 +37,7 @@ import net.fabricmc.loader.impl.util.Arguments;
 import net.minecraft.client.*;
 import net.minecraft.client.gamemode.CreativeMode;
 import net.minecraft.client.gamemode.GameMode;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -111,6 +112,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow public volatile boolean running;
     @Shadow public GameMode gameMode;
     @Shadow public Textures textures;
+    @Shadow public Font font;
     @Shadow public Screen screen;
 
     @Shadow
@@ -195,6 +197,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Unique ScriptVec3 lastBlockHit;
     @Unique private GLDevice glDevice;
     @Unique private BlockAllocator chunkBlockAllocator;
+
+    @Unique private String loadingStep;
+    @Unique private long loadingStepStart;
 
     @Overwrite(remap = false)
     public static void main(String[] args) {
@@ -385,11 +390,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("TAIL")
     )
     private void postInit(CallbackInfo ci) {
+        this.setLoadingStep("Loading terrain textures");
         this.textures.loadTexture("/terrain.png");
         this.textures.loadTexture("/terrain2.png");
         this.textures.loadTexture("/terrain3.png");
 
+        this.setLoadingStep("Starting script engine");
         ContextFactory.initGlobal(new Script.CustomContextFactory());
+
+        this.setLoadingStep(null);
 
         if (WikiAssetExporter.isEnabled()) {
             String output = System.getProperty(WikiAssetExporter.OUTPUT_PROPERTY);
@@ -405,6 +414,75 @@ public abstract class MixinMinecraft implements ExMinecraft {
                 throw new UncheckedIOException("Failed to export wiki render assets", e);
             }
             this.running = false;
+        }
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;font:Lnet/minecraft/client/gui/Font;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_stepColorMaps(CallbackInfo ci) {
+        this.setLoadingStep("Loading color maps");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/GameRenderer")
+    )
+    private void init_stepRenderers(CallbackInfo ci) {
+        this.setLoadingStep("Creating renderers");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_stepSound(CallbackInfo ci) {
+        this.setLoadingStep("Starting sound engine");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Textures;addDynamicTexture(Lnet/minecraft/client/renderer/ptexture/DynamicTexture;)V",
+            ordinal = 0
+        )
+    )
+    private void init_stepAnimatedTextures(CallbackInfo ci) {
+        this.setLoadingStep("Loading animated textures");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/LevelRenderer")
+    )
+    private void init_stepLevelRenderer(CallbackInfo ci) {
+        this.setLoadingStep("Creating level renderer");
+    }
+
+    /**
+     * Logs how long the previous step took, then shows the logo screen with the new step.
+     * The redraw also lets the display handle window events while init() runs.
+     */
+    @Unique
+    private void setLoadingStep(String step) {
+        long now = System.nanoTime();
+        if (this.loadingStep != null) {
+            ACMod.LOGGER.info("{} took {} ms", this.loadingStep, (now - this.loadingStepStart) / 1_000_000);
+        }
+        this.loadingStep = step;
+        this.loadingStepStart = now;
+        if (step != null) {
+            this.renderLoadingScreen();
         }
     }
 
@@ -592,7 +670,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void addEarlierLoadingScreen(CallbackInfo ci) {
-        this.renderLoadingScreen();
+        // No text yet: the font is the first thing loaded.
+        this.setLoadingStep("Loading font");
     }
 
     @Redirect(
@@ -605,6 +684,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
     )
     private void updateDisplayAfterLoad()
         throws LWJGLException {
+        if (this.loadingStep != null && this.font != null) {
+            var size = new ScreenSizeCalculator(this.options, this.width, this.height);
+            int x = (size.getWidth() - this.font.width(this.loadingStep)) / 2;
+            this.font.draw(this.loadingStep, x, size.getHeight() - 16, 0x404040);
+        }
         Display.update(false);
     }
 
