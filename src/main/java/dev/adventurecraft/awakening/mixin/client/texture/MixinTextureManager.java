@@ -28,10 +28,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -65,6 +61,8 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Shadow private boolean blur;
     @Shadow private BufferedImage missingTex;
     @Shadow private Map<String, HttpTexture> htt;
+    @Shadow private HashMap<String, int[]> pixelMap;
+    @Shadow private HashMap<Integer, BufferedImage> loadedImages;
 
     @Unique private boolean strip;
     @Unique private HashMap<String, String> replacedTextures = new HashMap<>();
@@ -227,6 +225,60 @@ public abstract class MixinTextureManager implements ExTextureManager {
             throw new FileNotFoundException(name);
         }
         return ImageLoader.load(stream, LOAD_RGBA_U8);
+    }
+
+    /**
+     * Reads the pixels of a texture pack image as ARGB, for code that samples them on the CPU,
+     * such as the water, grass and foliage color maps.
+     */
+    @Overwrite
+    public int[] getPixels(String name) {
+        int[] cached = this.pixelMap.get(name);
+        if (cached != null) {
+            return cached;
+        }
+
+        int[] pixels;
+        try {
+            ImageBuffer image = this.readPixelImage(name);
+            pixels = new int[image.getWidth() * image.getHeight()];
+            image.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to read pixels of \"{}\".", name, ex);
+            ImageBuffer missing = ImageBuffer.from(this.missingTex);
+            pixels = new int[missing.getWidth() * missing.getHeight()];
+            missing.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        }
+        this.pixelMap.put(name, pixels);
+        return pixels;
+    }
+
+    @Unique
+    private ImageBuffer readPixelImage(String name)
+        throws IOException {
+        // The %clamp% and %blur% prefixes only change how a texture is sampled, not its pixels.
+        if (name.startsWith("%clamp%")) {
+            name = name.substring(7);
+        }
+        else if (name.startsWith("%blur%")) {
+            name = name.substring(6);
+        }
+        else if (name.startsWith("##")) {
+            throw new IOException("Strip textures (\"##\") are not supported here.");
+        }
+
+        InputStream stream = this.skins.selected.getResource(name);
+        if (stream == null) {
+            throw new FileNotFoundException(name);
+        }
+        try (stream) {
+            ImageBuffer image = ImageLoader.load(stream, LOAD_RGBA_U8);
+            if (image == null) {
+                throw new IOException("Failed to decode \"" + name + "\".");
+            }
+            return image;
+        }
     }
 
     @Overwrite
@@ -448,28 +500,16 @@ public abstract class MixinTextureManager implements ExTextureManager {
         return Rgba.crispBlend(L, R);
     }
 
-    @Redirect(
-        method = "reloadAll",
-        at = @At(
-            value = "FIELD",
-            target = "Lnet/minecraft/client/renderer/Textures;idMap:Ljava/util/HashMap;"
-        )
-    )
-    private HashMap<String, Integer> useEmptySetForTextureReload(Textures instance) {
-        // TODO: why? add docs!
-        return new HashMap<>();
-    }
+    @Overwrite
+    public void reloadAll() {
+        for (Map.Entry<Integer, BufferedImage> entry : this.loadedImages.entrySet()) {
+            this.loadTexture(entry.getValue(), entry.getKey());
+        }
 
-    @Inject(
-        method = "reloadAll",
-        at = @At(
-            value = "FIELD",
-            target = "Lnet/minecraft/client/renderer/Textures;idMap:Ljava/util/HashMap;",
-            shift = At.Shift.BEFORE,
-            ordinal = 0
-        )
-    )
-    private void useCustomTextureReload(CallbackInfo ci) {
+        for (HttpTexture texture : this.htt.values()) {
+            texture.isLoaded = false;
+        }
+
         var httpIds = this.htt.values().stream().map(t -> t.id).collect(Collectors.toSet());
 
         // TODO: why? add docs!
@@ -480,6 +520,23 @@ public abstract class MixinTextureManager implements ExTextureManager {
                 continue;
             }
             this.loadTexture(id, key);
+        }
+
+        // Fill the arrays in place: callers such as GrassColor keep a reference to them.
+        for (Map.Entry<String, int[]> entry : this.pixelMap.entrySet()) {
+            String name = entry.getKey();
+            int[] pixels = entry.getValue();
+            try {
+                ImageBuffer image = this.readPixelImage(name);
+                if (image.getWidth() * image.getHeight() != pixels.length) {
+                    throw new IOException(String.format(
+                        "Image is %dx%d but must have %d pixels.", image.getWidth(), image.getHeight(), pixels.length));
+                }
+                image.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+            }
+            catch (IOException ex) {
+                ACMod.LOGGER.error("Failed to reload pixels of \"{}\".", name, ex);
+            }
         }
     }
 
