@@ -2,6 +2,8 @@ package dev.adventurecraft.awakening.image;
 
 import org.lwjgl.stb.STBIWriteCallback;
 import org.lwjgl.stb.STBImageWrite;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.jni.JNINativeInterface;
 
 import javax.annotation.WillNotClose;
 import java.io.IOException;
@@ -18,16 +20,34 @@ public final class ImageWriter {
     //  (sub sp, sp, #0xb0; stp x28, x27, [sp, #0x50]), so it points at the function's code and
     //  writing a callback there would write into read-only code. Fix the binding upstream.
 
+    // Created once: a callback becomes a native upcall stub that is never freed, and the lambda
+    // captures nothing (every write passes its ChannelContext as the user pointer).
+    // stb calls back with chunks of the encoded file; an exception cannot cross native,
+    // so keep the first one and skip the remaining chunks.
+    private static final STBIWriteCallback CALLBACK = STBIWriteCallback.create((user, data, size) -> {
+        ChannelContext context = MemoryUtil.memGlobalRefToObject(user);
+        if (context.ioe != null) {
+            return;
+        }
+        ByteBuffer chunk = STBIWriteCallback.getData(data, size);
+        try {
+            while (chunk.hasRemaining()) {
+                context.channel.write(chunk);
+            }
+        }
+        catch (IOException ex) {
+            context.ioe = ex;
+        }
+    });
+
     private ImageWriter() {
     }
 
     /**
-     * Encodes an image as PNG with stb_image_write. The channel is left open: closing it is up to
-     * the caller.
+     * Encodes an image as PNG with stb_image_write.
      *
-     * @throws IllegalArgumentException if the format is not {@link ImageFormat#RGB_U8} or
-     *                                  {@link ImageFormat#RGBA_U8}.
-     * @throws IOException              if writing to the channel fails.
+     * @throws IllegalArgumentException given {@link ImageFormat} is not supported.
+     * @throws IOException if writing to channel fails, or the image cannot be encoded.
      */
     public static void writePng(ImageBuffer image, @WillNotClose WritableByteChannel channel)
         throws IOException {
@@ -44,33 +64,23 @@ public final class ImageWriter {
         }
 
         var context = new ChannelContext(channel);
-        // stb calls back with chunks of the encoded file; an exception cannot cross the native
-        // call, so keep the first one and skip the remaining chunks.
-        try (var callback = STBIWriteCallback.create((user, data, size) -> {
-            if (context.ioe != null) {
-                return;
-            }
-            ByteBuffer chunk = STBIWriteCallback.getData(data, size);
-            try {
-                while (chunk.hasRemaining()) {
-                    context.channel.write(chunk);
-                }
-            }
-            catch (IOException ex) {
-                context.ioe = ex;
-            }
-        })) {
+        long user = JNINativeInterface.NewGlobalRef(context);
+        try {
             boolean encoded = STBImageWrite.stbi_write_png_to_func(
-                callback,
-                0L,
+                CALLBACK,
+                user,
                 image.getWidth(),
                 image.getHeight(),
                 components,
                 image.getBuffer(),
-                image.getByteStride());
+                image.getByteStride()
+            );
             if (context.ioe != null || !encoded) {
                 throw new IOException("stb_image_write failed to encode the PNG.", context.ioe);
             }
+        }
+        finally {
+            JNINativeInterface.DeleteGlobalRef(user);
         }
     }
 
