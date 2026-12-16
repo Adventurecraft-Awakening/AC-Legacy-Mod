@@ -286,7 +286,9 @@ public abstract class MixinTextureManager implements ExTextureManager {
         if (stream == null) {
             throw new FileNotFoundException(name);
         }
-        return ImageLoader.load(stream, LOAD_RGBA_U8);
+        try (stream) {
+            return ImageLoader.load(stream, LOAD_RGBA_U8);
+        }
     }
 
     /**
@@ -390,7 +392,9 @@ public abstract class MixinTextureManager implements ExTextureManager {
                     }
                 }
                 else {
-                    image = ImageLoader.load(stream, LOAD_RGBA_U8);
+                    try (stream) {
+                        image = ImageLoader.load(stream, LOAD_RGBA_U8);
+                    }
                 }
             }
 
