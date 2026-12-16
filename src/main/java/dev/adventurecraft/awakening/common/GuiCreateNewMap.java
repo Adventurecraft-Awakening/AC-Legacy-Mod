@@ -21,6 +21,7 @@ public class GuiCreateNewMap extends Screen {
     private String folderName;
     private boolean createClicked;
     private WorldGenProperties worldGenProps = new WorldGenProperties();
+    private Button buttonTerrainType;
     GuiSlider2 sliderMapSize;
     GuiSlider2 sliderWaterLevel;
     GuiSlider2 sliderFracHorizontal;
@@ -47,8 +48,10 @@ public class GuiCreateNewMap extends Screen {
         I18n ts = I18n.getInstance();
         Keyboard.enableRepeatEvents(true);
         this.buttons.clear();
-        this.buttons.add(new Button(0, this.width / 2 - 205, 200, "Create Map"));
-        this.buttons.add(new Button(1, this.width / 2 + 5, 200, ts.get("gui.cancel")));
+        this.buttons.add(new Button(0, this.width / 2 - 205, 200, 130, 20, "Create Map"));
+        this.buttons.add(new Button(1, this.width / 2 + 75, 200, 130, 20, ts.get("gui.cancel")));
+        this.buttonTerrainType = new Button(3, this.width / 2 - 65, 200, 130, 20, "");
+        this.buttons.add(this.buttonTerrainType);
         this.textboxMapName = new EditBox(this, this.font, this.width / 2 - 100, 38, 200, 20, ts.get("selectWorld.newWorld"));
         this.textboxMapName.active = true;
         this.textboxMapName.setMaxLength(32);
@@ -101,6 +104,19 @@ public class GuiCreateNewMap extends Screen {
         this.sliderVolatility2.message = String.format("Volatility 2: %.2f", wgp.volatility2);
         this.sliderVolatilityWeight1.message = String.format("Volatility Weight 1: %.2f", wgp.volatilityWeight1);
         this.sliderVolatilityWeight2.message = String.format("Volatility Weight 2: %.2f", wgp.volatilityWeight2);
+
+        this.buttonTerrainType.message = switch (wgp.terrainType) {
+            case AC_ISLAND -> "Terrain: AC Island";
+            case AC_INFINITE -> "Terrain: AC Infinite";
+            case VANILLA -> "Terrain: Vanilla";
+        };
+        boolean acTerrain = wgp.terrainType != WorldGenProperties.TerrainType.VANILLA;
+        for (Object button : this.buttons) {
+            if (button instanceof GuiSlider2 slider) {
+                slider.active = acTerrain;
+            }
+        }
+        this.sliderMapSize.active = wgp.terrainType == WorldGenProperties.TerrainType.AC_ISLAND;
     }
 
     @Override
@@ -116,6 +132,11 @@ public class GuiCreateNewMap extends Screen {
 
         if (button.id == 1) {
             this.minecraft.setScreen(this.parent);
+        } else if (button.id == 3) {
+            WorldGenProperties.TerrainType[] types = WorldGenProperties.TerrainType.values();
+            WorldGenProperties wgp = this.worldGenProps;
+            wgp.terrainType = types[(wgp.terrainType.ordinal() + 1) % types.length];
+            this.updateSliders();
         } else if (button.id == 0) {
             this.minecraft.setScreen(null);
             if (this.createClicked) {
@@ -142,8 +163,14 @@ public class GuiCreateNewMap extends Screen {
             ((ExMinecraft) this.minecraft).saveMapUsed(wName, wName);
             Level world = ((ExMinecraft) this.minecraft).getWorld(wName, wSeed, wName);
             WorldGenProperties wgpS = this.worldGenProps;
+            if (wgpS.terrainType == WorldGenProperties.TerrainType.VANILLA) {
+                // The sliders don't apply: save the defaults, which leave vanilla's getHeights unchanged.
+                wgpS = new WorldGenProperties();
+                wgpS.terrainType = WorldGenProperties.TerrainType.VANILLA;
+            }
             WorldGenProperties wgpD = ((ExWorldProperties) world.levelData).getWorldGenProps();
-            wgpD.useImages = wgpS.useImages;
+            // useImages stays as initWorld set it: whether the map folder has terrain images.
+            wgpD.terrainType = wgpS.terrainType;
             wgpD.mapSize = wgpS.mapSize;
             wgpD.waterLevel = wgpS.waterLevel;
             wgpD.fractureHorizontal = wgpS.fractureHorizontal;
