@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.extension.world.chunk;
 
+import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
@@ -13,4 +14,6 @@ public interface ExChunkCache {
     void resize();
 
     void ac$requestChunks(int x0, int z0, int x1, int z1, boolean wait);
+
+    ChunkCacheStats ac$getStats();
 }

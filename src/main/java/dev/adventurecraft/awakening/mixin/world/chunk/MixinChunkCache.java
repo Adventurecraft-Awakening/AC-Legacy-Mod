@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import dev.adventurecraft.awakening.util.MathF;
+import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkTicket;
 import dev.adventurecraft.awakening.world.level.chunk.CompletionChunkTicket;
 import dev.adventurecraft.awakening.world.level.storage.AsyncChunkSource;
@@ -36,6 +37,9 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
     @Shadow int xLast;
     @Shadow int zLast;
+    @Shadow private int xCenter;
+    /** The centre chunk z (mapped as y). */
+    @Shadow private int yCenter;
     @Shadow private LevelChunk last;
 
     @Shadow private LevelChunk emptyChunk;
@@ -113,6 +117,43 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
                 }
             }
         }
+    }
+
+    @Override
+    public ChunkCacheStats ac$getStats() {
+        int loadDistance = ((ExGameOptions) Minecraft.instance.options).ofChunkLoadDistance();
+        int loaded = 0;
+        int far = 0;
+        long loadedBytes = 0;
+        for (LevelChunk chunk : this.chunks) {
+            if (chunk != null && chunk != this.emptyChunk) {
+                loaded++;
+                loadedBytes += chunkArrayBytes(chunk);
+                int distance = Math.max(Math.abs(chunk.x - this.xCenter), Math.abs(chunk.z - this.yCenter));
+                if (distance > loadDistance) {
+                    far++;
+                }
+            }
+        }
+
+        long readyBytes = 0;
+        for (ChunkTicket ticket : this.loadQueue.values()) {
+            // Lazy tickets hold nothing until taken. A failed ticket throws when putChunk takes it;
+            // here it only isn't counted.
+            if (ticket instanceof CompletionChunkTicket(var stage)) {
+                CompletableFuture<LevelChunk> future = stage.toCompletableFuture();
+                if (future.isDone() && !future.isCompletedExceptionally()) {
+                    readyBytes += chunkArrayBytes(future.join());
+                }
+            }
+        }
+        return new ChunkCacheStats(loaded, far, this.chunks.length, loadedBytes, readyBytes);
+    }
+
+    @Unique
+    private static long chunkArrayBytes(LevelChunk chunk) {
+        return (long) chunk.blocks.length + chunk.data.data.length + chunk.skyLight.data.length +
+            chunk.blockLight.data.length + chunk.heightMap.length;
     }
 
     @Override

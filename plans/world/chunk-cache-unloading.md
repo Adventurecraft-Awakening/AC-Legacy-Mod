@@ -40,6 +40,10 @@ Related bugs found on the way:
 
 1. **Count first.** Extend the `W:` line with chunks outside the load distance (or log it
    with the stats refresh). This gives the number to beat, and shows that step 2 works.
+   *Done:* `X:` on the `W:` line counts loaded chunks further than the load distance from the
+   cache's centre along either axis. After flying around (2026-12-19):
+   `W: 39602/65536, X: 36535, Q: 2229, R: 2229, 3278MB`, so 92% of loaded chunks were
+   beyond the load distance, and every queued ticket held a chunk nobody took.
 2. **Unload sweep.** Each frame, walk a slice of the slots with a cursor (budgeted, for
    example a few hundred slots or 0.5 ms). Unload a chunk that is further than the load
    distance plus a margin (2 chunks of hysteresis, so chunks don't flicker at the edge):
