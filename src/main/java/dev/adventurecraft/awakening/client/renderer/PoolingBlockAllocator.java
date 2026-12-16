@@ -1,10 +1,15 @@
 package dev.adventurecraft.awakening.client.renderer;
 
+import org.lwjgl.system.MemoryUtil;
+
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
+/**
+ * Hands out blocks of native memory. Blocks from {@link MemoryUtil#memAlloc}
+ * don't wait for GC like {@link ByteBuffer#allocateDirect} does.
+ */
 public class PoolingBlockAllocator implements BlockAllocator {
 
     private final Deque<ByteBuffer> deque;
@@ -28,15 +33,20 @@ public class PoolingBlockAllocator implements BlockAllocator {
         if (buffer != null) {
             return buffer;
         }
-        return ByteBuffer.allocateDirect(this.blockSize).order(ByteOrder.nativeOrder());
+        return MemoryUtil.memAlloc(this.blockSize);
     }
 
     @Override
     public void returnBlock(ByteBuffer buffer) {
         if (buffer.capacity() != this.blockSize) {
-            return;
+            throw new IllegalArgumentException(
+                "block of %d bytes does not originate from this allocator of %d-byte blocks".formatted(
+                    buffer.capacity(),
+                    this.blockSize
+                ));
         }
         if (this.deque.size() >= this.capacity) {
+            MemoryUtil.memFree(buffer);
             return;
         }
         buffer.clear();
