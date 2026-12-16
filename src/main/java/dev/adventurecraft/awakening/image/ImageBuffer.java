@@ -6,7 +6,6 @@ import dev.adventurecraft.awakening.layout.Size;
 import org.apache.commons.lang3.NotImplementedException;
 import org.lwjgl.BufferUtils;
 
-import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -196,36 +195,6 @@ public final class ImageBuffer {
     public static ImageBuffer create(int width, int height, ImageFormat format) {
         int stride = format.getByteStride(width);
         return create(width, height, stride, format);
-    }
-
-    public static ImageBuffer from(BufferedImage image) {
-        int width = image.getWidth();
-        int height = image.getHeight();
-
-        var format = ImageFormat.fromAwt(image.getColorModel());
-        if (format != null) {
-            int stride = format.getByteStride(width);
-            var raster = image.getRaster();
-            //var rasterBuf = raster.getDataBuffer();
-            //if (rasterBuf instanceof DataBufferByte byteBuffer) {
-            //    var nioBuffer = ByteBuffer.wrap(byteBuffer.getData());
-            //    if (nioBuffer.capacity() != stride * height) {
-            //        throw new RuntimeException("Unexpected byte buffer size.");
-            //    }
-            //    return new ImageBuffer(nioBuffer, width, height, stride, format);
-            //}
-        }
-
-        var result = ImageBuffer.create(width, height, ImageFormat.RGBA_U8);
-        var rgbBuf = new int[width];
-        for (int y = 0; y < height; y++) {
-            image.getRGB(0, y, width, 1, rgbBuf, 0, width);
-            for (int x = 0; x < width; x++) {
-                rgbBuf[x] = Rgba.fromBgra(rgbBuf[x]);
-            }
-            result.getRowSlice(y).asIntBuffer().put(rgbBuf);
-        }
-        return result;
     }
 
     public static ImageBuffer wrap(ByteBuffer buffer, int width, int height, int stride, ImageFormat format) {

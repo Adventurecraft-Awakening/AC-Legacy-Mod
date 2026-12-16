@@ -70,12 +70,11 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Shadow private boolean blur;
     @Shadow private Map<String, HttpTexture> htt;
     @Shadow private HashMap<String, int[]> pixelMap;
-    @Shadow private HashMap<Integer, BufferedImage> loadedImages;
 
     @Unique private boolean strip;
     @Unique private HashMap<String, String> replacedTextures = new HashMap<>();
     @Unique private HashMap<String, AC_TextureAnimated> textureAnimations = new HashMap<>();
-    /** Images uploaded by {@link #getTexture(ImageBuffer)}, the counterpart to {@code loadedImages}. */
+    /** Images uploaded by {@link #getTexture(ImageBuffer)}, in place of vanilla's loadedImages. */
     @Unique private final HashMap<Integer, ImageBuffer> loadedBuffers = new HashMap<>();
 
     // The constructor draws vanilla's missingTex with Java2D. Skip every step of it; missingTex stays null.
@@ -120,10 +119,17 @@ public abstract class MixinTextureManager implements ExTextureManager {
         this.loadedBuffers.remove(id);
     }
 
+    // Every caller that uploads a BufferedImage is replaced; the only ones left are for HTTP
+    // textures, whose downloads are skipped (see MixinHttpTexture$1), so these cannot be reached.
+
+    @Overwrite
+    public int getTexture(BufferedImage image) {
+        throw new UnsupportedOperationException("BufferedImage textures are not supported; use ExTextureManager.getTexture(ImageBuffer).");
+    }
+
     @Overwrite
     public void loadTexture(BufferedImage image, int texId) {
-        var buffer = ImageBuffer.from(image);
-        this.loadTexture(buffer, texId);
+        throw new UnsupportedOperationException("BufferedImage textures are not supported; use ExTextureManager.loadTexture(ImageBuffer, int).");
     }
 
     @Unique
@@ -554,9 +560,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
 
     @Overwrite
     public void reloadAll() {
-        for (Map.Entry<Integer, BufferedImage> entry : this.loadedImages.entrySet()) {
-            this.loadTexture(entry.getValue(), entry.getKey());
-        }
         for (Map.Entry<Integer, ImageBuffer> entry : this.loadedBuffers.entrySet()) {
             this.loadTexture(entry.getValue(), entry.getKey());
         }

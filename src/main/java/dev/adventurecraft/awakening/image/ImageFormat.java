@@ -4,12 +4,6 @@ import dev.adventurecraft.awakening.primitives.IntType;
 import dev.adventurecraft.awakening.primitives.PrimitiveType;
 
 import javax.annotation.Nullable;
-import java.awt.*;
-import java.awt.color.ColorSpace;
-import java.awt.image.ColorModel;
-import java.awt.image.ComponentColorModel;
-import java.awt.image.DataBuffer;
-import java.awt.image.DirectColorModel;
 import java.util.List;
 
 public final class ImageFormat {
@@ -82,59 +76,6 @@ public final class ImageFormat {
             };
             default -> null;
         };
-    }
-
-    @Nullable
-    public static ImageFormat fromAwt(ColorModel model) {
-        var colorSpace = model.getColorSpace();
-        if (colorSpace.getType() != ColorSpace.TYPE_RGB) {
-            return null;
-        }
-
-        int transferType = model.getTransferType();
-        if (transferType != DataBuffer.TYPE_BYTE &&
-            transferType != DataBuffer.TYPE_SHORT &&
-            transferType != DataBuffer.TYPE_INT) {
-            return null;
-        }
-
-        if (model instanceof DirectColorModel directModel) {
-            int gMask = directModel.getGreenMask();
-            if (gMask != 0xff00) {
-                return null;
-            }
-
-            int rMask = directModel.getRedMask();
-            int bMask = directModel.getBlueMask();
-            boolean bgr;
-            if (rMask == 0xff && bMask == 0xff0000) {
-                bgr = false;
-            } else if (rMask == 0xff0000 && bMask == 0xff) {
-                bgr = true;
-            } else {
-                return null;
-            }
-
-            int aMask = directModel.getAlphaMask();
-            if (aMask == 0) {
-                return bgr ? BGR_U8 : RGB_U8;
-            } else if (aMask == 0xff000000) {
-                return bgr ? BGRA_U8 : RGBA_U8;
-            }
-        } else if (model instanceof ComponentColorModel compModel) {
-            int colorCount = compModel.getNumColorComponents();
-            if (colorCount != 3) {
-                return null;
-            }
-
-            int transparency = compModel.getTransparency();
-            if (transparency == Transparency.OPAQUE) {
-                return RGB_U8;
-            } else if (transparency == Transparency.TRANSLUCENT) {
-                return RGBA_U8;
-            }
-        }
-        return null;
     }
 
     public int bitSize() {
