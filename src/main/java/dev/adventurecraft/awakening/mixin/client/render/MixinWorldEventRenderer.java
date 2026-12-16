@@ -71,6 +71,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.nio.IntBuffer;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Mixin(LevelRenderer.class)
 public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
@@ -123,6 +124,14 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     /** Max-heap of rebuild keys, so the worst of the chunks picked so far is on top. */
     @Unique private final LongHeapPriorityQueue rebuildHeap = new LongHeapPriorityQueue(LongComparators.OPPOSITE_COMPARATOR);
     @Unique private final ArrayList<Chunk> rebuildBuffer = new ArrayList<>();
+    /**
+     * Mesh tasks submitted whose mesh was not uploaded or dropped yet. Kept below {@link #MAX_MESH_TASKS}
+     * so neither the executor nor {@link #completionList} holds a long queue of builds the camera has
+     * since moved away from: chunks wait in {@link #pendingChunks} instead, where they are
+     * re-prioritized every frame.
+     */
+    @Unique private final AtomicInteger meshTasks = new AtomicInteger();
+    @Unique private static final int MAX_MESH_TASKS = 4 * Math.max(1, Runtime.getRuntime().availableProcessors());
     @Unique private final Queue<ChunkBuilderEntry> completionList = new ConcurrentLinkedQueue<>();
 
     @Unique private final Queue<ChunkBuilder> builderPool = new ConcurrentLinkedQueue<>();
@@ -789,7 +798,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         this.pendingChunks.addAll(this.dirtyChunks);
         this.dirtyChunks.clear();
-        this.selectChunksToRebuild(camera, 256);
+        int freeTasks = MAX_MESH_TASKS - this.meshTasks.get();
+        if (freeTasks > 0) {
+            this.selectChunksToRebuild(camera, Math.min(freeTasks, 256));
+        }
 
         int x0 = Integer.MAX_VALUE;
         int z0 = Integer.MAX_VALUE;
@@ -824,8 +836,24 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             ((ExClass_66) viz).ac$readWorldData(threadBuilder);
             viz.dirty = false;
 
+            this.meshTasks.incrementAndGet();
             ACMod.CHUNK_MESH_EXECUTOR.submit(() -> {
-                ((ExClass_66) viz).ac$generateMesh(threadBuilder);
+                try {
+                    ((ExClass_66) viz).ac$generateMesh(threadBuilder);
+                }
+                catch (RuntimeException | Error e) {
+                    // Nothing reads this task's Future, so log the failure here.
+                    ACMod.LOGGER.error("Failed to build mesh for chunk at {} {} {}", viz.x, viz.y, viz.z, e);
+                    try {
+                        threadBuilder.discard();
+                        this.builderPool.add(threadBuilder);
+                    }
+                    catch (RuntimeException | Error discardError) {
+                        e.addSuppressed(discardError);
+                    }
+                    this.meshTasks.decrementAndGet();
+                    throw e;
+                }
                 this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz, build));
             });
         }
@@ -922,6 +950,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 entry.builder().discard();
             }
             this.builderPool.add(entry.builder());
+            this.meshTasks.decrementAndGet();
         }
     }
 
