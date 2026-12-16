@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.Cleaner;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -21,6 +22,9 @@ import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.SeekableByteChannel;
 
 public class ImageLoader {
+
+    // Frees stb's pixel buffers once nothing refers to them any more.
+    private static final Cleaner CLEANER = Cleaner.create();
 
     // Created once: each callback becomes a native upcall stub that is never freed, and the
     // lambdas capture nothing (every load passes its ChannelContext as the user pointer).
@@ -77,7 +81,7 @@ public class ImageLoader {
     /**
      * Decodes an image. The channel is left open: closing it is up to the caller.
      *
-     * @throws IOException if reading fails or the data is not an image stb_image can decode.
+     * @throws IOException if reading from channel fails, or the data cannot be decoded.
      */
     public static ImageBuffer load(@WillNotClose ReadableByteChannel channel, ImageLoadOptions options)
         throws IOException {
@@ -98,11 +102,16 @@ public class ImageLoader {
             if (pixelBuffer == null) {
                 throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason(), context.ioe);
             }
+            // The ImageBuffer uses stb's memory as is. Views of a direct buffer (slice, asIntBuffer)
+            // keep it reachable, so register on stb's buffer itself, not on the ImageBuffer.
+            long pixelAddress = MemoryUtil.memAddress(pixelBuffer);
+            Cleaner.Cleanable cleanable = CLEANER.register(pixelBuffer, () -> STBImage.nstbi_image_free(pixelAddress));
             try {
                 return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
             }
-            finally {
-                STBImage.stbi_image_free(pixelBuffer);
+            catch (RuntimeException ex) {
+                cleanable.clean();
+                throw ex;
             }
         } finally {
             JNINativeInterface.DeleteGlobalRef(user);
@@ -140,15 +149,13 @@ public class ImageLoader {
         }
 
         int stride = format.getByteStride(width);
-        if (stride * height != pixelData.limit()) {
+        // The last row only needs room for its pixels, as in ImageBuffer.
+        int size = height == 0 ? 0 : (stride * (height - 1) + format.getByteStride(width));
+        if (pixelData.limit() < size) {
             throw new RuntimeException("Unexpected pixel buffer size.");
         }
 
-        // stb allocated pixelData and the caller frees it; copy into memory the GC owns, as an
-        // ImageBuffer can live on in views (slice) and texture caches with no point to free it.
-        var copy = BufferUtils.createByteBuffer(pixelData.limit());
-        copy.put(0, pixelData, 0, pixelData.limit());
-        return new ImageBuffer(copy, width, height, stride, format);
+        return new ImageBuffer(pixelData, width, height, stride, format);
     }
 
     static class ChannelContext {
