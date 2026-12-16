@@ -69,7 +69,7 @@ public final class MemoryTesselator extends Tesselator implements ExTesselator {
         ByteBuffer lastBlock = this.block;
         this.block = EMPTY_BLOCK;
         if (lastBlock != EMPTY_BLOCK) {
-            this.allocator.returnBlock(this.block);
+            this.allocator.returnBlock(lastBlock);
         }
     }
 
