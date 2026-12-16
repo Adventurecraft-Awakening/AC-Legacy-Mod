@@ -605,7 +605,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
         if (this.pixels == null || this.pixels.capacity() < size) {
             this.pixels = MemoryTracker.createByteBuffer(size);
         }
-        return this.pixels;
+        return this.pixels.clear();
     }
 
     @Override
