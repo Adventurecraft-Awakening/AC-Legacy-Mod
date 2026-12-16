@@ -62,6 +62,13 @@ loom {
                 "-javaagent:" + jars.first().asFile.absolutePath
             })
 
+            // -PrunJvmArgs="<args>" adds space-separated JVM arguments, for example to record with Flight Recorder.
+            jvmArguments.addAll(providers.gradleProperty("runJvmArgs")
+                .map { it.trim() }
+                .filter { !it.isEmpty() }
+                .map { it.split(/\s+/).toList() }
+                .orElse([]))
+
             // TODO: make optional?
             programArguments.addAll("--glDebugContext")
         }
