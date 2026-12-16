@@ -932,10 +932,13 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         return b;
     }
 
+    /** Time per frame spent uploading finished meshes, unless forced; the rest wait for the next frame. */
+    @Unique private static final long UPLOAD_BUDGET_NANOS = 4_000_000L;
+
     @Unique
     private void uploadPendingChunks(Mob camera, boolean force) {
-        // TODO: (time)limit uploads per frame
-        while (true) {
+        long deadline = System.nanoTime() + UPLOAD_BUDGET_NANOS;
+        while (force || System.nanoTime() - deadline < 0) {
             ChunkBuilderEntry entry = this.completionList.poll();
             if (entry == null) {
                 break;
