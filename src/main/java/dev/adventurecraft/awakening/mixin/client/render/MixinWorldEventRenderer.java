@@ -26,6 +26,8 @@ import dev.adventurecraft.awakening.util.GLUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.*;
+import it.unimi.dsi.fastutil.longs.LongComparators;
+import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.particle.*;
@@ -116,8 +118,11 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Unique private long lastMovedTime = System.currentTimeMillis();
 
     @Unique private final List<ChunkMesh>[] renderBuffers = new List[ChunkMesh.MAX_TEXTURES];
-    @Unique private final Int2ObjectSortedMap<Deque<Chunk>> dirtyBuckets = new Int2ObjectRBTreeMap<>();
-    @Unique private final Deque<Chunk> rebuildBuffer = new ArrayDeque<>();
+    /** Dirty chunks waiting to be rebuilt, in no particular order. */
+    @Unique private final ArrayList<Chunk> pendingChunks = new ArrayList<>();
+    /** Max-heap of rebuild keys, so the worst of the chunks picked so far is on top. */
+    @Unique private final LongHeapPriorityQueue rebuildHeap = new LongHeapPriorityQueue(LongComparators.OPPOSITE_COMPARATOR);
+    @Unique private final ArrayList<Chunk> rebuildBuffer = new ArrayList<>();
     @Unique private final Queue<ChunkBuilderEntry> completionList = new ConcurrentLinkedQueue<>();
 
     @Unique private final Queue<ChunkBuilder> builderPool = new ConcurrentLinkedQueue<>();
@@ -185,12 +190,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
         this.dirtyChunks.clear();
 
-        for (var bucketEntry : this.dirtyBuckets.int2ObjectEntrySet()) {
-            for (Chunk viz : bucketEntry.getValue()) {
-                viz.dirty = false;
-            }
+        for (Chunk viz : this.pendingChunks) {
+            viz.dirty = false;
         }
-        this.dirtyBuckets.clear();
+        this.pendingChunks.clear();
 
         this.renderableTileEntities.clear();
 
@@ -784,55 +787,20 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         // TODO: build+upload nearby chunks here (yes, on main thread)
 
-        for (Chunk viz : this.dirtyChunks) {
-            int x = ((int) camera.x - viz.xm);
-            int y = ((int) camera.y - viz.ym);
-            int z = ((int) camera.z - viz.zm);
-            int dist = (int) MathF.sqrt(x * x + y * y + z * z);
-            this.dirtyBuckets.computeIfAbsent(dist, ArrayDeque::new).add(viz);
-        }
+        this.pendingChunks.addAll(this.dirtyChunks);
         this.dirtyChunks.clear();
+        this.selectChunksToRebuild(camera, 256);
 
         int x0 = Integer.MAX_VALUE;
         int z0 = Integer.MAX_VALUE;
         int x1 = Integer.MIN_VALUE;
         int z1 = Integer.MIN_VALUE;
-
-        int bucketMinKey = this.dirtyBuckets.isEmpty() ? 0 : this.dirtyBuckets.firstIntKey();
-        var bucketIter = this.dirtyBuckets.int2ObjectEntrySet().iterator();
-        outer:
-        while (bucketIter.hasNext()) {
-            var bucketEntry = bucketIter.next();
-            int bucketKey = bucketEntry.getIntKey();
-            Deque<Chunk> bucket = bucketEntry.getValue();
-
-            while (true) {
-                Chunk viz = bucket.poll();
-                if (viz == null) {
-                    break;
-                }
-
-                // TODO: De-prioritize invisible entries? e.g. by moving them to distant bucket
-                //if (!viz.visible && bucketKey > bucketMinKey + 4) {
-                //    //this.dirtyBuckets.computeIfAbsent(bucketEntry.getIntKey() + 1, ArrayDeque::new).add(viz);
-                //    continue;
-                //}
-
-                IntRect bounds = getChunkBounds(viz);
-                x0 = Math.min(x0, bounds.x);
-                z0 = Math.min(z0, bounds.y);
-                x1 = Math.max(x1, bounds.right());
-                z1 = Math.max(z1, bounds.bot());
-
-                this.rebuildBuffer.add(viz);
-                if (this.rebuildBuffer.size() >= 256) {
-                    break outer;
-                }
-            }
-
-            if (bucket.isEmpty()) {
-                bucketIter.remove();
-            }
+        for (Chunk viz : this.rebuildBuffer) {
+            IntRect bounds = getChunkBounds(viz);
+            x0 = Math.min(x0, bounds.x);
+            z0 = Math.min(z0, bounds.y);
+            x1 = Math.max(x1, bounds.right());
+            z1 = Math.max(z1, bounds.bot());
         }
 
         if (this.level.chunkSource instanceof ExChunkCache cache) {
@@ -865,6 +833,66 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         this.uploadPendingChunks(camera, force);
         return true;
+    }
+
+    /** Bits of a rebuild key that hold the chunk's index in {@link #pendingChunks}. */
+    @Unique private static final int REBUILD_INDEX_BITS = 24;
+    /** Distances squared are clamped below this, leaving room for the invisible bit above them. */
+    @Unique private static final long REBUILD_MAX_DIST_SQR = (1L << 37) - 1;
+
+    /**
+     * Moves the {@code limit} best chunks of {@link #pendingChunks} into {@link #rebuildBuffer}, best first:
+     * visible chunks before invisible ones, then nearest to the camera, using the current camera position.
+     */
+    @Unique
+    private void selectChunksToRebuild(Mob camera, int limit) {
+        ArrayList<Chunk> pending = this.pendingChunks;
+        if (pending.size() >= 1 << REBUILD_INDEX_BITS) {
+            throw new IllegalStateException("too many pending chunks: " + pending.size());
+        }
+
+        LongHeapPriorityQueue heap = this.rebuildHeap;
+        heap.clear();
+        for (int i = 0; i < pending.size(); i++) {
+            Chunk viz = pending.get(i);
+            double dx = camera.x - viz.xm;
+            double dy = camera.y - viz.ym;
+            double dz = camera.z - viz.zm;
+            long priority = Math.min((long) (dx * dx + dy * dy + dz * dz), REBUILD_MAX_DIST_SQR);
+            if (!viz.visible) {
+                priority |= REBUILD_MAX_DIST_SQR + 1;
+            }
+            long key = (priority << REBUILD_INDEX_BITS) | i;
+
+            if (heap.size() < limit) {
+                heap.enqueue(key);
+            }
+            else if (key < heap.firstLong()) {
+                heap.dequeueLong();
+                heap.enqueue(key);
+            }
+        }
+
+        // The heap yields the worst key first, so fill both arrays from the back.
+        int count = heap.size();
+        var picked = new Chunk[count];
+        var pickedIndices = new int[count];
+        for (int n = count - 1; n >= 0; n--) {
+            int index = (int) (heap.dequeueLong() & ((1L << REBUILD_INDEX_BITS) - 1));
+            picked[n] = pending.get(index);
+            pickedIndices[n] = index;
+        }
+        Collections.addAll(this.rebuildBuffer, picked);
+
+        // Swap-remove from the highest index down, so each swap moves a chunk that stays pending.
+        IntArrays.quickSort(pickedIndices);
+        for (int n = count - 1; n >= 0; n--) {
+            int index = pickedIndices[n];
+            Chunk last = pending.removeLast();
+            if (index < pending.size()) {
+                pending.set(index, last);
+            }
+        }
     }
 
     @Unique
