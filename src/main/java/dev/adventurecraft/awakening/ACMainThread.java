@@ -35,7 +35,12 @@ public final class ACMainThread extends Minecraft {
      * Flag to enable OpenGL debug context for development and debugging.
      */
     public static boolean glDebugContext;
-    
+
+    /**
+     * Throw when the chunk cache is used outside the main thread ({@code --checkChunkThreads}).
+     */
+    public static boolean checkChunkThreads;
+
     /**
      * Severity level for OpenGL debug logging.
      * Controls which OpenGL debug messages are logged to the console.

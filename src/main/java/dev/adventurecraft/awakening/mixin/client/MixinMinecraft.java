@@ -251,6 +251,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
 
         ACMainThread.glDebugContext = arguments.getExtraArgs().contains("--glDebugContext");
+        ACMainThread.checkChunkThreads = arguments.getExtraArgs().contains("--checkChunkThreads");
 
         ACMainThread.glDebugLogSeverity = ACMainThread.GlDebugSeverity.valueOf(arguments.getOrDefault("glDebugLogSeverity",
             ACMainThread.glDebugLogSeverity.name()

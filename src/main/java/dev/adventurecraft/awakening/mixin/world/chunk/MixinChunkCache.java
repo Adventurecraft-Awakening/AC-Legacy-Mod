@@ -66,9 +66,6 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     @Shadow
     protected abstract void saveEntities(LevelChunk chunk);
 
-    @Shadow
-    public abstract boolean hasChunk(int x, int z);
-
     @Override
     public void init(Level level, ChunkStorage storage, ChunkSource source) {
         this.resize();
@@ -138,20 +135,26 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         return this.mask;
     }
 
-    @ModifyConstant(
-        method = {"hasChunk", "getChunk"},
-        constant = @Constant(intValue = 31)
-    )
-    private int useMask1(int value) {
-        return this.mask;
+    @Unique
+    private static void checkMainThread() {
+        if (ACMainThread.checkChunkThreads && Thread.currentThread() != ACMainThread.MAIN_THREAD) {
+            throw new AssertionError("Chunk cache accessed outside the main thread.");
+        }
     }
 
-    @ModifyConstant(
-        method = {"hasChunk", "getChunk"},
-        constant = @Constant(intValue = 32)
-    )
-    private int useChunksWide0(int value) {
-        return this.chunksWide;
+    @Overwrite
+    public boolean hasChunk(int x, int z) {
+        checkMainThread();
+        if (!this.fits(x, z)) {
+            return false;
+        }
+        if (x == this.xLast && z == this.zLast && this.last != null) {
+            return true;
+        }
+        int cx = x & this.mask;
+        int cz = z & this.mask;
+        LevelChunk chunk = this.chunks[cx + cz * this.chunksWide];
+        return chunk != null && (chunk == this.emptyChunk || chunk.isAt(x, z));
     }
 
     @Redirect(
@@ -169,6 +172,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
     @Overwrite
     public LevelChunk getChunk(int x, int z) {
+        checkMainThread();
         if (x == this.xLast && z == this.zLast && this.last != null) {
             return this.last;
         }

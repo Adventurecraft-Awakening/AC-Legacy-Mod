@@ -16,6 +16,7 @@ import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -60,9 +61,14 @@ public abstract class MixinChunk implements ExChunk {
     @Unique private int acVersion;
 
     @Unique private List<LightUpdate> worldGenLight = new ArrayList<>();
+    /** {@code lightGap} calls made before load, as (x, z, height) triples. */
+    @Unique private IntArrayList worldGenLightGaps = new IntArrayList();
 
     @Shadow
     protected abstract void lightGaps(int x, int z);
+
+    @Shadow
+    protected abstract void lightGap(int x, int z, int height);
 
     @Shadow
     protected abstract void recalcHeight(int x, int y, int z);
@@ -93,8 +99,33 @@ public abstract class MixinChunk implements ExChunk {
             this.upgradeFromVersion0();
         }
 
+        IntArrayList gaps = this.worldGenLightGaps;
+        this.worldGenLightGaps = null;
+        for (int i = 0; i < gaps.size(); i += 3) {
+            this.lightGap(gaps.getInt(i), gaps.getInt(i + 1), gaps.getInt(i + 2));
+        }
+
         this.worldGenLight.forEach(u -> this.level.updateLight(u.type, u.x0, u.y0, u.z0, u.x1, u.y1, u.z1));
         this.worldGenLight = null;
+    }
+
+    /**
+     * Defers {@code lightGap} until the chunk is loaded. It reads the height of a neighbouring
+     * column from the level, which can be in another chunk, and world generation may run on a
+     * worker thread that must not touch the level.
+     */
+    @Inject(
+        method = "lightGap",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void deferLightGapUntilLoad(int x, int z, int height, CallbackInfo ci) {
+        if (!this.loaded) {
+            this.worldGenLightGaps.add(x);
+            this.worldGenLightGaps.add(z);
+            this.worldGenLightGaps.add(height);
+            ci.cancel();
+        }
     }
 
     @Unique
@@ -124,7 +155,7 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     @Redirect(
-        method = {"lightGap", "recalcHeight"},
+        method = "recalcHeight",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;updateLight(Lnet/minecraft/world/level/LightLayer;IIIIII)V"
