@@ -162,7 +162,9 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     )
     private void setChunkPopulatingOnDecorate(ChunkSource instance, ChunkSource worldSource, int x, int z) {
         ACMod.chunkIsNotPopulating = false;
+        ACMod.chunkIsDecorating = true;
         instance.postProcess(worldSource, x, z);
+        ACMod.chunkIsDecorating = false;
         ACMod.chunkIsNotPopulating = true;
     }
 

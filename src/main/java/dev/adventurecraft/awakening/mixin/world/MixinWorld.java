@@ -1451,6 +1451,9 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
             }
             return;
         }
+        if (ACMod.chunkIsDecorating) {
+            return;
+        }
 
         var entry = new TickNextTickData(x, y, z, tileId);
         if (tileId > 0) {
