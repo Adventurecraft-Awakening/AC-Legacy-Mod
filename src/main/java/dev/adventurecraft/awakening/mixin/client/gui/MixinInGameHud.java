@@ -355,7 +355,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
             GLDevice.DeviceInfo glDeviceInfo = ((ExMinecraft) mc).getGlDevice().getDeviceInfo();
             long gpuBufMem = glDeviceInfo.bufferAllocatedBytes();
             long gpuBufCount = glDeviceInfo.bufferCount();
-            String gpuBufMsg = "GL Buffers: %d | %dMB".formatted(gpuBufCount, gpuBufMem / 1024L / 1024L);
+            String gpuBufMsg = "%d GL Buffers, %dMB".formatted(gpuBufCount, gpuBufMem / 1024L / 1024L);
             textState.drawText(gpuBufMsg, screenWidth - font.width(gpuBufMsg) - 2, y1 += 10);
 
             textState.drawText("XYZ: %.3f / %.5f / %.3f".formatted(player.x, player.y, player.z), x, y += 8);
