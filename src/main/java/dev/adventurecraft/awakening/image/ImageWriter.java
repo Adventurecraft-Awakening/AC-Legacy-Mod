@@ -46,7 +46,8 @@ public final class ImageWriter {
     /**
      * Encodes an image as PNG with stb_image_write.
      *
-     * @throws IllegalArgumentException given {@link ImageFormat} is not supported.
+     * @throws IllegalArgumentException given {@link ImageFormat} is not supported, or the image's
+     *                                  buffer is not direct.
      * @throws IOException if writing to channel fails, or the image cannot be encoded.
      */
     public static void writePng(ImageBuffer image, @WillNotClose WritableByteChannel channel)
@@ -63,18 +64,25 @@ public final class ImageWriter {
             throw new IllegalArgumentException("Cannot write " + format.toShortString() + " as PNG.");
         }
 
+        // stb reads only the pixels of each row, which ImageBuffer guarantees are in its buffer.
+        // The checked binding wants a full stride for the last row as well, which a slice lacks.
+        ByteBuffer pixels = image.getBuffer();
+        if (!pixels.isDirect()) {
+            throw new IllegalArgumentException("Cannot write an image whose buffer is not direct.");
+        }
+
         var context = new ChannelContext(channel);
         long user = JNINativeInterface.NewGlobalRef(context);
         try {
-            boolean encoded = STBImageWrite.stbi_write_png_to_func(
-                CALLBACK,
+            boolean encoded = STBImageWrite.nstbi_write_png_to_func(
+                CALLBACK.address(),
                 user,
                 image.getWidth(),
                 image.getHeight(),
                 components,
-                image.getBuffer(),
+                MemoryUtil.memAddress(pixels),
                 image.getByteStride()
-            );
+            ) != 0;
             if (context.ioe != null || !encoded) {
                 throw new IOException("stb_image_write failed to encode the PNG.", context.ioe);
             }
