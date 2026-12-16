@@ -112,7 +112,14 @@ public abstract class MixinTextureBinder implements AC_TextureBinder {
             image = exWorld.loadMapTexture(name);
         }
 
-        this.loadImage(name, image);
+        try {
+            this.loadImage(name, image);
+        }
+        finally {
+            if (image != null) {
+                image.close();
+            }
+        }
     }
 
     @Override

@@ -102,12 +102,13 @@ public class ImageLoader {
             if (pixelBuffer == null) {
                 throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason(), context.ioe);
             }
-            // The ImageBuffer uses stb's memory as is. Views of a direct buffer (slice, asIntBuffer)
-            // keep it reachable, so register on stb's buffer itself, not on the ImageBuffer.
+            // The ImageBuffer uses stb's memory as is, and frees it when closed. Otherwise, views of a
+            // direct buffer (slice, asIntBuffer) keep it reachable, so register on stb's buffer
+            // itself, not on the ImageBuffer.
             long pixelAddress = MemoryUtil.memAddress(pixelBuffer);
             Cleaner.Cleanable cleanable = CLEANER.register(pixelBuffer, () -> STBImage.nstbi_image_free(pixelAddress));
             try {
-                return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
+                return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth, cleanable);
             }
             catch (RuntimeException ex) {
                 cleanable.clean();
@@ -138,7 +139,7 @@ public class ImageLoader {
     }
 
     private static ImageBuffer fromMeta(
-        IntBuffer metaData, ByteBuffer pixelData, int desiredChannels, int bitDepth) {
+        IntBuffer metaData, ByteBuffer pixelData, int desiredChannels, int bitDepth, Cleaner.Cleanable owner) {
         int width = metaData.get(0);
         int height = metaData.get(1);
         int channels = desiredChannels != 0 ? desiredChannels : metaData.get(2);
@@ -155,7 +156,7 @@ public class ImageLoader {
             throw new RuntimeException("Unexpected pixel buffer size.");
         }
 
-        return new ImageBuffer(pixelData, width, height, stride, format);
+        return new ImageBuffer(pixelData, width, height, stride, format, owner);
     }
 
     static class ChannelContext {

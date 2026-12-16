@@ -12,7 +12,9 @@ import java.nio.file.Path;
  * whether loads leak native memory. The Java heap is collected before each reading, so what keeps
  * growing is native.
  * <p>
- * Usage: java -cp <mod classes>:<lwjgl jars> scripts/ImageLoaderLeakCheck.java <png> <loads>
+ * Usage: java -cp <mod classes>:<lwjgl jars> scripts/ImageLoaderLeakCheck.java <png> <loads> [close]
+ * <p>
+ * With "close", each image is closed right after loading instead of being left to the GC.
  */
 public class ImageLoaderLeakCheck {
 
@@ -21,10 +23,14 @@ public class ImageLoaderLeakCheck {
         byte[] bytes = Files.readAllBytes(Path.of(args[0]));
         int loads = Integer.parseInt(args[1]);
         var options = ImageLoadOptions.withFormat(ImageFormat.RGBA_U8);
+        boolean close = args.length > 2 && args[2].equals("close");
 
         printRss("before", 0);
         for (int i = 1; i <= loads; i++) {
-            ImageLoader.load(new ByteArrayInputStream(bytes), options);
+            var image = ImageLoader.load(new ByteArrayInputStream(bytes), options);
+            if (close) {
+                image.close();
+            }
             if (i % (loads / 4) == 0) {
                 printRss("after", i);
             }

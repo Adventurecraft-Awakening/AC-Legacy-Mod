@@ -303,8 +303,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
         }
 
         int[] pixels;
-        try {
-            ImageBuffer image = this.readPixelImage(name);
+        try (ImageBuffer image = this.readPixelImage(name)) {
             pixels = new int[image.getWidth() * image.getHeight()];
             image.copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
         }
@@ -407,7 +406,12 @@ public abstract class MixinTextureManager implements ExTextureManager {
                 // image = this.makeStrip(image);
             }
 
-            this.loadTexture(image, id);
+            try {
+                this.loadTexture(image, id);
+            }
+            finally {
+                image.close();
+            }
         }
         catch (IOException ex) {
             ACMod.LOGGER.error("Failed to load texture \"{}\".", originalName, ex);
@@ -588,8 +592,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
         for (Map.Entry<String, int[]> entry : this.pixelMap.entrySet()) {
             String name = entry.getKey();
             int[] pixels = entry.getValue();
-            try {
-                ImageBuffer image = this.readPixelImage(name);
+            try (ImageBuffer image = this.readPixelImage(name)) {
                 if (image.getWidth() * image.getHeight() != pixels.length) {
                     throw new IOException(String.format(
                         "Image is %dx%d but must have %d pixels.", image.getWidth(), image.getHeight(), pixels.length));

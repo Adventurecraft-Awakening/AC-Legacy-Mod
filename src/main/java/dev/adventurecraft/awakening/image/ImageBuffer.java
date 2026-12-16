@@ -6,19 +6,37 @@ import dev.adventurecraft.awakening.layout.Size;
 import org.apache.commons.lang3.NotImplementedException;
 import org.lwjgl.BufferUtils;
 
+import javax.annotation.Nullable;
+import java.lang.ref.Cleaner;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 
-public final class ImageBuffer {
+/**
+ * An image's pixels in a buffer, row by row with a byte stride.
+ * <p>
+ * An image may own native memory (see {@link ImageLoader}).
+ */
+public final class ImageBuffer implements AutoCloseable {
 
-    private final ByteBuffer buffer;
+    private static final ByteBuffer CLOSED = BufferUtils.createByteBuffer(0);
+
+    private ByteBuffer buffer;
+    private final @Nullable Cleaner.Cleanable owner;
     private final int width;
     private final int height;
     private final int stride;
     private final ImageFormat format;
 
     ImageBuffer(ByteBuffer buffer, int width, int height, int stride, ImageFormat format) {
+        this(buffer, width, height, stride, format, null);
+    }
+
+    /**
+     * @param owner frees the buffer's memory, if this image owns it.
+     */
+    ImageBuffer(
+        ByteBuffer buffer, int width, int height, int stride, ImageFormat format, @Nullable Cleaner.Cleanable owner) {
         if (format == null) {
             throw new IllegalArgumentException("'format' is null.");
         }
@@ -46,6 +64,7 @@ public final class ImageBuffer {
         }
 
         this.buffer = buffer;
+        this.owner = owner;
         this.width = width;
         this.height = height;
         this.stride = stride;
@@ -100,6 +119,20 @@ public final class ImageBuffer {
         int start = rect.y * this.stride + this.format.getByteStride(rect.x);
         int size = rect.h == 0 ? 0 : this.stride * (rect.h - 1) + this.format.getByteStride(rect.w);
         return new ImageBuffer(this.buffer.slice(start, size), rect.w, rect.h, this.stride, this.format);
+    }
+
+    /**
+     * Frees the memory this image owns, if any; images from {@link #create}, {@link #wrap} and
+     * {@link #slice} own none, and closing them does nothing. After that, this image's buffer is
+     * empty, so using it fails, but slices and views taken from it before point at freed memory and
+     * must not be used either. Not safe to call while another thread uses the image.
+     */
+    @Override
+    public void close() {
+        if (this.owner != null) {
+            this.buffer = CLOSED;
+            this.owner.clean();
+        }
     }
 
     public void copyTo(ImageBuffer dst, IntPoint dstPoint, IntPoint srcPoint, Size size) {
