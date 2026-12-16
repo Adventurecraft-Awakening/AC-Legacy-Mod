@@ -10,6 +10,14 @@ import java.nio.channels.WritableByteChannel;
 
 public final class ImageWriter {
 
+    // TODO: compress with the JVM's zlib (java.util.zip.Deflater), for better compression and
+    //  speed than stb's built-in compressor, and to take the compression level per call instead
+    //  of from stb's global stbi_write_png_compression_level. stb_image_write has a hook for this,
+    //  STBIW_ZLIB_COMPRESS, but LWJGL 3.4.3's STBImageWrite.stbi_zlib_compress is not a settable
+    //  function pointer: its first 8 bytes on macOS arm64 decode as stb's own compressor prologue
+    //  (sub sp, sp, #0xb0; stp x28, x27, [sp, #0x50]), so it points at the function's code and
+    //  writing a callback there would write into read-only code. Fix the binding upstream.
+
     private ImageWriter() {
     }
 
