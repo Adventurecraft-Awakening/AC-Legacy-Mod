@@ -40,6 +40,7 @@
     "client.render.MixinFlowingWaterTextureBinder2",
     "client.render.MixinGameRenderer",
     "client.render.MixinHeldItemRenderer",
+    "client.render.MixinMapRenderer",
     "client.render.MixinPortalTextureBinder",
     "client.render.MixinTesselator",
     "client.render.MixinTextRenderer2",
