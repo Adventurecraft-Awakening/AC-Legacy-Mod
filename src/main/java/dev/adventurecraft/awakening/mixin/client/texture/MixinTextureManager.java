@@ -147,7 +147,9 @@ public abstract class MixinTextureManager implements ExTextureManager {
         int mipLevel = options.ofMipmapLevel();
         GLMipMode mipMode = GLMipMode.NONE;
         GLFilter filter = this.blur ? GLFilter.LINEAR : GLFilter.NEAREST;
-        int wrapping = this.clamp ? GL12.GL_CLAMP_TO_EDGE : GL12.GL_REPEAT;
+        // The missing texture repeats, even in place of a texture that asked to be clamped.
+        boolean clamp = this.clamp && image != MissingTexture.IMAGE;
+        int wrapping = clamp ? GL12.GL_CLAMP_TO_EDGE : GL12.GL_REPEAT;
 
         MIPMAP = mipLevel > 0;
         if (MIPMAP /* TODO && texId != this.guiItemsTextureId*/) {
