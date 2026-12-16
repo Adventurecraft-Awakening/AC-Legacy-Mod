@@ -814,19 +814,19 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             cache.ac$requestChunks(cx0, cz0, cx1, cz1, false);
         }
 
-        // TODO: abort previous completion if it exists (add version field?)
         for (Chunk viz : this.rebuildBuffer) {
             if (!viz.dirty || viz.level == null) {
                 continue;
             }
             // TODO: only read when all chunks are loaded (re-add viz to dirtyChunks if not ready)
             ChunkBuilder threadBuilder = this.rentChunkBuilder();
+            int build = ((ExClass_66) viz).ac$startBuild();
             ((ExClass_66) viz).ac$readWorldData(threadBuilder);
             viz.dirty = false;
 
             ACMod.CHUNK_MESH_EXECUTOR.submit(() -> {
                 ((ExClass_66) viz).ac$generateMesh(threadBuilder);
-                this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz));
+                this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz, build));
             });
         }
         this.rebuildBuffer.clear();
@@ -912,7 +912,15 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             if (entry == null) {
                 break;
             }
-            ((ExClass_66) entry.chunk()).ac$submitMesh(entry.builder());
+            var chunk = (ExClass_66) entry.chunk();
+            if (chunk.ac$acceptBuild(entry.build())) {
+                chunk.ac$submitMesh(entry.builder());
+            }
+            else {
+                // A newer build was already submitted, or the chunk was moved or deleted while this one
+                // was built. Its GL buffers would show stale terrain, or (for a deleted chunk) never be freed.
+                entry.builder().discard();
+            }
             this.builderPool.add(entry.builder());
         }
     }

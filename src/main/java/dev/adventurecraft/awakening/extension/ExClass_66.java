@@ -13,6 +13,15 @@ public interface ExClass_66 {
 
     void ac$rebuild(ChunkBuilder builder);
 
+    /** Numbers a new mesh build of this chunk; pass the result to {@link #ac$acceptBuild} when it finishes. */
+    int ac$startBuild();
+
+    /**
+     * Returns whether the finished build may be submitted. It may not if a newer build was already
+     * accepted, or if the chunk was reset (moved or deleted) after the build started.
+     */
+    boolean ac$acceptBuild(int build);
+
     void ac$readWorldData(ChunkBuilder builder);
 
     void ac$generateMesh(ChunkBuilder builder);

@@ -75,6 +75,10 @@ public abstract class MixinClass_66 implements ExClass_66 {
 
     @Unique private final List<ChunkMesh>[] meshLayers = new List[ChunkMesh.MAX_RENDER_LAYERS];
     @Unique private final Set<TileEntity> tileEntitySet = new IdentityHashSet<>();
+    /** The number given to the latest build started by {@link #ac$startBuild}. */
+    @Unique private int lastStartedBuild;
+    /** Finished builds numbered below this are dropped. */
+    @Unique private int oldestAcceptedBuild;
 
     @Shadow
     public abstract void setDirty();
@@ -140,6 +144,8 @@ public abstract class MixinClass_66 implements ExClass_66 {
     )
     private void onReset(CallbackInfo ci) {
         this.deleteBuffers();
+        // Builds still in flight were made for the old position (or a deleted chunk).
+        this.oldestAcceptedBuild = this.lastStartedBuild + 1;
 
         if (!this.tileEntitySet.isEmpty()) {
             this.globalRenderableTileEntities.removeAll(this.tileEntitySet);
@@ -150,6 +156,21 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Overwrite
     public void rebuild() {
         throw new IllegalStateException();
+    }
+
+    @Override
+    public int ac$startBuild() {
+        return ++this.lastStartedBuild;
+    }
+
+    @Override
+    public boolean ac$acceptBuild(int build) {
+        if (build < this.oldestAcceptedBuild) {
+            return false;
+        }
+        // An older build that finishes later must not replace this one.
+        this.oldestAcceptedBuild = build + 1;
+        return true;
     }
 
     @Override

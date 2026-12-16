@@ -59,6 +59,15 @@ public final class ChunkBuilder {
         }
     }
 
+    /** Ends a build whose mesh will not be submitted, returning the tesselators' blocks to their allocator. */
+    public void discard() {
+        for (TileRenderer renderer : this.renderers) {
+            var tesselator = (MemoryTesselator) ((ExBlockRenderer) renderer).ac$getTesselator();
+            tesselator.end();
+            tesselator.clear();
+        }
+    }
+
     public @Nullable StringBuilder getTraceBuilder() {
         if (!ACMod.LOGGER.isTraceEnabled()) {
             return null;
