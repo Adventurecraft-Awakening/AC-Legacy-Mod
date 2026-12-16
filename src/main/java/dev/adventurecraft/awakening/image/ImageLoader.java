@@ -96,7 +96,12 @@ public class ImageLoader {
             if (pixelBuffer == null) {
                 throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason(), context.ioe);
             }
-            return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
+            try {
+                return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
+            }
+            finally {
+                STBImage.stbi_image_free(pixelBuffer);
+            }
         } finally {
             JNINativeInterface.DeleteGlobalRef(user);
         }
@@ -137,7 +142,11 @@ public class ImageLoader {
             throw new RuntimeException("Unexpected pixel buffer size.");
         }
 
-        return new ImageBuffer(pixelData, width, height, stride, format);
+        // stb allocated pixelData and the caller frees it; copy into memory the GC owns, as an
+        // ImageBuffer can live on in views (slice) and texture caches with no point to free it.
+        var copy = BufferUtils.createByteBuffer(pixelData.limit());
+        copy.put(0, pixelData, 0, pixelData.limit());
+        return new ImageBuffer(copy, width, height, stride, format);
     }
 
     static class ChannelContext {
