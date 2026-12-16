@@ -40,18 +40,30 @@ loom {
 
     if (OperatingSystem.current() == OperatingSystem.MAC_OS) {
         runConfigs.configureEach {
-            vmArg "-XstartOnFirstThread"
+            jvmArguments.add("-XstartOnFirstThread")
         }
     }
 
     runs {
         client {
             client()
-            // TODO: add sponge-mixin agent automatically
-            vmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:+UseCompactObjectHeaders")
+            jvmArguments.addAll("-XX:+UnlockDiagnosticVMOptions", "-XX:+UseCompactObjectHeaders")
+
+            // The sponge-mixin agent lets the debugger hot-swap changed mixins into the running game.
+            // The jar comes in through Fabric Loader, so take it from the classpath instead of pinning a path.
+            // Select by module, not by file name: filtering the files would also wait on project jars like hostname-resolver.
+            def spongeMixinJar = configurations.runtimeClasspath.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier && it.group == "net.fabricmc" && it.module == "sponge-mixin" }
+            }.files
+            jvmArguments.add(spongeMixinJar.elements.map { jars ->
+                if (jars.size() != 1) {
+                    throw new GradleException("Expected one sponge-mixin jar on the runtime classpath, found: $jars")
+                }
+                "-javaagent:" + jars.first().asFile.absolutePath
+            })
 
             // TODO: make optional?
-            programArgs("--glDebugContext")
+            programArguments.addAll("--glDebugContext")
         }
 
         wikiAssetExporter {
