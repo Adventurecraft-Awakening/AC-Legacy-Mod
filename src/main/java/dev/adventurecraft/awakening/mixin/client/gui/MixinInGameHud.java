@@ -4,6 +4,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.common.*;
+import dev.adventurecraft.awakening.dom.MutableNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
@@ -508,7 +509,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
                 break;
             }
 
-            if (message.maxWidth != this.chatWidth) {
+            if (message.needsRebuild(this.chatWidth)) {
                 message.rebuild(font, this.chatWidth);
             }
 
@@ -606,6 +607,24 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
     @Override
     public void addMessage(Node node) {
+        logChatMessage(node);
+        if (node instanceof MutableNode mutable) {
+            // Log what the message changes to as well; this may run on another thread.
+            mutable.addListener(content -> logChatMessage(content));
+        }
+
+        var entry = new AC_ChatMessage(node, System.currentTimeMillis());
+        entry.rebuild(this.minecraft.font, this.chatWidth);
+        this.chatMessages.addFirst(entry);
+
+        int bufferLimit = ((ExGameOptions) minecraft.options).getChatMessageBufferLimit();
+        while (this.chatMessages.size() > bufferLimit) {
+            this.chatMessages.removeLast();
+        }
+    }
+
+    @Unique
+    private static void logChatMessage(Node node) {
         var builder = new StringBuilder();
         node.visit(
             (content, style) -> {
@@ -628,15 +647,6 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
             }, Style.EMPTY
         );
         ACMod.CHAT_LOGGER.info(builder.toString());
-
-        var entry = new AC_ChatMessage(node, System.currentTimeMillis());
-        entry.rebuild(this.minecraft.font, this.chatWidth);
-        this.chatMessages.addFirst(entry);
-
-        int bufferLimit = ((ExGameOptions) minecraft.options).getChatMessageBufferLimit();
-        while (this.chatMessages.size() > bufferLimit) {
-            this.chatMessages.removeLast();
-        }
     }
 
     @Unique

@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.dom.MutableNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import net.minecraft.client.gui.Font;
@@ -15,6 +16,8 @@ public class AC_ChatMessage {
     public int width;
     public int height;
     public int maxWidth;
+    /** The revision of a {@link MutableNode} content when the lines were built. */
+    private int builtRevision;
 
     public AC_ChatMessage(Node content, long timestamp) {
         this.content = content;
@@ -26,7 +29,19 @@ public class AC_ChatMessage {
         return System.currentTimeMillis() - this.timestamp;
     }
 
+    /**
+     * Whether the lines must be rebuilt: for another width, or because a {@link MutableNode}
+     * content changed. A mutable node nested inside the content is not noticed.
+     */
+    public boolean needsRebuild(int maxWidth) {
+        return this.maxWidth != maxWidth
+            || (this.content instanceof MutableNode node && node.revision() != this.builtRevision);
+    }
+
     public void rebuild(Font font, int maxWidth) {
+        if (this.content instanceof MutableNode node) {
+            this.builtRevision = node.revision();
+        }
         final String text = this.content.getString();
         final int textLength = text.length();
         final var exFont = (ExTextRenderer) font;
