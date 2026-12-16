@@ -4,6 +4,9 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.ScreenshotSaver;
+import dev.adventurecraft.awakening.dom.MutableNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.client.gui.AC_InBedChatScreen;
@@ -92,6 +95,7 @@ import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -105,6 +109,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow private int orgWidth;
     @Shadow private int orgHeight;
     @Shadow private boolean fullscreen;
+    @Shadow public static File workDir;
+    @Shadow boolean wasDown;
     @Shadow public int width;
     @Shadow public int height;
 
@@ -590,6 +596,34 @@ public abstract class MixinMinecraft implements ExMinecraft {
         else {
             instance.update(f, v);
         }
+    }
+
+    /**
+     * Takes a screenshot on F2 like vanilla, but saves it on a background thread: the chat line
+     * says it is saving, then changes to the result.
+     */
+    @Overwrite
+    private void checkScreenshot() {
+        if (!Keyboard.isKeyDown(Keyboard.KEY_F2)) {
+            this.wasDown = false;
+            return;
+        }
+        if (this.wasDown) {
+            return;
+        }
+        this.wasDown = true;
+
+        var status = new MutableNode(Node.text("Saving screenshot..."));
+        ((ExInGameHud) this.gui).addMessage(status);
+        ScreenshotSaver.grab(workDir.toPath(), this.width, this.height).whenComplete((path, ex) -> {
+            if (ex == null) {
+                status.set(Node.text("Saved screenshot as " + path.getFileName()));
+                return;
+            }
+            Throwable cause = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+            ACMod.LOGGER.error("Failed to save screenshot.", cause);
+            status.set(Node.text("Failed to save screenshot: " + cause));
+        });
     }
 
     @Inject(
