@@ -76,11 +76,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
         this.asyncStorage = storage instanceof AsyncChunkStorage acs ? acs : null;
 
-        // TODO: async chunk sources are currently broken;
-        //       they may cascade and request missing chunks,
-        //       but we disallow loading chunks outside the main-thread at the moment
-        // this.asyncSource = source instanceof AsyncChunkSource acs ? acs : null;
-        this.asyncSource = null; // do not use async sources
+        this.asyncSource = source instanceof AsyncChunkSource acs ? acs : null;
 
         this.loadQueue = new Long2ObjectOpenHashMap<>();
     }
