@@ -87,6 +87,7 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         }
         // Maps saved before the terrain type existed have the island terrain.
         exTag.findString("terrainType").ifPresent(s -> this.worldGenProps.terrainType = TerrainType.valueOf(s));
+        exTag.findBool("bedrock").ifPresent(b -> this.worldGenProps.bedrock = b);
 
         exTag.findCompound("triggerAreas").ifPresent(c -> this.triggerData = c);
 
@@ -183,6 +184,7 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         tag.putDouble("volatilityWeight1", wgp.volatilityWeight1);
         tag.putDouble("volatilityWeight2", wgp.volatilityWeight2);
         tag.putString("terrainType", wgp.terrainType.name());
+        tag.putBoolean("bedrock", wgp.bedrock);
         if (Minecraft.instance.level != null) {
             var world = (ExWorld) Minecraft.instance.level;
             if (world.getTriggerManager() != null) {

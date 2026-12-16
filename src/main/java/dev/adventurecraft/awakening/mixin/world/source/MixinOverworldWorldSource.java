@@ -126,6 +126,7 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
         }
         ci.cancel();
 
+        boolean bedrock = this.props.bedrock;
         double s = 1.0D / 32.0D;
         int C = 16;
         int bx = x * C;
@@ -146,6 +147,11 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
 
                 for (int y = 127; y >= 0; --y) {
                     int var17 = (var8 * C + var7) * 128 + y;
+                    // Same as vanilla; without bedrock, skip the nextInt so older maps generate unchanged.
+                    if (bedrock && y <= this.random.nextInt(5)) {
+                        tiles[var17] = (byte) Tile.BEDROCK.id;
+                        continue;
+                    }
                     byte prevTile = tiles[var17];
                     if (prevTile == 0) {
                         var13 = -1;

@@ -22,6 +22,7 @@ public class GuiCreateNewMap extends Screen {
     private boolean createClicked;
     private WorldGenProperties worldGenProps = new WorldGenProperties();
     private Button buttonTerrainType;
+    private Button buttonBedrock;
     GuiSlider2 sliderMapSize;
     GuiSlider2 sliderWaterLevel;
     GuiSlider2 sliderFracHorizontal;
@@ -52,6 +53,9 @@ public class GuiCreateNewMap extends Screen {
         this.buttons.add(new Button(1, this.width / 2 + 75, 200, 130, 20, ts.get("gui.cancel")));
         this.buttonTerrainType = new Button(3, this.width / 2 - 65, 200, 130, 20, "");
         this.buttons.add(this.buttonTerrainType);
+        // Right of the seed box.
+        this.buttonBedrock = new Button(4, this.width / 2 + 105, 62, 100, 20, "");
+        this.buttons.add(this.buttonBedrock);
         this.textboxMapName = new EditBox(this, this.font, this.width / 2 - 100, 38, 200, 20, ts.get("selectWorld.newWorld"));
         this.textboxMapName.active = true;
         this.textboxMapName.setMaxLength(32);
@@ -117,6 +121,10 @@ public class GuiCreateNewMap extends Screen {
             }
         }
         this.sliderMapSize.active = wgp.terrainType == WorldGenProperties.TerrainType.AC_ISLAND;
+
+        // Vanilla terrain always has bedrock.
+        this.buttonBedrock.active = acTerrain;
+        this.buttonBedrock.message = !acTerrain || wgp.bedrock ? "Bedrock: On" : "Bedrock: Off";
     }
 
     @Override
@@ -136,6 +144,9 @@ public class GuiCreateNewMap extends Screen {
             WorldGenProperties.TerrainType[] types = WorldGenProperties.TerrainType.values();
             WorldGenProperties wgp = this.worldGenProps;
             wgp.terrainType = types[(wgp.terrainType.ordinal() + 1) % types.length];
+            this.updateSliders();
+        } else if (button.id == 4) {
+            this.worldGenProps.bedrock = !this.worldGenProps.bedrock;
             this.updateSliders();
         } else if (button.id == 0) {
             this.minecraft.setScreen(null);
@@ -171,6 +182,7 @@ public class GuiCreateNewMap extends Screen {
             WorldGenProperties wgpD = ((ExWorldProperties) world.levelData).getWorldGenProps();
             // useImages stays as initWorld set it: whether the map folder has terrain images.
             wgpD.terrainType = wgpS.terrainType;
+            wgpD.bedrock = wgpS.bedrock;
             wgpD.mapSize = wgpS.mapSize;
             wgpD.waterLevel = wgpS.waterLevel;
             wgpD.fractureHorizontal = wgpS.fractureHorizontal;
