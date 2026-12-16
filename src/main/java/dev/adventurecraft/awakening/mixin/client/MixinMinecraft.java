@@ -5,7 +5,8 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.ScreenshotSaver;
-import dev.adventurecraft.awakening.dom.MutableNode;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
@@ -94,12 +95,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.*;
 
 // TODO: clear RegionFileCache on world exit to not keep file handles alive
 
@@ -598,12 +596,17 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
     }
 
+    /** Screenshots still saving, oldest first; the saver thread finishes them in that order. */
+    @Unique private final ArrayDeque<CompletableFuture<Path>> savingScreenshots = new ArrayDeque<>();
+
     /**
-     * Takes a screenshot on F2 like vanilla, but saves it on a background thread: the chat line
-     * says it is saving, then changes to the result.
+     * Takes a screenshot on F2 like vanilla, but saves it on a background thread, and says in
+     * chat how the save went once it is done.
      */
     @Overwrite
     private void checkScreenshot() {
+        this.reportSavedScreenshots();
+
         if (!Keyboard.isKeyDown(Keyboard.KEY_F2)) {
             this.wasDown = false;
             return;
@@ -612,18 +615,27 @@ public abstract class MixinMinecraft implements ExMinecraft {
             return;
         }
         this.wasDown = true;
+        this.savingScreenshots.add(ScreenshotSaver.grab(workDir.toPath(), this.width, this.height));
+    }
 
-        var status = new MutableNode(Node.text("Saving screenshot..."));
-        ((ExInGameHud) this.gui).addMessage(status);
-        ScreenshotSaver.grab(workDir.toPath(), this.width, this.height).whenComplete((path, ex) -> {
-            if (ex == null) {
-                status.set(Node.text("Saved screenshot as " + path.getFileName()));
-                return;
+    /** Reports finished saves here, on the main thread, since the chat is not thread-safe. */
+    @Unique
+    private void reportSavedScreenshots() {
+        CompletableFuture<Path> save;
+        while ((save = this.savingScreenshots.peek()) != null && save.isDone()) {
+            this.savingScreenshots.poll();
+            if (save.state() == Future.State.SUCCESS) {
+                this.gui.addMessage("Saved screenshot as " + save.resultNow().getFileName());
+            } else {
+                Throwable cause = save.state() == Future.State.FAILED ? save.exceptionNow() : new CancellationException();
+                if (cause instanceof UncheckedIOException wrapper) {
+                    cause = wrapper.getCause();
+                }
+                ACMod.LOGGER.error("Failed to save screenshot.", cause);
+                ((ExInGameHud) this.gui).addMessage(ListNode.of(
+                    Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
             }
-            Throwable cause = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
-            ACMod.LOGGER.error("Failed to save screenshot.", cause);
-            status.set(Node.text("Failed to save screenshot: " + cause));
-        });
+        }
     }
 
     @Inject(
