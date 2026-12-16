@@ -22,6 +22,58 @@ import java.nio.channels.SeekableByteChannel;
 
 public class ImageLoader {
 
+    // Created once: each callback becomes a native upcall stub that is never freed, and the
+    // lambdas capture nothing (every load passes its ChannelContext as the user pointer).
+    private static final STBIIOCallbacks CALLBACKS = STBIIOCallbacks.create().set(
+        (user, data, size) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            if (ctx.eof) {
+                return 0;
+            }
+            try {
+                int n = ctx.channel.read(STBIReadCallback.getData(data, size));
+                if (n >= 0) {
+                    return n;
+                }
+            } catch (IOException e) {
+                ctx.ioe = e;
+            }
+            ctx.eof = true;
+            return 0;
+        },
+        (user, size) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            if (ctx.eof) {
+                return;
+            }
+            try (var stack = MemoryStack.stackPush()) {
+                if (ctx.channel instanceof SeekableByteChannel seekable) {
+                    seekable.position(seekable.position() + size);
+                    return;
+                }
+
+                ByteBuffer buffer = stack.malloc(1024);
+                while (size > 0) {
+                    int toSkip = Math.min(size, buffer.capacity());
+                    int n = ctx.channel.read(buffer.slice(0, toSkip));
+                    if (n <= 0) {
+                        if (n < 0) {
+                            ctx.eof = true;
+                        }
+                        break;
+                    }
+                    size -= n;
+                }
+            } catch (IOException e) {
+                ctx.ioe = e;
+                ctx.eof = true;
+            }
+        },
+        (user) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            return ctx.eof ? 1 : 0;
+        });
+
     /**
      * Decodes an image. The channel is left open: closing it is up to the caller.
      *
@@ -29,56 +81,6 @@ public class ImageLoader {
      */
     public static ImageBuffer load(@WillNotClose ReadableByteChannel channel, ImageLoadOptions options)
         throws IOException {
-        var callbacks = STBIIOCallbacks.create().set(
-            (user, data, size) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                if (ctx.eof) {
-                    return 0;
-                }
-                try {
-                    int n = ctx.channel.read(STBIReadCallback.getData(data, size));
-                    if (n >= 0) {
-                        return n;
-                    }
-                } catch (IOException e) {
-                    ctx.ioe = e;
-                }
-                ctx.eof = true;
-                return 0;
-            },
-            (user, size) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                if (ctx.eof) {
-                    return;
-                }
-                try (var stack = MemoryStack.stackPush()) {
-                    if (ctx.channel instanceof SeekableByteChannel seekable) {
-                        seekable.position(seekable.position() + size);
-                        return;
-                    }
-
-                    ByteBuffer buffer = stack.malloc(1024);
-                    while (size > 0) {
-                        int toSkip = Math.min(size, buffer.capacity());
-                        int n = ctx.channel.read(buffer.slice(0, toSkip));
-                        if (n <= 0) {
-                            if (n < 0) {
-                                ctx.eof = true;
-                            }
-                            break;
-                        }
-                        size -= n;
-                    }
-                } catch (IOException e) {
-                    ctx.ioe = e;
-                    ctx.eof = true;
-                }
-            },
-            (user) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                return ctx.eof ? 1 : 0;
-            });
-
         var metaBuffer = BufferUtils.createIntBuffer(3);
         var context = new ChannelContext(channel);
         var user = JNINativeInterface.NewGlobalRef(context);
@@ -87,7 +89,7 @@ public class ImageLoader {
             int targetBitDepth = options.getTargetBitDepth();
 
             var pixelBuffer = STBImage.stbi_load_from_callbacks(
-                callbacks,
+                CALLBACKS,
                 user,
                 metaBuffer.slice(0, 1),
                 metaBuffer.slice(1, 1),
