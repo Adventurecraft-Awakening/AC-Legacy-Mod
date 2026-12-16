@@ -53,6 +53,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.lang.management.BufferPoolMXBean;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,6 +88,8 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
     @Unique public ScriptUIContainer scriptUI;
     @Unique public boolean hudEnabled = true;
     @Unique private int chatWidth;
+    /** The JVM's pool of direct buffers (ByteBuffer.allocateDirect), looked up on first use. */
+    @Unique private BufferPoolMXBean directBufferPool;
 
     @Inject(
         method = "<init>",
@@ -334,6 +338,18 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
             String allocMsg = "Allocated: %d%% (%dMB)".formatted(totMem * 100L / maxMem, totMem / 1024L / 1024L);
             textState.drawText(allocMsg, screenWidth - font.width(allocMsg) - 2, y1 += 10);
+
+            if (this.directBufferPool == null) {
+                this.directBufferPool = ManagementFactory
+                    .getPlatformMXBeans(BufferPoolMXBean.class)
+                    .stream()
+                    .filter(pool -> pool.getName().equals("direct"))
+                    .findFirst()
+                    .orElseThrow();
+            }
+            long directMem = this.directBufferPool.getMemoryUsed();
+            String directMsg = "Direct: %dMB".formatted(directMem / 1024L / 1024L);
+            textState.drawText(directMsg, screenWidth - font.width(directMsg) - 2, y1 += 10);
             y1 += 10;
 
             GLDevice.DeviceInfo glDeviceInfo = ((ExMinecraft) mc).getGlDevice().getDeviceInfo();
