@@ -640,6 +640,10 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         return chunk.getRawBrightness(x, y, z, this.skyDarken);
     }
 
+    /**
+     * @author TechPizza
+     * @reason perf
+     */
     @Overwrite
     public void updateLightIfOtherThan(LightLayer lightType, int x, int y, int z, int value) {
         if (this.dimension.hasCeiling && lightType == LightLayer.SKY) {
@@ -658,8 +662,9 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         else if (lightType == LightLayer.BLOCK) {
             int id = this.getTile(x, y, z);
             var tile = (ExBlock) Tile.tiles[id];
-            if (tile != null && tile.getBlockLightValue(this, x, y, z) < value) {
-                value = tile.getBlockLightValue(this, x, y, z);
+            if (tile != null) {
+                int light = tile.getBlockLightValue(this, x, y, z);
+                value = Math.min(value, light);
             }
         }
 
