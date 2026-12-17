@@ -424,7 +424,8 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     public @Override void getDataColumn(DataType type, NibbleBuffer buffer, int x, int y0, int z, int y1) {
-        // Fill the entire requested range with values; out of bounds is zero.
+        // Fill the entire requested range with values; out of bounds is zero, except sky light
+        // above the world, which is open sky (15), as in Region.getRawBrightness.
         if (y0 < 0) {
             buffer.repeat(0, -y0);
             y0 = 0;
@@ -436,7 +437,8 @@ public abstract class MixinChunk implements ExChunk {
         };
         buffer.put(layer.data, (x << 11 | z << 7) + y0, Math.min(y1, 128) - y0);
         if (y1 > 128) {
-            buffer.repeat(0, y1 - 128);
+            int above = type == DataType.SKY_LIGHT ? 15 : 0;
+            buffer.repeat(above, y1 - 128);
         }
     }
 
