@@ -4,92 +4,37 @@ import org.jetbrains.annotations.Nullable;
 
 import java.text.NumberFormat;
 
-public class Style {
+/**
+ * The values of style properties at a point of the walk, like a CSS computed style:
+ * every property has one, its initial value where no rule sets it.
+ * During a walk this is the formatter's {@link StyleStack}; read it while handling a run,
+ * as the values change during walk. Nodes carry {@link StyleRule}s, which set only some properties.
+ * <p>
+ * A property that {@link StyleProperty#canBeNull()} may have no value: check {@link #isNull}
+ * before reading a primitive one, whose getter throws on null.
+ */
+public interface Style {
 
-    public static final Style EMPTY = new Style(null, null, null, null, null, null, null, null);
+    IntProperty COLOR = StyleProperty.ofOptionalInt("color");
+    IntProperty SHADOW_COLOR = StyleProperty.ofOptionalInt("shadow-color");
+    BoolProperty BOLD = StyleProperty.ofBoolean("bold", false);
+    BoolProperty ITALIC = StyleProperty.ofBoolean("italic", false);
+    BoolProperty UNDERLINED = StyleProperty.ofBoolean("underlined", false);
+    BoolProperty STRIKETHROUGH = StyleProperty.ofBoolean("strikethrough", false);
+    BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
+    ObjectProperty<NumberFormat> NUMBER_FORMAT = StyleProperty.ofOptional("number-format");
 
-    // TODO: collapse into style stack
-    public final @Nullable Integer color;
-    public final @Nullable Integer shadowColor;
-    public final @Nullable Boolean bold;
-    public final @Nullable Boolean italic;
-    public final @Nullable Boolean underlined;
-    public final @Nullable Boolean strikethrough;
-    public final @Nullable Boolean obfuscated;
-    public final @Nullable NumberFormat numberFormat;
+    /** Every property at its initial value. */
+    Style INITIAL = StyleRule.EMPTY.resolve();
 
-    public Style(
-        @Nullable Integer color,
-        @Nullable Integer shadowColor,
-        @Nullable Boolean bold,
-        @Nullable Boolean italic,
-        @Nullable Boolean underlined,
-        @Nullable Boolean strikethrough,
-        @Nullable Boolean obfuscated,
-        @Nullable NumberFormat numberFormat
-    ) {
-        this.color = color;
-        this.shadowColor = shadowColor;
-        this.bold = bold;
-        this.italic = italic;
-        this.underlined = underlined;
-        this.strikethrough = strikethrough;
-        this.obfuscated = obfuscated;
-        this.numberFormat = numberFormat;
-    }
+    /** Whether the property has no value here; only one that {@link StyleProperty#canBeNull()} can. */
+    boolean isNull(StyleProperty<?> property);
 
-    public @Nullable Integer getColor() {
-        return this.color;
-    }
+    /** @throws IllegalStateException if the value {@link #isNull}. */
+    boolean get(BoolProperty property);
 
-    public @Nullable Integer getShadowColor() {
-        return this.shadowColor;
-    }
+    /** @throws IllegalStateException if the value {@link #isNull}. */
+    int get(IntProperty property);
 
-    public @Nullable NumberFormat getNumberFormat() {
-        return this.numberFormat;
-    }
-
-    public boolean isBold() {
-        return Boolean.TRUE.equals(this.bold);
-    }
-
-    public boolean isItalic() {
-        return Boolean.TRUE.equals(this.italic);
-    }
-
-    public boolean isStrikethrough() {
-        return Boolean.TRUE.equals(this.strikethrough);
-    }
-
-    public boolean isUnderlined() {
-        return Boolean.TRUE.equals(this.underlined);
-    }
-
-    public boolean isObfuscated() {
-        return Boolean.TRUE.equals(this.obfuscated);
-    }
-
-    public boolean isEmpty() {
-        return this == EMPTY;
-    }
-
-    public Style applyTo(Style style) {
-        if (this == EMPTY) {
-            return style;
-        }
-        if (style == EMPTY) {
-            return this;
-        }
-        return new Style(
-            this.color != null ? this.color : style.color,
-            this.shadowColor != null ? this.shadowColor : style.shadowColor,
-            this.bold != null ? this.bold : style.bold,
-            this.italic != null ? this.italic : style.italic,
-            this.underlined != null ? this.underlined : style.underlined,
-            this.strikethrough != null ? this.strikethrough : style.strikethrough,
-            this.obfuscated != null ? this.obfuscated : style.obfuscated,
-            this.numberFormat != null ? this.numberFormat : style.numberFormat
-        );
-    }
+    <T> @Nullable T get(ObjectProperty<T> property);
 }

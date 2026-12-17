@@ -2,16 +2,14 @@ package dev.adventurecraft.awakening.dom;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Optional;
+public record StyleNode(Node node, StyleRule style) implements Node, StyleSource {
 
-public record StyleNode(Node node, Style style) implements Node, StyleSource {
-
-    public @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        return this.node.visit(consumer);
+    public @Override Walk visitChildren(Visitor visitor) {
+        return this.node.visit(visitor);
     }
 
-    public @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style visitStyle) {
-        return this.node.visit(consumer, this.style.applyTo(visitStyle));
+    public @Override Walk display(Formatter f) {
+        return f.display(this.node, this.style);
     }
 
     public @Override @NotNull String toString() {

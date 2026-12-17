@@ -4,7 +4,6 @@ import dev.adventurecraft.awakening.util.ObjectUtil;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
-import java.util.Optional;
 
 public interface NumberNode extends Node {
 
@@ -18,12 +17,50 @@ public interface NumberNode extends Node {
         return this.asNumber().doubleValue();
     }
 
-    default @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        return consumer.accept(this.asNumber().toString());
+    boolean isInteger();
+
+    boolean isNegative();
+
+    boolean isZero();
+
+    /** Whether numbers show their type, such as {@code i32(1)} instead of {@code 1}. */
+    BoolProperty PREFIX = StyleProperty.ofBoolean("number-prefix", false);
+
+    /** The style {@link #toString()} writes numbers in. */
+    Style DEBUG_STYLE = StyleRule.of(PREFIX, true).resolve();
+
+    /** The name of the number's type, as {@link #PREFIX} shows it. */
+    default String typeName() {
+        return "number";
     }
 
-    default @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
-        return consumer.accept(this.asNumber().toString(), style);
+    /** Appends the numeric value alone, such as {@code 1}. */
+    default void appendValue(StringBuilder builder) {
+        builder.append(this.asNumber());
+    }
+
+    /** Appends the value as text in the given style, the way {@link #display} writes it. */
+    default void appendTo(StringBuilder builder, Style style) {
+        if (style.get(PREFIX)) {
+            builder.append(this.typeName()).append('(');
+            this.appendValue(builder);
+            builder.append(')');
+        }
+        else {
+            this.appendValue(builder);
+        }
+    }
+
+    default @Override Walk display(Formatter f) {
+        this.appendTo(f.beginRun(), f.style());
+        return f.endRun();
+    }
+
+    /** The number in {@link #DEBUG_STYLE}, for {@link #toString()}. */
+    static String toDebugString(NumberNode number) {
+        var builder = new StringBuilder();
+        number.appendTo(builder, DEBUG_STYLE);
+        return builder.toString();
     }
 
     static I8 of(byte value) {
@@ -81,9 +118,34 @@ public interface NumberNode extends Node {
         };
     }
 
-    interface IntNumber extends NumberNode {}
+    interface IntNumber extends NumberNode {
+        default @Override boolean isInteger() {
+            return true;
+        }
 
-    interface FloatNumber extends NumberNode {}
+        default @Override boolean isNegative() {
+            return this.asLong() < 0;
+        }
+
+        default @Override boolean isZero() {
+            return this.asLong() == 0;
+        }
+    }
+
+    interface FloatNumber extends NumberNode {
+        default @Override boolean isInteger() {
+            double val = this.asDouble();
+            return Double.isFinite(val) && val % 1.0 == 0.0;
+        }
+
+        default @Override boolean isNegative() {
+            return Double.doubleToRawLongBits(this.asDouble()) < 0;
+        }
+
+        default @Override boolean isZero() {
+            return this.asDouble() == 0.;
+        }
+    }
 
     record I8(byte value) implements IntNumber {
 
@@ -97,13 +159,21 @@ public interface NumberNode extends Node {
 
         private static final String[] STRING_CACHE = Arrays
             .stream(CACHE)
-            .map(i -> "i8(" + i.value + ")")
+            .map(NumberNode::toDebugString)
             .toArray(String[]::new);
 
         public static final I8 ZERO = cached((byte) 0);
 
         public @Override Number asNumber() {
             return this.value;
+        }
+
+        public @Override String typeName() {
+            return "i8";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
         }
 
         public @Override @NotNull String toString() {
@@ -119,12 +189,22 @@ public interface NumberNode extends Node {
 
         public static final I16 ZERO = new I16((short) 0);
 
+        private static final String STRING_ZERO = NumberNode.toDebugString(ZERO);
+
         public @Override Number asNumber() {
             return this.value;
         }
 
+        public @Override String typeName() {
+            return "i16";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
+        }
+
         public @Override @NotNull String toString() {
-            return "i16(" + this.value + ")";
+            return this.value == 0 ? STRING_ZERO : NumberNode.toDebugString(this);
         }
     }
 
@@ -132,12 +212,22 @@ public interface NumberNode extends Node {
 
         public static final I32 ZERO = new I32(0);
 
+        private static final String STRING_ZERO = NumberNode.toDebugString(ZERO);
+
         public @Override Number asNumber() {
             return this.value;
         }
 
+        public @Override String typeName() {
+            return "i32";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
+        }
+
         public @Override @NotNull String toString() {
-            return "i32(" + this.value + ")";
+            return this.value == 0 ? STRING_ZERO : NumberNode.toDebugString(this);
         }
     }
 
@@ -145,12 +235,22 @@ public interface NumberNode extends Node {
 
         public static final I64 ZERO = new I64(0);
 
+        private static final String STRING_ZERO = NumberNode.toDebugString(ZERO);
+
         public @Override Number asNumber() {
             return this.value;
         }
 
+        public @Override String typeName() {
+            return "i64";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
+        }
+
         public @Override @NotNull String toString() {
-            return "i64(" + this.value + ")";
+            return this.value == 0 ? STRING_ZERO : NumberNode.toDebugString(this);
         }
     }
 
@@ -158,8 +258,18 @@ public interface NumberNode extends Node {
 
         public static final F32 ZERO = new F32(0f);
 
+        private static final String STRING_ZERO = NumberNode.toDebugString(ZERO);
+
         public @Override Number asNumber() {
             return this.value;
+        }
+
+        public @Override String typeName() {
+            return "f32";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
         }
 
         public @Override double asDouble() {
@@ -167,7 +277,7 @@ public interface NumberNode extends Node {
         }
 
         public @Override @NotNull String toString() {
-            return "f32(" + this.value + ")";
+            return this.value == 0f ? STRING_ZERO : NumberNode.toDebugString(this);
         }
     }
 
@@ -175,8 +285,18 @@ public interface NumberNode extends Node {
 
         public static final F64 ZERO = new F64(0.);
 
+        private static final String STRING_ZERO = NumberNode.toDebugString(ZERO);
+
         public @Override Number asNumber() {
             return this.value;
+        }
+
+        public @Override String typeName() {
+            return "f64";
+        }
+
+        public @Override void appendValue(StringBuilder builder) {
+            builder.append(this.value);
         }
 
         public @Override double asDouble() {
@@ -184,18 +304,18 @@ public interface NumberNode extends Node {
         }
 
         public @Override @NotNull String toString() {
-            return "f64(" + this.value + ")";
+            return this.value == 0. ? STRING_ZERO : NumberNode.toDebugString(this);
         }
     }
 
-    record Box(Number value) implements NumberNode {
+    record Box(Number value) implements FloatNumber {
 
         public @Override Number asNumber() {
             return this.value;
         }
 
         public @Override @NotNull String toString() {
-            return "number(" + this.value.toString() + ")";
+            return NumberNode.toDebugString(this);
         }
     }
 }

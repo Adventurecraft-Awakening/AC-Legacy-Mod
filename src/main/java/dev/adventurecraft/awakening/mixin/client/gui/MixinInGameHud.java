@@ -1,12 +1,13 @@
 package dev.adventurecraft.awakening.mixin.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.AnsiFormatter;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.common.*;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.MutableNode;
 import dev.adventurecraft.awakening.dom.Node;
-import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
@@ -22,7 +23,6 @@ import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.FacingUtil;
-import dev.adventurecraft.awakening.util.HexConvert;
 import dev.adventurecraft.awakening.script.ScriptUIContainer;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Lighting;
@@ -50,33 +50,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayDeque;
-import java.util.Optional;
+import java.util.ArrayList;
 import java.util.Random;
 
 @Mixin(Gui.class)
 public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud {
-
-    @Unique private static final String[] CODE_TO_ANSI_SEQUENCE = new String[] {
-        // Regular
-        "\033[0;30m", // BLACK
-        "\033[0;34m", // BLUE
-        "\033[0;32m", // GREEN
-        "\033[0;36m", // CYAN
-        "\033[0;31m", // RED
-        "\033[0;35m", // PURPLE
-        "\033[0;33m", // YELLOW
-        "\033[0;37m", // WHITE
-
-        // High Intensity
-        "\033[0;90m", // BLACK
-        "\033[0;94m", // BLUE
-        "\033[0;92m", // GREEN
-        "\033[0;96m", // CYAN
-        "\033[0;91m", // RED
-        "\033[0;95m", // PURPLE
-        "\033[0;93m", // YELLOW
-        "\033[0;97m", // WHITE
-    };
 
     @Unique private static final long MAX_MESSAGE_AGE = 200 * 50;
 
@@ -625,47 +603,25 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
     @Unique
     private static void logChatMessage(Node node) {
-        var builder = new StringBuilder();
-        node.visit(
-            (content, style) -> {
-                // TODO: apply remaining style options
-                Integer color = style.getColor();
-                if (color != null) {
-                    builder
-                        .append("\033[38;2;")
-                        .append(Rgba.red(color))
-                        .append(';')
-                        .append(Rgba.green(color))
-                        .append(';')
-                        .append(Rgba.blue(color))
-                        .append('m');
-                }
-                // TODO: do color-code conversion at higher levels to avoid overhead here
-                colorCodesToAnsi(content, 0, content.length(), builder);
-                builder.append("\033[0m");
-                return Optional.empty();
-            }, Style.EMPTY
-        );
-        ACMod.CHAT_LOGGER.info(builder.toString());
-    }
+        var formatter = new AnsiFormatter();
+        node.display(formatter);
+        String message = formatter.toString();
 
-    @Unique
-    private static void colorCodesToAnsi(CharSequence text, int start, int end, StringBuilder builder) {
-        TextRendererState.validateCharSequence(text, start, end);
-        for (int i = start; i < end; ++i) {
-            char c = text.charAt(i);
-            if (end > i + 1 && c == '§') {
-                int colorIndex = HexConvert.fromHexDigit(text.charAt(i + 1));
-                if (colorIndex < 0 || colorIndex > 15) {
-                    colorIndex = 15;
-                }
-
-                String sequence = CODE_TO_ANSI_SEQUENCE[colorIndex];
-                builder.append(sequence);
-                i++;
-                continue;
+        var exceptions = new ArrayList<Throwable>();
+        node.visit(n -> {
+            if (n instanceof ExceptionNode(Throwable exception)) {
+                exceptions.add(exception);
             }
-            builder.append(c);
+            return Node.Walk.CONTINUE;
+        });
+        if (exceptions.isEmpty()) {
+            ACMod.CHAT_LOGGER.info(message);
+            return;
+        }
+        // Each exception gets its own trace; the message is printed with the first.
+        ACMod.CHAT_LOGGER.error(message, exceptions.getFirst());
+        for (int i = 1; i < exceptions.size(); i++) {
+            ACMod.CHAT_LOGGER.error("Another exception in the chat message above:", exceptions.get(i));
         }
     }
 

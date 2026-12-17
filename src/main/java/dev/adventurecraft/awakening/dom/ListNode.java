@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.RandomAccess;
 import java.util.stream.Stream;
 
@@ -23,24 +22,22 @@ public interface ListNode extends Node, List<Node> {
         return this;
     }
 
-    default @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
+    default @Override Walk visitChildren(Visitor visitor) {
         for (int i = 0; i < this.size(); i++) {
-            Optional<T> o = this.get(i).visit(consumer);
-            if (o.isPresent()) {
-                return o;
+            if (this.get(i).visit(visitor) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
-    default @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
+    default @Override Walk display(Formatter f) {
         for (int i = 0; i < this.size(); i++) {
-            Optional<T> o = this.get(i).visit(consumer, style);
-            if (o.isPresent()) {
-                return o;
+            if (this.get(i).display(f) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
     static ListNode of() {

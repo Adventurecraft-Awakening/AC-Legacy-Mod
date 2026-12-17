@@ -17,10 +17,10 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     private static final int MAX_DEPTH = 64;
     private static final int MAX_LENGTH = 128;
 
-    private static final Style HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
-    private static final Style HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
-    private static final Style HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle(); // TODO: use NumberFormat?
-    private static final Style HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
+    private static final StyleRule HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
+    private static final StyleRule HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
+    private static final StyleRule HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle(); // TODO: use NumberFormat?
+    private static final StyleRule HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
 
     private static final Node ITEM_SPACE = Node.text(SnbtGrammar.ITEM_SPACE);
     private static final Node NEWLINE = Node.text(SnbtGrammar.NEWLINE);
@@ -274,7 +274,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         }
     }
 
-    protected void escapeString(String value, Style style, ListNode target) {
+    protected void escapeString(String value, StyleRule style, ListNode target) {
         Node body = Node.text(SnbtGrammar.escapeString(value), style);
         target.append(QUOTE).append(body).append(QUOTE);
     }

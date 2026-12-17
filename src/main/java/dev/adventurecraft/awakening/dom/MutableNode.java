@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.dom;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -45,12 +44,12 @@ public final class MutableNode implements Node {
         return this.revision.get();
     }
 
-    public @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        return this.content.visit(consumer);
+    public @Override Walk visitChildren(Visitor visitor) {
+        return this.content.visit(visitor);
     }
 
-    public @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
-        return this.content.visit(consumer, style);
+    public @Override Walk display(Formatter f) {
+        return this.content.display(f);
     }
 
     public @Override String toString() {

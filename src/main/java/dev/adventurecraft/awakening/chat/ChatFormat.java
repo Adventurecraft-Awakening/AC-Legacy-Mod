@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.chat;
 
 import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -81,36 +82,20 @@ public enum ChatFormat {
         return this.toString;
     }
 
-    public Style apply(Style style) {
-        Integer color = style.color;
-        Boolean bold = style.bold;
-        Boolean italic = style.italic;
-        Boolean strikethrough = style.strikethrough;
-        Boolean underlined = style.underlined;
-        Boolean obfuscated = style.obfuscated;
-        switch (this) {
-            case OBFUSCATED -> obfuscated = true;
-            case BOLD -> bold = true;
-            case STRIKETHROUGH -> strikethrough = true;
-            case UNDERLINE -> underlined = true;
-            case ITALIC -> italic = true;
-            case RESET -> { return Style.EMPTY; }
-            default -> color = this.color();
-        }
-        return new Style(
-            color,
-            style.shadowColor,
-            bold,
-            italic,
-            underlined,
-            strikethrough,
-            obfuscated,
-            style.getNumberFormat()
-        );
+    public StyleRule apply(StyleRule style) {
+        return switch (this) {
+            case OBFUSCATED -> style.with(Style.OBFUSCATED, true);
+            case BOLD -> style.with(Style.BOLD, true);
+            case STRIKETHROUGH -> style.with(Style.STRIKETHROUGH, true);
+            case UNDERLINE -> style.with(Style.UNDERLINED, true);
+            case ITALIC -> style.with(Style.ITALIC, true);
+            case RESET -> StyleRule.EMPTY;
+            default -> style.with(Style.COLOR, this.color());
+        };
     }
 
-    public Style toStyle() {
-        return this.apply(Style.EMPTY);
+    public StyleRule toStyle() {
+        return this.apply(StyleRule.EMPTY);
     }
 
     public static @Nullable ChatFormat getByCode(char c) {

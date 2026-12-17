@@ -630,7 +630,6 @@ public abstract class MixinMinecraft implements ExMinecraft {
             cause.getCause() != null) {
             cause = cause.getCause();
         }
-        ACMod.LOGGER.error("Failed to save screenshot.", cause);
         ((ExInGameHud) this.gui).addMessage(ListNode.of(
             Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
     }
