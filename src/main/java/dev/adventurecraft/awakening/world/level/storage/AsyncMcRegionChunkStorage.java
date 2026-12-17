@@ -72,16 +72,34 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
     public void save(Level level, LevelChunk chunk) {
         var saver = new LevelChunkSaver(level, chunk);
+        long key = ChunkCoord.pack(chunk.x, chunk.z);
+        CompletableFuture<Void> future;
         this.saveQueueLock.writeLock().lock();
-        this.saveQueue.compute(
-            ChunkCoord.pack(chunk.x, chunk.z), (key, entry) -> {
-                if (entry != null) {
-                    return entry.thenRunAsync(saver, this.executor);
+        try {
+            future = this.saveQueue.compute(
+                key, (_, entry) -> {
+                    if (entry != null) {
+                        return entry.thenRunAsync(saver, this.executor);
+                    }
+                    return CompletableFuture.runAsync(saver, this.executor);
                 }
-                return CompletableFuture.runAsync(saver, this.executor);
+            );
+        }
+        finally {
+            this.saveQueueLock.writeLock().unlock();
+        }
+
+        // Saves of one chunk chain onto each other; only the last one may take the chunk out of
+        // the queue, so that loads and flush still wait for the saves chained after this one.
+        future.whenComplete((_, _) -> {
+            this.saveQueueLock.writeLock().lock();
+            try {
+                this.saveQueue.remove(key, future);
             }
-        );
-        this.saveQueueLock.writeLock().unlock();
+            finally {
+                this.saveQueueLock.writeLock().unlock();
+            }
+        });
     }
 
     public void saveEntities(Level level, LevelChunk chunk) {
@@ -90,14 +108,25 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
     public void tick() {
     }
 
+    /**
+     * Waits for all queued saves. The lock is not held while waiting: finished saves take it to
+     * leave the queue.
+     */
     public void flush() {
-        // TODO: flush saveQueue here?
-        //       could be problematic to write-lock here in case chunks are requested to save
-
-        this.saveQueueLock.writeLock().lock();
-        this.saveQueue.values().forEach(CompletableFuture::join);
-        this.saveQueue.clear();
-        this.saveQueueLock.writeLock().unlock();
+        while (true) {
+            CompletableFuture<?>[] pending;
+            this.saveQueueLock.readLock().lock();
+            try {
+                pending = this.saveQueue.values().toArray(CompletableFuture[]::new);
+            }
+            finally {
+                this.saveQueueLock.readLock().unlock();
+            }
+            if (pending.length == 0) {
+                return;
+            }
+            CompletableFuture.allOf(pending).join();
+        }
     }
 
     private class LevelChunkLoader implements Supplier<LevelChunk> {
@@ -189,11 +218,6 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             }
             catch (Exception exception) {
                 exception.printStackTrace();
-            }
-            finally {
-                storage.saveQueueLock.writeLock().lock();
-                storage.saveQueue.remove(ChunkCoord.pack(chunk.x, chunk.z));
-                storage.saveQueueLock.writeLock().unlock();
             }
         }
     }
