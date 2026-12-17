@@ -96,7 +96,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.concurrent.*;
 
@@ -598,17 +597,12 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
     }
 
-    /** Screenshots still saving, oldest first; the saver thread finishes them in that order. */
-    @Unique private final ArrayDeque<CompletableFuture<Path>> savingScreenshots = new ArrayDeque<>();
-
     /**
      * Takes a screenshot on F2 like vanilla, but saves it on a background thread, and says in
      * chat how the save went once it is done.
      */
     @Overwrite
     private void checkScreenshot() {
-        this.reportSavedScreenshots();
-
         if (!Keyboard.isKeyDown(Keyboard.KEY_F2)) {
             this.wasDown = false;
             return;
@@ -617,27 +611,28 @@ public abstract class MixinMinecraft implements ExMinecraft {
             return;
         }
         this.wasDown = true;
-        this.savingScreenshots.add(ScreenshotSaver.grab(workDir.toPath(), this.width, this.height));
+        // Queued as a plain task rather than through whenCompleteAsync, which would keep an
+        // exception from the report in a future nobody reads; the executor logs it.
+        ScreenshotSaver.grab(workDir.toPath(), this.width, this.height)
+            .whenComplete((path, error) -> this.mainThreadExecutor.execute(
+                () -> this.reportSavedScreenshot(path, error)));
     }
 
-    /** Reports finished saves here, on the main thread, since the chat is not thread-safe. */
+    /** Reports a finished save on the main thread, since the chat is not thread-safe. */
     @Unique
-    private void reportSavedScreenshots() {
-        CompletableFuture<Path> save;
-        while ((save = this.savingScreenshots.peek()) != null && save.isDone()) {
-            this.savingScreenshots.poll();
-            if (save.state() == Future.State.SUCCESS) {
-                this.gui.addMessage("Saved screenshot as " + save.resultNow().getFileName());
-            } else {
-                Throwable cause = save.state() == Future.State.FAILED ? save.exceptionNow() : new CancellationException();
-                if (cause instanceof UncheckedIOException wrapper) {
-                    cause = wrapper.getCause();
-                }
-                ACMod.LOGGER.error("Failed to save screenshot.", cause);
-                ((ExInGameHud) this.gui).addMessage(ListNode.of(
-                    Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
-            }
+    private void reportSavedScreenshot(Path path, Throwable error) {
+        if (error == null) {
+            this.gui.addMessage("Saved screenshot as " + path.getFileName());
+            return;
         }
+        Throwable cause = error;
+        while ((cause instanceof CompletionException || cause instanceof UncheckedIOException) &&
+            cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        ACMod.LOGGER.error("Failed to save screenshot.", cause);
+        ((ExInGameHud) this.gui).addMessage(ListNode.of(
+            Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
     }
 
     /**
@@ -654,10 +649,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void destroy_finishScreenshots(CallbackInfo ci) {
-        if (!this.savingScreenshots.isEmpty()) {
-            ScreenshotSaver.finish();
-            this.reportSavedScreenshots();
-        }
+        ScreenshotSaver.finish();
+        this.mainThreadExecutor.runTasks();
     }
 
     /** Runs the tasks other threads queued for the main thread since the last frame. */
