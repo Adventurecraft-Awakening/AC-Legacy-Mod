@@ -36,6 +36,7 @@ import dev.adventurecraft.awakening.item.AC_ILeftClickItem;
 import dev.adventurecraft.awakening.item.AC_IUseDelayItem;
 import dev.adventurecraft.awakening.script.*;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
+import dev.adventurecraft.awakening.util.MainThreadExecutor;
 import dev.adventurecraft.awakening.util.MathF;
 import net.fabricmc.loader.impl.util.Arguments;
 import net.minecraft.client.*;
@@ -210,6 +211,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Unique ScriptVec3 lastBlockHit;
     @Unique private GLDevice glDevice;
     @Unique private BlockAllocator chunkBlockAllocator;
+    @Unique private final MainThreadExecutor mainThreadExecutor = new MainThreadExecutor();
 
     @Unique private String loadingStep;
     @Unique private long loadingStepStart;
@@ -656,6 +658,18 @@ public abstract class MixinMinecraft implements ExMinecraft {
             ScreenshotSaver.finish();
             this.reportSavedScreenshots();
         }
+    }
+
+    /** Runs the tasks other threads queued for the main thread since the last frame. */
+    @Inject(
+        method = "run",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;checkScreenshot()V"
+        )
+    )
+    private void run_runMainThreadTasks(CallbackInfo ci) {
+        this.mainThreadExecutor.runTasks();
     }
 
     @Inject(
@@ -1798,5 +1812,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
 
     public @Override BlockAllocator getChunkBlockAllocator() {
         return this.chunkBlockAllocator;
+    }
+
+    public @Override Executor getMainThreadExecutor() {
+        return this.mainThreadExecutor;
     }
 }
