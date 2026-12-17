@@ -350,6 +350,8 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             this.hasChunk(x - 1, z - 1) && this.hasChunk(x, z - 1) && this.hasChunk(x - 1, z)) {
             this.postProcess(this, x - 1, z - 1);
         }
+
+        this.finishLightAround(x, z);
     }
 
     /** Unloads and saves the chunk in slot {@code ci}, if any, and empties the slot. */
@@ -425,6 +427,44 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
                 ticket.discard(x, z);
             }
         }
+    }
+
+    /**
+     * Finishes the light of chunks around a newly loaded one that world generation is now done
+     * with. Decorating chunk (x, z) writes into x..x+1 by z..z+1, so a chunk is done once it and
+     * its -x, -z and -x-z neighbours are decorated. Loading (x, z), and the decoration that follows,
+     * can complete that for the chunks in x-1..x+1 by z-1..z+1.
+     */
+    @Unique
+    private void finishLightAround(int x, int z) {
+        for (int cz = z - 1; cz <= z + 1; cz++) {
+            for (int cx = x - 1; cx <= x + 1; cx++) {
+                if (!this.hasChunk(cx, cz)) {
+                    continue;
+                }
+                var chunk = (ExChunk) this.getChunk(cx, cz);
+                if (chunk.ac$isLightPending() && this.isDoneDecorating(cx, cz)) {
+                    chunk.ac$finishLight();
+                }
+            }
+        }
+    }
+
+    /** Whether no decoration can write into chunk (x, z) anymore. */
+    @Unique
+    private boolean isDoneDecorating(int x, int z) {
+        for (int dz = -1; dz <= 0; dz++) {
+            for (int dx = -1; dx <= 0; dx++) {
+                if (!this.hasChunk(x + dx, z + dz)) {
+                    return false;
+                }
+                LevelChunk chunk = this.getChunk(x + dx, z + dz);
+                if (chunk != this.emptyChunk && !chunk.terrainPopulated) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override

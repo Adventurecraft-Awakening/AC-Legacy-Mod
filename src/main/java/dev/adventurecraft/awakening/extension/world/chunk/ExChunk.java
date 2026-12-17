@@ -35,6 +35,17 @@ public interface ExChunk extends AC_LevelSource {
 
     int ac$tileEntityKey(int x, int y, int z);
 
+    /** Whether world generation may still change this chunk, so its light is not kept up to date yet. */
+    boolean ac$isLightPending();
+
+    void ac$setLightPending(boolean pending);
+
+    /**
+     * Computes the chunk's sky and block light in full and queues light updates across its borders
+     * with loaded neighbours. Called once world generation is done with the chunk. Main thread only.
+     */
+    void ac$finishLight();
+
     static byte narrowByte(int id) {
         return (byte) (id & 0xff);
     }
