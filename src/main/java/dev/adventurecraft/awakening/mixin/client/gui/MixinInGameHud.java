@@ -16,6 +16,7 @@ import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.inventory.ExPlayerInventory;
+import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.extension.world.entity.EntityClass;
@@ -105,6 +106,10 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
         this.scriptUI = new ScriptUIContainer(0.0F, 0.0F, null);
     }
 
+    /**
+     * @author TechPizza
+     * @reason full HUD revamp
+     */
     @Overwrite
     public void render(float partialTick, boolean hasScreen, int mouseX, int mouseY) {
         final Minecraft mc = this.minecraft;
@@ -335,6 +340,11 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
                     (stats.loadedBytes() + stats.readyBytes()) / 1024L / 1024L
                 );
                 textState.drawText(chunksMsg, x, y += 10);
+            }
+            if (mc.level instanceof ExWorld world) {
+                // L: queued light updates, LD: times the queue overflowed and was dropped.
+                String lightMsg = "L: %d, LD: %d".formatted(world.ac$getLightUpdateCount(), world.ac$getLightUpdateDrops());
+                textState.drawText(lightMsg, x, y += 10);
             }
             textState.drawText(mc.getEntityStatistics(), x, y += 10);
             textState.drawText(mc.getParticleStatistics(), x, y += 10);

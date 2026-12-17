@@ -125,6 +125,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
 
     public File levelDir;
     private int[] coordOrder;
+    private int lightUpdateDrops;
     public ArrayList<String> musicList;
     public ArrayList<String> soundList;
     private LevelIO mapHandler;
@@ -524,6 +525,14 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
 
     public @Override boolean outOfBounds(int x, int z) {
         return Math.max(Math.abs(x), Math.abs(z)) > 32000000;
+    }
+
+    public @Override int ac$getLightUpdateCount() {
+        return this.lightUpdates.size();
+    }
+
+    public @Override int ac$getLightUpdateDrops() {
+        return this.lightUpdateDrops;
     }
 
     public @Override boolean ac$hasChunk(int x, int z) {
@@ -1259,6 +1268,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
             if (this.lightUpdates.size() > maxUpdates) {
                 ACMod.LOGGER.warn("More than " + maxUpdates + " updates, aborting lighting updates");
                 this.lightUpdates.clear();
+                this.lightUpdateDrops++;
             }
         }
         finally {

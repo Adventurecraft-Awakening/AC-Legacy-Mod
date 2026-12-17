@@ -78,6 +78,12 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
 
     boolean ac$hasChunk(int x, int z);
 
+    /** Light updates waiting in the queue. */
+    int ac$getLightUpdateCount();
+
+    /** Times the light update queue overflowed and was dropped. */
+    int ac$getLightUpdateDrops();
+
     default boolean hasChunk(ChunkPos pos) {
         return this.ac$hasChunk(pos.x, pos.z);
     }
