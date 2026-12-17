@@ -57,6 +57,7 @@ import net.minecraft.world.level.storage.DimensionDataStorage;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelIO;
 import net.minecraft.world.level.storage.McRegionLevelStorageSource;
+import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import net.minecraft.world.phys.AABB;
@@ -1445,8 +1446,12 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
             return;
         }
         if (this.instaTick) {
+            // Springs in world generation tick at once so that their liquid flows out. Only
+            // liquids do; other ticks are dropped, as during the rest of decoration. Fire, for one,
+            // schedules its next tick from its tick, so ticking it at once recurses until it burns
+            // out, which never happens on a flammable block. Its random ticks pick it up later.
             int id = this.getTile(x, y, z);
-            if (id > 0) {
+            if (id > 0 && id == tileId && Tile.tiles[id] instanceof LiquidTile) {
                 Tile.tiles[id].tick((Level) (Object) this, x, y, z, this.random);
             }
             return;
