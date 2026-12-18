@@ -4,7 +4,6 @@ plugins {
     id "babric-loom-extension" version "1.19.1"
 }
 
-import groovy.json.JsonOutput
 import groovy.json.StringEscapeUtils
 import org.gradle.internal.os.OperatingSystem
 
@@ -218,22 +217,22 @@ configurations.configureEach {
 
 processResources {
     usesService(git)
-    def gitProps = git.get().properties.collectEntries([:]) { e ->
-        e.value instanceof Provider ? [e.key, e.value.get()] : null
-    }
+    def gitJson = git.map { StringEscapeUtils.escapeJava(it.toJson()) }
 
     // Extract useful properties from our project.
-    def props = [
-        "version"              : project.property("version"),
-        "fabric_loader_version": libs.fabric.loader.get().version,
-        "build_env"            : [
-            // Dump git info into dedicated property.
-            git: StringEscapeUtils.escapeJava(JsonOutput.toJson(gitProps))
-        ]
-    ]
+    def props = project.objects.mapProperty(String, Object)
+    props.put("version", project.version)
+    // Eager: a lazy catalog lookup keeps the whole version catalog in the configuration cache.
+    props.put("fabric_loader_version", libs.versions.fabric.loader.get())
+    // Dump git info into dedicated property.
+    props.put("build_env", gitJson.map { [git: it] })
+
+    // Values given to expand are not task inputs by themselves; without this the task stays
+    // up-to-date and fabric.mod.json keeps the git info of whichever build wrote it first.
+    inputs.property("props", props)
 
     filesMatching("fabric.mod.json") {
-        expand props
+        expand props.get()
     }
 }
 
