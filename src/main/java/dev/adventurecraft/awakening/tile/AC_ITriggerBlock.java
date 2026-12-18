@@ -9,6 +9,14 @@ public interface AC_ITriggerBlock {
         return 0;
     }
 
+    /**
+     * Whether {@link #getBlockLightValue} depends on the position, instead of returning the
+     * tile's {@code Tile.lightEmission}. Chunk lighting asks only such blocks for their light.
+     */
+    default boolean hasPositionalLight() {
+        return false;
+    }
+
     int getRenderShape();
 
     default int getRenderShape(LevelSource view, int x, int y, int z) {

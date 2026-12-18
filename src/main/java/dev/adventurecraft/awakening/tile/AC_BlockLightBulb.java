@@ -50,6 +50,11 @@ public class AC_BlockLightBulb extends Tile implements AC_ITriggerDebugBlock {
     }
 
     @Override
+    public boolean hasPositionalLight() {
+        return true;
+    }
+
+    @Override
     public void setPlacedOnFace(Level var1, int var2, int var3, int var4, int var5) {
         var1.setData(var2, var3, var4, 15);
     }
