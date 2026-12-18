@@ -99,8 +99,12 @@ public enum ChatFormat {
     }
 
     public static @Nullable ChatFormat getByCode(char c) {
-        int i = Character.toLowerCase(c) - '0';
-        if (i < 0 || i >= CODE_LOOKUP.length) {
+        char lower = Character.toLowerCase(c);
+        if (lower >= '0' && lower <= '9') {
+            return CODE_LOOKUP[lower - '0'];
+        }
+        int i = lower - 'a' + 10;
+        if (lower < 'a' || i >= CODE_LOOKUP.length) {
             return null;
         }
         return CODE_LOOKUP[i];
