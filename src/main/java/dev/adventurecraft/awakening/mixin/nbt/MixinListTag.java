@@ -90,6 +90,7 @@ public abstract class MixinListTag extends MixinTag implements ExListTag, Iterab
             array.add(tag);
         }
         this.list = array;
+        this.isPrimitive = false;
     }
 
     @Overwrite
@@ -128,6 +129,15 @@ public abstract class MixinListTag extends MixinTag implements ExListTag, Iterab
     public @Override void setInnerList(List<?> list) {
         this.list = list;
         this.type = list.isEmpty() ? Tags.TAG_END : TagUtil.getTypeId(list.getFirst());
+        // The same lists of primitives that write() and copy() handle unwrapped; get() and
+        // iterator() must wrap them into Tags first.
+        this.isPrimitive = isPrimitiveList(list);
+    }
+
+    @Unique
+    private static boolean isPrimitiveList(List<?> list) {
+        return list instanceof ByteList || list instanceof IntList || list instanceof FloatList
+            || list instanceof DoubleList;
     }
 
     public @Override <T> void forEach(Class<T> type, Consumer<T> consumer) {
