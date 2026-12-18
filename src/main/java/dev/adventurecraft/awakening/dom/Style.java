@@ -24,9 +24,11 @@ public interface Style {
     BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
     /**
      * Formats every {@link NumberNode}, ahead of {@link NumberNode#SIGNIFICANT_DIGITS}. A
-     * {@link NumberFormat} is not thread-safe: don't share one with a walk on another thread.
+     * {@code NumberFormat} is not thread-safe, so {@link #get(ObjectProperty)} hands out a clone:
+     * a rule may hold one shared format. Don't change a format once a rule holds it.
      */
-    ObjectProperty<NumberFormat> NUMBER_FORMAT = StyleProperty.ofOptional("number-format");
+    ObjectProperty<NumberFormat> NUMBER_FORMAT =
+        StyleProperty.ofOptionalUnshared("number-format", format -> (NumberFormat) format.clone());
 
     /** Every property at its initial value. */
     Style INITIAL = StyleRule.EMPTY.resolve();
@@ -40,5 +42,9 @@ public interface Style {
     /** @throws IllegalStateException if the value {@link #isNull}. */
     int get(IntProperty property);
 
+    /**
+     * For a property that {@link ObjectProperty#isUnshared()}, a copy of the value that only this
+     * walk uses; see {@link StyleStack}.
+     */
     <T> @Nullable T get(ObjectProperty<T> property);
 }

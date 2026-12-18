@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 /**
  * A style property, like a CSS property. A {@link StyleRule} sets it for a subtree, children
@@ -55,12 +56,21 @@ public abstract sealed class StyleProperty<T> permits BoolProperty, IntProperty,
 
     /** An object property that is never null. */
     public static <T> ObjectProperty<T> of(String name, T initial) {
-        return new ObjectProperty<>(name, false, Objects.requireNonNull(initial));
+        return new ObjectProperty<>(name, false, Objects.requireNonNull(initial), null);
     }
 
     /** An object property that starts as null. */
     public static <T> ObjectProperty<T> ofOptional(String name) {
-        return new ObjectProperty<>(name, true, null);
+        return new ObjectProperty<>(name, true, null, null);
+    }
+
+    /**
+     * An object property that starts as null, whose values are not thread-safe, such as a
+     * {@code NumberFormat}. A rule may still hold one shared value: a {@link Style} hands out
+     * copies made with {@code copy}, one per walk.
+     */
+    public static <T> ObjectProperty<T> ofOptionalUnshared(String name, UnaryOperator<T> copy) {
+        return new ObjectProperty<>(name, true, null, Objects.requireNonNull(copy));
     }
 
     /** A small index unique to this property, from 0 up in the order properties are made. */

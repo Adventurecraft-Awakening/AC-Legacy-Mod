@@ -97,9 +97,12 @@ public final class StyleRule {
         return this.properties.length == 0;
     }
 
-    /** The style this rule gives over initial values, for use outside a walk. */
+    /**
+     * The style this rule gives over initial values, for use outside a walk. It can be shared
+     * between threads, so it copies an unshared value on every read rather than keeping one.
+     */
     public Style resolve() {
-        var stack = new StyleStack();
+        var stack = new StyleStack(false);
         stack.push(this);
         return stack;
     }
