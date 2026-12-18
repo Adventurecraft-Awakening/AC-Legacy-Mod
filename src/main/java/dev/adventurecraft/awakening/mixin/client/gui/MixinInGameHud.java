@@ -2,12 +2,14 @@ package dev.adventurecraft.awakening.mixin.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.chat.AnsiFormatter;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.MutableNode;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
@@ -24,6 +26,9 @@ import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.FacingUtil;
 import dev.adventurecraft.awakening.script.ScriptUIContainer;
+import dev.adventurecraft.awakening.text.RunStyle;
+import dev.adventurecraft.awakening.text.TextLayout;
+import dev.adventurecraft.awakening.text.TextLine;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
@@ -51,6 +56,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 @Mixin(Gui.class)
@@ -491,7 +497,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
                 message.rebuild(font, this.chatWidth);
             }
 
-            int usedLines = Math.min(freeLines, message.lines.size());
+            int usedLines = Math.min(freeLines, message.lines().size());
             int msgHeight = usedLines * lineHeight;
             int y = chatY - chatHeight - msgHeight;
 
@@ -507,6 +513,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
         TextRendererState textState = ((ExTextRenderer) font).createState();
         textState.setShadowOffset(1, 1);
+        var style = new RunStyle(AC_ChatMessage.RUN_SCHEMA);
 
         textState.begin(ts);
         for (AC_ChatMessage message : messages) {
@@ -525,7 +532,9 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
                 break;
             }
 
-            var lines = message.lines;
+            TextLayout layout = message.layout();
+            String text = layout.text();
+            List<TextLine> lines = message.lines();
             int totalLines = lines.size();
             int usedLines = Math.min(freeLines, totalLines);
             int startLine = totalLines - usedLines;
@@ -533,20 +542,27 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
             int msgHeight = usedLines * lineHeight;
             int y = chatY - stateHeight - msgHeight;
 
-            int color = Rgba.withAlpha(0xffffff, alpha);
-            textState.setColor(color);
-            textState.setShadowToColor();
-            textState.resetFormat();
-
-            // Apply formatting of skipped lines.
-            for (int i = 0; i < startLine; i++) {
-                var content = lines.get(i).content();
-                textState.formatText(content, 0, content.length());
-            }
-
             for (int i = startLine; i < totalLines; i++) {
-                var content = lines.get(i).content();
-                textState.drawText(content, 0, content.length(), x, y);
+                TextLine line = lines.get(i);
+                float lineX = x;
+                for (int from = line.start(); from < line.end(); ) {
+                    int span = layout.spanAt(from);
+                    int to = Math.min(layout.spanEnd(span), line.end());
+                    layout.spanStyle(span, style);
+
+                    int color = style.isNull(Style.COLOR) ? 0xffffff : style.get(Style.COLOR);
+                    textState.setColor(Rgba.withAlpha(color, alpha));
+                    if (!style.isNull(Style.SHADOW_COLOR)) {
+                        textState.setShadow(Rgba.withAlpha(style.get(Style.SHADOW_COLOR), alpha));
+                    }
+                    else {
+                        textState.setShadowToColor();
+                    }
+                    textState.resetFormat();
+
+                    lineX += textState.drawText(text, from, to, lineX, y).width();
+                    from = to;
+                }
                 y += lineHeight;
             }
 
@@ -580,7 +596,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
     @Overwrite
     public void addMessage(String message) {
-        this.addMessage(Node.text(message));
+        this.addMessage(ChatFormat.parseLegacy(message));
     }
 
     @Override
