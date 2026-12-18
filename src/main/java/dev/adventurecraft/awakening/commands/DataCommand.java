@@ -13,6 +13,8 @@ import dev.adventurecraft.awakening.common.CommandDescriptions;
 import dev.adventurecraft.awakening.common.ServerCommandSource;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.NumberNode;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -59,6 +61,9 @@ public final class DataCommand {
     private static final DynamicCommandExceptionType NOT_NUMERIC =
         new DynamicCommandExceptionType(path -> new LiteralMessage(
             "Can't get " + path + "; only numeric tags are allowed"));
+
+    /** Chat shows floats rounded, so that float noise such as 119.62000000476837 reads 119.62. */
+    private static final StyleRule CHAT_NUMBERS = StyleRule.of(NumberNode.SIGNIFICANT_DIGITS, 6);
 
     /** What the command reads: its data and how to name it in the reply. */
     private record Target(String description, CompoundTag data) {
@@ -172,7 +177,9 @@ public final class DataCommand {
             result = path == null ? 1 : resultOf(tag);
         }
 
-        Node value = new NodeBuilderTagVisitor(null, Node.text(' '), null).resetAndBuild(tag);
+        Node value = new NodeBuilderTagVisitor(null, Node.text(' '), null)
+            .resetAndBuild(tag)
+            .withStyle(CHAT_NUMBERS);
         ((ExInGameHud) context.getSource().getClient().gui).addMessage(
             ListNode.of(Node.text(target.description), value));
         return result;

@@ -13,6 +13,13 @@ final class StringFormatter extends Formatter {
         this.limit = limit;
     }
 
+    /** Starts the walk with the rule's values. */
+    StringFormatter(StringBuilder builder, int limit, StyleRule initial) {
+        super(initial);
+        this.builder = builder;
+        this.limit = limit;
+    }
+
     protected @Override Walk accept(CharSequence text) {
         int rem = this.limit - this.builder.length();
         if (rem <= 0) {

@@ -22,6 +22,10 @@ public interface Style {
     BoolProperty UNDERLINED = StyleProperty.ofBoolean("underlined", false);
     BoolProperty STRIKETHROUGH = StyleProperty.ofBoolean("strikethrough", false);
     BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
+    /**
+     * Formats every {@link NumberNode}, ahead of {@link NumberNode#SIGNIFICANT_DIGITS}. A
+     * {@link NumberFormat} is not thread-safe: don't share one with a walk on another thread.
+     */
     ObjectProperty<NumberFormat> NUMBER_FORMAT = StyleProperty.ofOptional("number-format");
 
     /** Every property at its initial value. */

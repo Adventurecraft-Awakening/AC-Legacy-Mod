@@ -1,8 +1,11 @@
 package dev.adventurecraft.awakening.dom;
 
+import dev.adventurecraft.awakening.util.BigMath;
 import dev.adventurecraft.awakening.util.ObjectUtil;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.text.NumberFormat;
 import java.util.Arrays;
 
 public interface NumberNode extends Node {
@@ -26,40 +29,62 @@ public interface NumberNode extends Node {
     /** Whether numbers show their type, such as {@code i32(1)} instead of {@code 1}. */
     BoolProperty PREFIX = StyleProperty.ofBoolean("number-prefix", false);
 
-    /** The style {@link #toString()} writes numbers in. */
-    Style DEBUG_STYLE = StyleRule.of(PREFIX, true).resolve();
+    /**
+     * How many significant digits floats and doubles show, rounded half to even; null shows the
+     * shortest text that reads back to the same value. {@link Style#NUMBER_FORMAT} goes first.
+     */
+    IntProperty SIGNIFICANT_DIGITS = StyleProperty.ofOptionalInt("number-significant-digits");
+
+    /** The rule {@link #toString()} writes numbers in. */
+    StyleRule DEBUG_RULE = StyleRule.of(PREFIX, true);
 
     /** The name of the number's type, as {@link #PREFIX} shows it. */
     default String typeName() {
         return "number";
     }
 
-    /** Appends the numeric value alone, such as {@code 1}. */
-    default void appendValue(StringBuilder builder) {
+    /** Appends the value alone with every digit, such as {@code 1} or {@code 119.62000000476837}. */
+    default void appendExact(StringBuilder builder) {
         builder.append(this.asNumber());
     }
 
-    /** Appends the value as text in the given style, the way {@link #display} writes it. */
-    default void appendTo(StringBuilder builder, Style style) {
-        if (style.get(PREFIX)) {
-            builder.append(this.typeName()).append('(');
-            this.appendValue(builder);
-            builder.append(')');
+    /**
+     * Appends the value alone: through the format if there is one, else as the style asks. The
+     * format is the walk's own {@link Style#NUMBER_FORMAT}, which {@link #display} passes in along
+     * with adding {@link #PREFIX}.
+     */
+    default void appendValue(StringBuilder builder, Style style, @Nullable NumberFormat format) {
+        if (format != null) {
+            builder.append(format.format(this.asNumber()));
         }
         else {
-            this.appendValue(builder);
+            this.appendExact(builder);
         }
     }
 
+    /**
+     * Writes the value as one run with {@link #appendValue}.
+     * <p>
+     * {@link #PREFIX} wraps it in the type's name.
+     */
     default @Override Walk display(Formatter f) {
-        this.appendTo(f.beginRun(), f.style());
+        Style style = f.style();
+        StringBuilder builder = f.beginRun();
+        boolean prefix = style.get(PREFIX);
+        if (prefix) {
+            builder.append(this.typeName()).append('(');
+        }
+        this.appendValue(builder, style, style.get(Style.NUMBER_FORMAT));
+        if (prefix) {
+            builder.append(')');
+        }
         return f.endRun();
     }
 
-    /** The number in {@link #DEBUG_STYLE}, for {@link #toString()}. */
+    /** The number in {@link #DEBUG_RULE}, for {@link #toString()}. */
     static String toDebugString(NumberNode number) {
         var builder = new StringBuilder();
-        number.appendTo(builder, DEBUG_STYLE);
+        number.display(new StringFormatter(builder, Integer.MAX_VALUE, DEBUG_RULE));
         return builder.toString();
     }
 
@@ -133,6 +158,17 @@ public interface NumberNode extends Node {
     }
 
     interface FloatNumber extends NumberNode {
+
+        /** Without a format, rounds to {@link #SIGNIFICANT_DIGITS} if the style sets it. */
+        default @Override void appendValue(StringBuilder builder, Style style, @Nullable NumberFormat format) {
+            if (format == null && !style.isNull(SIGNIFICANT_DIGITS)) {
+                BigMath.appendSignificant(builder, this.asDouble(), style.get(SIGNIFICANT_DIGITS));
+            }
+            else {
+                NumberNode.super.appendValue(builder, style, format);
+            }
+        }
+
         default @Override boolean isInteger() {
             double val = this.asDouble();
             return Double.isFinite(val) && val % 1.0 == 0.0;
@@ -172,7 +208,7 @@ public interface NumberNode extends Node {
             return "i8";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 
@@ -199,7 +235,7 @@ public interface NumberNode extends Node {
             return "i16";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 
@@ -222,7 +258,7 @@ public interface NumberNode extends Node {
             return "i32";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 
@@ -245,7 +281,7 @@ public interface NumberNode extends Node {
             return "i64";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 
@@ -268,7 +304,7 @@ public interface NumberNode extends Node {
             return "f32";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 
@@ -295,7 +331,7 @@ public interface NumberNode extends Node {
             return "f64";
         }
 
-        public @Override void appendValue(StringBuilder builder) {
+        public @Override void appendExact(StringBuilder builder) {
             builder.append(this.value);
         }
 

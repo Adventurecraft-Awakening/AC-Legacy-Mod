@@ -19,7 +19,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
 
     private static final StyleRule HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
     private static final StyleRule HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
-    private static final StyleRule HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle(); // TODO: use NumberFormat?
+    private static final StyleRule HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle();
     private static final StyleRule HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
 
     private static final Node ITEM_SPACE = Node.text(SnbtGrammar.ITEM_SPACE);
