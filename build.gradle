@@ -223,6 +223,14 @@ dependencies {
     implementation "net.java.dev.jna:jna-platform:5.17.0"
 
     implementation "com.github.bailuk:java-gtk:0.6.0"
+
+    testImplementation platform(libs.junit.bom)
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+}
+
+test {
+    useJUnitPlatform()
 }
 
 configurations.configureEach {

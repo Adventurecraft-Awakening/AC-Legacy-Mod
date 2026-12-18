@@ -1,5 +1,8 @@
 package dev.adventurecraft.awakening.chat;
 
+import dev.adventurecraft.awakening.dom.ArrayListNode;
+import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.dom.StyleRule;
 import org.jetbrains.annotations.Nullable;
@@ -96,6 +99,55 @@ public enum ChatFormat {
 
     public StyleRule toStyle() {
         return this.apply(StyleRule.EMPTY);
+    }
+
+    /**
+     * Pushes the values {@link #apply} sets, during a walk.
+     *
+     * @return the count to pop.
+     * @throws IllegalArgumentException for {@link #RESET}, which the caller undoes by popping.
+     */
+    public int push(Formatter f) {
+        switch (this) {
+            case OBFUSCATED -> f.push(Style.OBFUSCATED, true);
+            case BOLD -> f.push(Style.BOLD, true);
+            case STRIKETHROUGH -> f.push(Style.STRIKETHROUGH, true);
+            case UNDERLINE -> f.push(Style.UNDERLINED, true);
+            case ITALIC -> f.push(Style.ITALIC, true);
+            case RESET -> throw new IllegalArgumentException("Reset is undone by popping.");
+            default -> f.push(Style.COLOR, this.color());
+        }
+        return 1;
+    }
+
+    /**
+     * Splits text with {@code §} codes into styled text nodes, the way the old chat read it: a code
+     * holds until {@code §r} or the end of the text. An unknown code is dropped.
+     */
+    public static Node parseLegacy(String text) {
+        int code = text.indexOf('§');
+        if (code < 0) {
+            return Node.text(text);
+        }
+        var nodes = new ArrayListNode();
+        StyleRule style = StyleRule.EMPTY;
+        int start = 0;
+        while (code >= 0 && code + 1 < text.length()) {
+            if (code > start) {
+                nodes.add(Node.text(text.substring(start, code), style));
+            }
+            ChatFormat format = getByCode(text.charAt(code + 1));
+            if (format != null) {
+                style = format.apply(style);
+            }
+            start = code + 2;
+            code = text.indexOf('§', start);
+        }
+        if (start < text.length()) {
+            // Keeps a lone § at the end; the layout drops it.
+            nodes.add(Node.text(text.substring(start), style));
+        }
+        return nodes;
     }
 
     public static @Nullable ChatFormat getByCode(char c) {

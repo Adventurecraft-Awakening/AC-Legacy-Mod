@@ -63,6 +63,11 @@ public abstract sealed class StyleProperty<T> permits BoolProperty, IntProperty,
         return new ObjectProperty<>(name, true, null);
     }
 
+    /** A small index unique to this property, from 0 up in the order properties are made. */
+    public int id() {
+        return this.id;
+    }
+
     public String name() {
         return this.name;
     }

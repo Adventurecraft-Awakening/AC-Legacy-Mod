@@ -13,6 +13,11 @@ public final class IntProperty extends StyleProperty<Integer> {
         this.initial = initial;
     }
 
+    /** The initial value, for a property that cannot be null. */
+    public int initial() {
+        return this.initial;
+    }
+
     static long encode(int value) {
         return value;
     }
