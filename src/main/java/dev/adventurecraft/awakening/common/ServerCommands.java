@@ -9,6 +9,7 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiMapEditHUD;
 import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
+import dev.adventurecraft.awakening.commands.DataCommand;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
@@ -66,6 +67,8 @@ public class ServerCommands {
         CommandDispatcher<ServerCommandSource> dispatcher,
         CommandDescriptions descs
     ) {
+
+        DataCommand.register(dispatcher, descs);
 
         dispatcher.register(optionalArg(
             literal("health"),
