@@ -56,6 +56,21 @@ Record with: `./gradlew runClient -PrunJvmArgs="-XX:+DebugNonSafepoints
 -XX:StartFlightRecording=filename=<dir>/x-%p.jfr,settings=profile,dumponexit=true,jdk.ExecutionSample#period=1ms"`,
 summarize with `java scripts/JfrProfile.java <jfr> main [focus method]`.
 
+**In-game check, 2026-12-18 (partial step 1):** a reported "buggy" spot in an AC Infinite world
+(seed 2, near x=3087, z=19837), made by a run of current code with the async source on, is not
+an async bug as far as the save shows. Nothing lines up with chunk borders, and every chunk in a
+radius of 12 is populated. A race would show as whole wrong 16×16 chunks. Two other causes fit:
+- The coast is flat (land at y=63, water surface at y=63, floor at y=62), so one-block steps make
+  long straight shorelines.
+- The stripes are whole z-rows flipping between sand and dirt. This is vanilla
+  `ImprovedNoise.add` (3D path): it caches gradients per y cell, and the sand noise puts world z
+  on that axis. `buildAcSurfaces` makes the same call.
+
+Not proven: no chunk was regenerated and compared. A direct test would be a command that generates
+nearby chunks on the main thread and several times at once on the workers, then compares the raw
+blocks (~60 lines). The debug screen showed an older commit for that run only because
+`processResources` never rewrote `fabric.mod.json`; 79fb3464 fixed it.
+
 **Other open items:** `getTopSolidBlock` overwrite skips solid blocks from y=127 first (guess: roofed
 maps); `MixinDimension` casts `createRandomLevelSource`'s return value safely only because the HEAD inject cancels first;
 the saved `useImages` in level.dat is dead state; AC Infinite without bedrock can open caves into the void.
