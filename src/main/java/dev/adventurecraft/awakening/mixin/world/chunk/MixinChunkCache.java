@@ -27,8 +27,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -57,6 +59,15 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     @Unique private AsyncChunkSource asyncSource;
 
     @Unique private Long2ObjectMap<ChunkTicket> loadQueue;
+
+    /** Chunks this far beyond the load distance stay loaded, so chunks at the edge don't flicker. */
+    @Unique private static final int UNLOAD_MARGIN = 2;
+    /** Slots the unload sweep looks at per tick. */
+    @Unique private static final int SWEEP_SLOTS_PER_TICK = 4096;
+    /** Chunks the unload sweep evicts per tick at most, to spread out a backlog of saves. */
+    @Unique private static final int SWEEP_UNLOADS_PER_TICK = 256;
+
+    @Unique private int sweepCursor;
 
     @Shadow
     public abstract boolean save(boolean bl, ProgressListener arg);
@@ -240,12 +251,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         int cz = z & this.mask;
         int ci = cx + cz * this.chunksWide;
 
-        LevelChunk prevChunk = this.chunks[ci];
-        if (prevChunk != null) {
-            prevChunk.unload();
-            this.saveChunk(prevChunk);
-            this.saveEntities(prevChunk);
-        }
+        this.evict(ci);
 
         long chunkKey = ChunkCoord.pack(x, z);
         var chunkTask = this.loadQueue.remove(chunkKey);
@@ -273,6 +279,52 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             this.hasChunk(x - 1, z - 1) && this.hasChunk(x, z - 1) && this.hasChunk(x - 1, z)) {
             this.postProcess(this, x - 1, z - 1);
         }
+    }
+
+    /** Unloads and saves the chunk in slot {@code ci}, if any, and empties the slot. */
+    @Unique
+    private void evict(int ci) {
+        LevelChunk chunk = this.chunks[ci];
+        if (chunk == null) {
+            return;
+        }
+        this.chunks[ci] = null;
+        if (chunk == this.last) {
+            this.last = null;
+            this.xLast = -999999999;
+            this.zLast = -999999999;
+        }
+        chunk.unload();
+        this.saveChunk(chunk);
+        this.saveEntities(chunk);
+    }
+
+    /**
+     * Evicts chunks further than the load distance (plus {@link #UNLOAD_MARGIN}) from the centre,
+     * along either axis. Each tick it looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
+     */
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void sweepFarChunks(CallbackInfoReturnable<Boolean> cir) {
+        checkMainThread();
+        LevelChunk[] chunks = this.chunks;
+        int maxDistance = ((ExGameOptions) Minecraft.instance.options).ofChunkLoadDistance() + UNLOAD_MARGIN;
+        int slots = Math.min(SWEEP_SLOTS_PER_TICK, chunks.length);
+        int ci = this.sweepCursor % chunks.length;
+        int unloads = 0;
+        for (int i = 0; i < slots && unloads < SWEEP_UNLOADS_PER_TICK; i++) {
+            LevelChunk chunk = chunks[ci];
+            if (chunk != null && chunk != this.emptyChunk) {
+                int distance = Math.max(Math.abs(chunk.x - this.xCenter), Math.abs(chunk.z - this.yCenter));
+                if (distance > maxDistance) {
+                    this.evict(ci);
+                    unloads++;
+                }
+            }
+            if (++ci == chunks.length) {
+                ci = 0;
+            }
+        }
+        this.sweepCursor = ci;
     }
 
     @Override

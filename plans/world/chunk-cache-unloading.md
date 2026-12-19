@@ -50,6 +50,11 @@ Related bugs found on the way:
    `unload()`, `saveChunk` (async through `AsyncMcRegionChunkStorage`), `saveEntities`,
    null the slot, and clear `last` if it points at the chunk. Never the player's chunk; the
    load distance already exceeds the render distance, so nothing visible goes.
+   *Done:* `sweepFarChunks` runs at the start of `ChunkCache.tick()`, looks at 4096 slots
+   per tick and evicts at most 256, beyond load distance + 2. `putChunk` and the sweep share
+   `evict`, which also clears `last` (the second related bug below). After flying around
+   (2026-12-19): `W: 16507/65536, X: 0, Q: 1187, R: 1187, 1386MB`; `W:` is now about the
+   load-distance square.
 3. **Cancel tickets outside the radius.** Drop `loadQueue` entries further than the margin.
    A generated chunk already done can be saved instead of thrown away. This overlaps with
    steps 3 and 6 of [async-world-generation.md](async-world-generation.md); do it once.
