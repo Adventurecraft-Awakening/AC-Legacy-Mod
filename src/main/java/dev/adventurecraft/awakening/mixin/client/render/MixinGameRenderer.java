@@ -70,6 +70,7 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
     @Shadow private boolean thickFog;
 
     @Unique private float terrainFogEnd = Float.POSITIVE_INFINITY;
+    @Unique private float skyFogEnd = Float.POSITIVE_INFINITY;
     @Shadow float fogRed;
     @Shadow float fogGreen;
     @Shadow float fogBlue;
@@ -951,6 +952,9 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
         if (var1 >= 0) {
             this.terrainFogEnd = linearFogEnd;
         }
+        else {
+            this.skyFogEnd = linearFogEnd;
+        }
 
         GL11.glEnable(GL11.GL_COLOR_MATERIAL);
         GL11.glColorMaterial(GL11.GL_FRONT, GL11.GL_AMBIENT);
@@ -1081,5 +1085,10 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
     @Override
     public float ac$getTerrainFogEnd() {
         return this.terrainFogEnd;
+    }
+
+    @Override
+    public float ac$getSkyFogEnd() {
+        return this.skyFogEnd;
     }
 }

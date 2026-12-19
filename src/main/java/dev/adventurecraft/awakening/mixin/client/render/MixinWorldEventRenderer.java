@@ -570,9 +570,20 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         )
     )
     private void configurableSky1(int list) {
-        if (((ExGameOptions) this.mc.options).ofSky()) {
-            GL11.glCallList(list);
+        if (!((ExGameOptions) this.mc.options).ofSky()) {
+            return;
         }
+        // The sky plane is 16 above the camera and reaches 384 out. Beyond its edge the clear
+        // colour shows, which is the fog colour, so if the sky's fog ends past the edge the plane
+        // stops half-fogged in a hard line above the horizon. Stretch it so that even with
+        // eye-plane fog, at up to 60 degrees off the view direction, the edge is fully fogged.
+        final float planeExtent = 384.0F;
+        float fogEnd = ((ExGameRenderer) this.mc.gameRenderer).ac$getSkyFogEnd();
+        float scale = fogEnd == Float.POSITIVE_INFINITY ? 1.0F : Math.max(1.0F, 2.0F * fogEnd / planeExtent);
+        GL11.glPushMatrix();
+        GL11.glScalef(scale, 1.0F, scale);
+        GL11.glCallList(list);
+        GL11.glPopMatrix();
     }
 
     /**

@@ -11,4 +11,7 @@ public interface ExGameRenderer {
      * when the fog has no such end (the exponential fog of water, lava and thick fog).
      */
     float ac$getTerrainFogEnd();
+
+    /** Like {@link #ac$getTerrainFogEnd()}, for the sky pass of this frame. */
+    float ac$getSkyFogEnd();
 }
