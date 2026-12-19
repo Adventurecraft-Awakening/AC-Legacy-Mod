@@ -120,12 +120,29 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         this.chunks = new LevelChunk[this.chunksWide * this.chunksWide];
 
         if (chunks != null) {
+            // A chunk that no longer fits, or loses its new slot to a chunk nearer the centre,
+            // leaves the level like any evicted chunk.
             for (LevelChunk chunk : chunks) {
-                if (chunk != null && this.fits(chunk.x, chunk.z)) {
-                    int cx = chunk.x & this.mask;
-                    int cz = chunk.z & this.mask;
-                    int ci = cx + cz * this.chunksWide;
+                if (chunk == null || chunk == this.emptyChunk) {
+                    continue;
+                }
+                if (!this.fits(chunk.x, chunk.z)) {
+                    this.unloadAndSave(chunk);
+                    continue;
+                }
+                int cx = chunk.x & this.mask;
+                int cz = chunk.z & this.mask;
+                int ci = cx + cz * this.chunksWide;
+                LevelChunk other = this.chunks[ci];
+                if (other == null) {
                     this.chunks[ci] = chunk;
+                }
+                else if (this.distanceToCenter(chunk) < this.distanceToCenter(other)) {
+                    this.chunks[ci] = chunk;
+                    this.unloadAndSave(other);
+                }
+                else {
+                    this.unloadAndSave(chunk);
                 }
             }
         }
@@ -141,7 +158,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             if (chunk != null && chunk != this.emptyChunk) {
                 loaded++;
                 loadedBytes += chunkArrayBytes(chunk);
-                int distance = Math.max(Math.abs(chunk.x - this.xCenter), Math.abs(chunk.z - this.yCenter));
+                int distance = this.distanceToCenter(chunk);
                 if (distance > loadDistance) {
                     far++;
                 }
@@ -166,6 +183,17 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     private static long chunkArrayBytes(LevelChunk chunk) {
         return (long) chunk.blocks.length + chunk.data.data.length + chunk.skyLight.data.length +
             chunk.blockLight.data.length + chunk.heightMap.length;
+    }
+
+    /** Chunks from the cache's centre to (x, z), along the further axis. */
+    @Unique
+    private int distanceToCenter(int x, int z) {
+        return Math.max(Math.abs(x - this.xCenter), Math.abs(z - this.yCenter));
+    }
+
+    @Unique
+    private int distanceToCenter(LevelChunk chunk) {
+        return this.distanceToCenter(chunk.x, chunk.z);
     }
 
     @Override
@@ -295,6 +323,11 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             this.xLast = -999999999;
             this.zLast = -999999999;
         }
+        this.unloadAndSave(chunk);
+    }
+
+    @Unique
+    private void unloadAndSave(LevelChunk chunk) {
         chunk.unload();
         this.saveChunk(chunk);
         this.saveEntities(chunk);
@@ -317,7 +350,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         for (int i = 0; i < slots && unloads < SWEEP_UNLOADS_PER_TICK; i++) {
             LevelChunk chunk = chunks[ci];
             if (chunk != null && chunk != this.emptyChunk) {
-                int distance = Math.max(Math.abs(chunk.x - this.xCenter), Math.abs(chunk.z - this.yCenter));
+                int distance = this.distanceToCenter(chunk);
                 if (distance > maxDistance) {
                     this.evict(ci);
                     unloads++;
@@ -335,7 +368,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             var entry = tickets.next();
             int x = ChunkCoord.unpackX(entry.getLongKey());
             int z = ChunkCoord.unpackZ(entry.getLongKey());
-            if (Math.max(Math.abs(x - this.xCenter), Math.abs(z - this.yCenter)) > maxDistance) {
+            if (this.distanceToCenter(x, z) > maxDistance) {
                 // The fast iterator reuses its entry, so take the ticket before removing it.
                 ChunkTicket ticket = entry.getValue();
                 tickets.remove();

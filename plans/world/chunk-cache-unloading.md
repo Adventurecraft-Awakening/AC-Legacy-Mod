@@ -69,6 +69,12 @@ Related bugs found on the way:
    would remove them, about 11 MB here.
 4. **Fix `resize()` and `putChunk`** (the two related bugs above), and size the array to
    exactly cover load distance plus margin, so in-range chunks never collide.
+   *Done:* `resize()` unloads and saves a chunk that no longer fits, or that loses its new
+   slot to a chunk nearer the centre (`fits()` spans `2 × mask + 1`, the array `mask + 1`);
+   `putChunk` was fixed by `evict` in step 2. Checked in game (2026-12-19): shrinking
+   256 → 128 → 64 logged no errors, and a chest placed before shrinking was there after
+   flying back. Exact sizing is left to [region-level-caches.md](region-level-caches.md),
+   which replaces the array; at these distances the power of two is 256 either way.
 5. **Later:** replace the wrap-around array with regions of 32×32 chunks; see
    [region-level-caches.md](region-level-caches.md).
 
