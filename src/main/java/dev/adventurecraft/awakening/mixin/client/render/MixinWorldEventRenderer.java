@@ -550,6 +550,11 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
     }
 
+    /**
+     * The dark disc under the sky. Like modern Minecraft, draw it only while the camera is below
+     * the horizon: above it, the background below the horizon is the clear colour, which is the
+     * fog colour, so terrain fades into it instead of ending against dark blue.
+     */
     @Redirect(
         method = "renderSky",
         at = @At(
@@ -559,8 +564,13 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             ordinal = 2
         )
     )
-    private void configurableSky2(int list) {
-        if (((ExGameOptions) this.mc.options).ofSky()) {
+    private void configurableSky2(int list, float partialTick) {
+        if (!((ExGameOptions) this.mc.options).ofSky()) {
+            return;
+        }
+        // b1.7.3 has no horizon height; modern Minecraft uses 63 (sea level) for normal worlds.
+        final double horizonHeight = 63.0;
+        if (this.mc.cameraEntity.getPos(partialTick).y < horizonHeight) {
             GL11.glCallList(list);
         }
     }
@@ -1094,10 +1104,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     public void cull(Culler culler, float a) {
         // Sections deeper than the fog end would draw only fog. Eye depth is never more than the
         // radial distance, so this holds for both fast (eye-plane) and fancy (radial) fog.
-        // Fully fogged terrain still hides the clear colour behind it, which is bluer than the
-        // fog at long render distances, so culling right at the fog end shows a hard edge from
-        // high up. Cull a bit further out; 1.2 was picked in game (1.5 shows a wide band of
-        // fog-coloured terrain against that background).
+        // Fully fogged terrain hid the sky's dark disc, so culling right at the fog end showed a
+        // hard edge from high up; 1.2 was picked in game for that (1.5 showed a wide band of
+        // fog-coloured terrain against the disc). Above the horizon the disc is no longer
+        // drawn (configurableSky2), so a smaller factor may do now.
         float fogCullFactor = 1.2f;
         float fogEnd = ((ExGameRenderer) this.mc.gameRenderer).ac$getTerrainFogEnd();
         float fogCullDepth = fogEnd * fogCullFactor;
