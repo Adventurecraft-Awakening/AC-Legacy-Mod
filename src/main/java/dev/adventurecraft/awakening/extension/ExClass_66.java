@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.extension;
 
+import dev.adventurecraft.awakening.client.renderer.RenderSectionTree;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilder;
 import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
 import net.minecraft.client.renderer.Tesselator;
@@ -51,6 +52,9 @@ public interface ExClass_66 {
 
     /** Sets what {@code cull} would have, for a section whose box is wholly in the frustum. */
     void ac$setInFrustumFully(boolean value);
+
+    /** The box holding this section, told when the section may have become empty or non-empty. */
+    void ac$setRenderBox(@Nullable RenderSectionTree.Box box);
 
     @Nullable
     List<ChunkMesh> getRenderList(int layer);

@@ -83,6 +83,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Unique private int failedBuilds;
     /** Automatic rebuilds after failed builds, per run of failures; a build that fails every time must not retry forever. */
     @Unique private static final int MAX_BUILD_RETRIES = 3;
+    @Unique private @Nullable RenderSectionTree.Box renderBox;
 
     @Shadow
     public abstract void setDirty();
@@ -147,6 +148,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
         at = @At("HEAD")
     )
     private void onReset(CallbackInfo ci) {
+        this.markEmptinessChanged();
         this.deleteBuffers();
         // Builds still in flight were made for the old position (or a deleted chunk).
         this.oldestAcceptedBuild = this.lastStartedBuild + 1;
@@ -310,6 +312,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
 
         this.skyLit = builder.region.touchedSky;
         this.compiled = true;
+        this.markEmptinessChanged();
 
         StringBuilder traceBuilder = builder.getTraceBuilder();
         if (traceBuilder != null) {
@@ -382,6 +385,27 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Override
     public void ac$setInFrustumFully(boolean value) {
         this.isInFrustrumFully = value;
+    }
+
+    @Override
+    public void ac$setRenderBox(@Nullable RenderSectionTree.Box box) {
+        this.renderBox = box;
+    }
+
+    /** A dirty section is culled even when empty (for its rebuild priority), so this counts too. */
+    @Inject(
+        method = "setDirty",
+        at = @At("HEAD")
+    )
+    private void onSetDirty(CallbackInfo ci) {
+        this.markEmptinessChanged();
+    }
+
+    @Unique
+    private void markEmptinessChanged() {
+        if (this.renderBox != null) {
+            this.renderBox.skipMaskStale = true;
+        }
     }
 
     public @Override @Nullable List<ChunkMesh> getRenderList(int layer) {

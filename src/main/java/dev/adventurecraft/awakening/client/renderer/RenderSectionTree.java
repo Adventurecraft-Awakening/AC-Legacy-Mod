@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.client.renderer;
 
+import dev.adventurecraft.awakening.extension.ExClass_66;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.renderer.Chunk;
 
@@ -48,6 +49,13 @@ public final class RenderSectionTree {
         public int sortEpoch = -1;
         /** Whether the box was in view at the last cull; its sections' flags are cleared when it leaves. */
         public boolean inView;
+        /**
+         * Bit {@code i} is set if {@code sortedSections[i]} is empty and not dirty, so cull can skip
+         * it without touching it. Recomputed by the renderer when {@link #skipMaskStale}.
+         */
+        public long skipMask;
+        /** Set by a section that may have become empty or non-empty, and when the sections are re-sorted. */
+        public boolean skipMaskStale = true;
 
         Box(Region region, long x, long y, long z) {
             this.region = region;
@@ -210,11 +218,13 @@ public final class RenderSectionTree {
             for (int sy = 0; sy < BOX_SECTIONS; sy++) {
                 for (int sx = 0; sx < BOX_SECTIONS; sx++) {
                     // Vanilla sections hold int block coordinates.
-                    box.sections[(sz * BOX_SECTIONS + sy) * BOX_SECTIONS + sx] = this.factory.create(
+                    Chunk section = this.factory.create(
                         Math.toIntExact(x + sx * 16L),
                         Math.toIntExact(y + sy * 16L),
                         Math.toIntExact(z + sz * 16L)
                     );
+                    ((ExClass_66) section).ac$setRenderBox(box);
+                    box.sections[(sz * BOX_SECTIONS + sy) * BOX_SECTIONS + sx] = section;
                 }
             }
         }
@@ -226,6 +236,7 @@ public final class RenderSectionTree {
     private void freeBox(Box box) {
         for (Chunk section : box.sections) {
             this.onFree.accept(section);
+            ((ExClass_66) section).ac$setRenderBox(null);
         }
         this.sectionCount -= box.sections.length;
         this.version++;

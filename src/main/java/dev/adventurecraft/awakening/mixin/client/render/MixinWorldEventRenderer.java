@@ -1230,14 +1230,29 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 if (camera != null) {
                     Arrays.sort(box.sortedSections, new DistanceChunkSorter(camera));
                 }
+                box.skipMaskStale = true;
             }
 
-            for (Chunk viz : box.sortedSections) {
-                // A dirty empty section is still culled: its visibility sets its rebuild priority.
-                if (viz.isEmpty() && !viz.dirty) {
-                    ++empty;
+            // Empty sections are skipped without touching them, by the box's mask. A dirty empty
+            // section is still culled: its visibility sets its rebuild priority.
+            Chunk[] sections = box.sortedSections;
+            if (box.skipMaskStale) {
+                box.skipMaskStale = false;
+                long mask = 0;
+                for (int i = 0; i < sections.length; i++) {
+                    if (sections[i].isEmpty() && !sections[i].dirty) {
+                        mask |= 1L << i;
+                    }
+                }
+                box.skipMask = mask;
+            }
+            long skip = box.skipMask;
+            empty += Long.bitCount(skip);
+            for (int i = 0; i < sections.length; i++) {
+                if ((skip & (1L << i)) != 0) {
                     continue;
                 }
+                Chunk viz = sections[i];
                 if (state == ExFrustum.INSIDE) {
                     viz.visible = true;
                     ((ExClass_66) viz).ac$setInFrustumFully(fancy);
