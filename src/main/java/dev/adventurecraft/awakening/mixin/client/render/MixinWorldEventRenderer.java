@@ -15,7 +15,9 @@ import dev.adventurecraft.awakening.extension.ExClass_66;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
+import dev.adventurecraft.awakening.extension.client.render.ExGameRenderer;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
+import dev.adventurecraft.awakening.extension.client.util.ExCameraView;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
@@ -1084,13 +1086,30 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
     }
 
+    /**
+     * @author TechPizza
+     * @reason fog-based culling
+     */
     @Overwrite
     public void cull(Culler culler, float a) {
+        // Sections deeper than the fog end would draw only fog. Eye depth is never more than the
+        // radial distance, so this holds for both fast (eye-plane) and fancy (radial) fog.
+        // Fully fogged terrain still hides the clear colour behind it, which is bluer than the
+        // fog at long render distances, so culling right at the fog end shows a hard edge from
+        // high up. Cull a bit further out; 1.2 was picked in game (1.5 shows a wide band of
+        // fog-coloured terrain against that background).
+        float fogCullFactor = 1.2f;
+        float fogEnd = ((ExGameRenderer) this.mc.gameRenderer).ac$getTerrainFogEnd();
+        float fogCullDepth = fogEnd * fogCullFactor;
+        var fogView = (culler instanceof ExCameraView view && fogEnd != Float.POSITIVE_INFINITY) ? view : null;
         for (Chunk chunk : this.chunks) {
             if (chunk.isEmpty()) {
                 continue;
             }
             chunk.cull(culler);
+            if (chunk.visible && fogView != null && fogView.isBoundingBoxBeyondDepth(chunk.bb, fogCullDepth)) {
+                chunk.visible = false;
+            }
         }
     }
 

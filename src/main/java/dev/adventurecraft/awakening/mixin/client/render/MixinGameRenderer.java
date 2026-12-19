@@ -68,6 +68,8 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
     @Shadow private int rainSoundTime;
 
     @Shadow private boolean thickFog;
+
+    @Unique private float terrainFogEnd = Float.POSITIVE_INFINITY;
     @Shadow float fogRed;
     @Shadow float fogGreen;
     @Shadow float fogBlue;
@@ -893,6 +895,8 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
         var options = (ExGameOptions) this.mc.options;
         float fogStart;
         float fogEnd;
+        // Only linear fog has an end; the exponential modes below never reach full fog.
+        float linearFogEnd = Float.POSITIVE_INFINITY;
         if (this.thickFog) {
             GL11.glFogi(GL11.GL_FOG_MODE, GL11.GL_EXP);
             GL11.glFogf(GL11.GL_FOG_DENSITY, 0.1F);
@@ -939,8 +943,13 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             }
 
             var world = (ExWorld) this.mc.level;
+            linearFogEnd = world.getFogEnd(this.renderDistance * fogEnd, var2);
             GL11.glFogf(GL11.GL_FOG_START, world.getFogStart(this.renderDistance * fogStart, var2));
-            GL11.glFogf(GL11.GL_FOG_END, world.getFogEnd(this.renderDistance * fogEnd, var2));
+            GL11.glFogf(GL11.GL_FOG_END, linearFogEnd);
+        }
+        // var1 < 0 is the sky's fog; terrain (0) and clouds (1) share the same end.
+        if (var1 >= 0) {
+            this.terrainFogEnd = linearFogEnd;
         }
 
         GL11.glEnable(GL11.GL_COLOR_MATERIAL);
@@ -1067,5 +1076,10 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
     @Override
     public ItemInHandRenderer getOffHandItemRenderer() {
         return this.offHandItemRenderer;
+    }
+
+    @Override
+    public float ac$getTerrainFogEnd() {
+        return this.terrainFogEnd;
     }
 }

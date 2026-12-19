@@ -65,6 +65,14 @@ After the unload sweep ([chunk-cache-unloading.md](chunk-cache-unloading.md)), a
    - Leave a margin of a section's half-diagonal so nothing visibly pops at the fog edge.
 
 Step 3 can come first at section level, before regions exist: it's cheap and independent.
+*Done at section level (2026-12-19):* `LevelRenderer.cull` hides a section whose nearest
+corner is deeper than 1.2 × the frame's linear fog end, measured from the frustum's near plane
+(eye depth, never more than the radial distance, so safe for both fog modes). `setupFog`
+records the fog end; exponential fog (water, lava, thick fog) doesn't cull. At render distance
+80 looking out from high up, sections drawn went from about 3,600 (factor 1.5) to 2,658
+(factor 1.0). Culling at exactly the fog end shows a hard edge from high up: fully fogged
+terrain is fog-coloured, but the background below the horizon is bluer. 1.5 shows a wide
+band of fog-coloured terrain instead; 1.2 was picked in game.
 
 ## Check
 

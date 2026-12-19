@@ -81,4 +81,17 @@ public abstract class MixinFrustum implements ExFrustum {
         }
         return true;
     }
+
+    @Override
+    public boolean isBoxBeyondDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth) {
+        // Plane 5 is the near plane (clip column 3 + column 2), normalized: its value at a point is
+        // the point's eye depth minus the near distance. The box's nearest corner takes the
+        // smaller term on each axis.
+        float[] near = this.m_Frustum[5];
+        double nearest = near[3] +
+            Math.min(near[0] * minX, near[0] * maxX) +
+            Math.min(near[1] * minY, near[1] * maxY) +
+            Math.min(near[2] * minZ, near[2] * maxZ);
+        return nearest > depth;
+    }
 }
