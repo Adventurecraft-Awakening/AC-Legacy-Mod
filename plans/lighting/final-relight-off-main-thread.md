@@ -13,6 +13,13 @@ sides disagree.
 Measured 2026-12-17 (render distance 64, flying through new terrain): 220–240 µs per chunk,
 up to about 3,100 chunks per 10 s, so about 70 ms of main-thread time per second (~7%).
 
+JFR 2026-12-19 (184 s, new world, render distance 64, after the emission table `90e2056c`):
+`ac$finishLight` is 9.4% of main-thread samples. By callee: `ChunkLight.columnSky` 48%,
+`ChunkLight.spread` 36%, self 6.6%, `recalcHeightmapOnly` 5.5%, `ac$emissionTable` 1.0%.
+The per-block emission loop, about half of it before (~4.6% of main), is gone; the total
+share is similar because runs differ in how much terrain they generate per second. What's
+left is the sky column and the flood fills, which this plan moves off the main thread.
+
 ## Plan
 
 1. **Snapshot on the main thread.** Copy `blocks` (32 KiB) and `heightMap`, plus the block

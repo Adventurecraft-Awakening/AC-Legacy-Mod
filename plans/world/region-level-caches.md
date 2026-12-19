@@ -15,6 +15,11 @@ After the unload sweep ([chunk-cache-unloading.md](chunk-cache-unloading.md)), a
 - **Render cache:** `C: 7025/123008, F: 49218, O: 11049, E: 55716`. 123,008 render
   sections, of which 7,025 are drawn, 49,218 are outside the frustum, 11,049 are occluded
   and 55,716 are empty.
+- **Main-thread time** (JFR 2026-12-19, 184 s, new world, render distance 64, self time):
+  sorting all sections by distance is about 12.7% (`TimSort` 9.2%, `DistanceChunkSorter`
+  3.5%), per-section frustum tests 6.2% (`isBoxInFrustumFully` 3.5%, `cubeInFrustum` 2.7%),
+  `renderChunks` 2.7% and `checkOcclusionQueryResult` 2.5%. All of it scales with the
+  section count, which the tree cuts.
 
 ## Cause (verified in code)
 
