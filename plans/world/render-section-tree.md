@@ -98,9 +98,17 @@ World height is 128 blocks, so 8 sections.
 
 ## Later (proposals, not scheduled)
 
-- **Occlusion queries per box** before per section, as the parent plan suggests. Each query
-  draws its box with its own immediate-mode call, 28% of the main thread's native time at
-  render distance 124.
+- **Occlusion queries per box** before per section, as the parent plan suggests. *Parked
+  (2026-12-19), on branch `occlusion-per-box` (`82429a6d`).* Each query draws its box with
+  its own immediate-mode call, 28% of the main thread's native time at render distance 124.
+  A box in view is queried before its sections, and while it is occluded none of its
+  sections is queried or drawn. It looked right in game, but over a 108 s flight at render
+  distance 64 it saved at most 13% of query draws per frame: 40 box queries, 5,212 section
+  queries, 830 sections skipped. Few boxes are hidden whole (usually 0–22 of ~500); the
+  ones that are are probably lower boxes (y 0–63) under solid ground (a guess: the
+  counters didn't log camera height or pitch). Nearly all of the section queries are for
+  sections already found occluded, which are queried again as soon as their result comes
+  back; querying those less often would go after the larger cost.
 - **Fewer, larger GL buffers:** the HUD showed 75,614 buffers taking 4.5 GiB at render distance
   124, about one per mesh (a section has one per texture and layer); each is its own bind and
   draw. Packing meshes into shared buffers would be its own plan.
