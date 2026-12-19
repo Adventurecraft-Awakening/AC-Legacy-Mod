@@ -66,7 +66,8 @@ Related bugs found on the way:
    `W: 7921/65536, X: 55, Q: 138, R: 138, 631MB`. `X:` is the 2-chunk margin. The 138
    tickets left are inside the load distance and never taken: `updateDirtyChunks` requests
    one bounding box around up to 256 render sections (its TODO). Requesting per section
-   would remove them, about 11 MB here.
+   would remove them, about 11 MB here. *Done:* each section now requests its own 3×3
+   chunks; `Q:` and `R:` stay at 0 while flying (2026-12-19).
 4. **Fix `resize()` and `putChunk`** (the two related bugs above), and size the array to
    exactly cover load distance plus margin, so in-range chunks never collide.
    *Done:* `resize()` unloads and saves a chunk that no longer fits, or that loses its new

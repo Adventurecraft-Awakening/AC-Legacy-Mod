@@ -807,27 +807,13 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             this.selectChunksToRebuild(camera, Math.min(freeTasks, 256));
         }
 
-        int x0 = Integer.MAX_VALUE;
-        int z0 = Integer.MAX_VALUE;
-        int x1 = Integer.MIN_VALUE;
-        int z1 = Integer.MIN_VALUE;
-        for (Chunk viz : this.rebuildBuffer) {
-            IntRect bounds = getChunkBounds(viz);
-            x0 = Math.min(x0, bounds.x);
-            z0 = Math.min(z0, bounds.y);
-            x1 = Math.max(x1, bounds.right());
-            z1 = Math.max(z1, bounds.bot());
-        }
-
+        // Request each section's chunks on its own: one box around sections far apart asks for
+        // chunks nothing reads. Chunks shared with other sections are skipped in requestChunk.
         if (this.level.chunkSource instanceof ExChunkCache cache) {
-            int cx0 = x0 >> 4;
-            int cz0 = z0 >> 4;
-            int cx1 = x1 >> 4;
-            int cz1 = z1 >> 4;
-            // TODO: request chunks individually?
-            //       this is currently high overhead when chunks are far apart since bounds cover massive area.
-            //       could use quadtree to collect adjacent chunks.
-            cache.ac$requestChunks(cx0, cz0, cx1, cz1, false);
+            for (Chunk viz : this.rebuildBuffer) {
+                IntRect bounds = getChunkBounds(viz);
+                cache.ac$requestChunks(bounds.x >> 4, bounds.y >> 4, bounds.right() >> 4, bounds.bot() >> 4, false);
+            }
         }
 
         for (Chunk viz : this.rebuildBuffer) {
