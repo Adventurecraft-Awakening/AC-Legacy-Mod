@@ -163,9 +163,9 @@ side is the limit isn't known; sampling `ioreg`'s GPU utilization during a run w
 their milliseconds per frame as well as their share of main, and note the `C:` line at a fixed
 spot.
 
-## Open questions
+## Settled questions
 
-- Is one box (64 blocks) of margin before freeing right, or should freeing wait longer?
-- Sort each box's 64 sections, or use one of 8 fixed orders picked by the camera's octant
-  relative to the box? Sorting first, since it's simpler; the fixed orders only if it shows
-  up in the profile.
+- Free a box one box (64 blocks) beyond the render radius: no rebuilds seen flying back and
+  forth over the edge.
+- Each box sorts its own 64 sections when in view in a newer sort epoch; the box and section
+  sorts together cost 0.0–0.09 ms per frame, so fixed octant orders weren't needed.
