@@ -12,6 +12,7 @@ import dev.adventurecraft.awakening.world.level.chunk.CompletionChunkTicket;
 import dev.adventurecraft.awakening.world.level.storage.AsyncChunkSource;
 import dev.adventurecraft.awakening.world.level.storage.AsyncChunkStorage;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ProgressListener;
@@ -302,6 +303,8 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     /**
      * Evicts chunks further than the load distance (plus {@link #UNLOAD_MARGIN}) from the centre,
      * along either axis. Each tick it looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
+     * Queued tickets that far away are discarded too: the render chunks that asked for them
+     * have moved on, and nothing else takes them.
      */
     @Inject(method = "tick", at = @At("HEAD"))
     private void sweepFarChunks(CallbackInfoReturnable<Boolean> cir) {
@@ -325,6 +328,20 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             }
         }
         this.sweepCursor = ci;
+
+        // The queue holds a few thousand tickets at most, so look at all of them.
+        var tickets = Long2ObjectMaps.fastIterator(this.loadQueue);
+        while (tickets.hasNext()) {
+            var entry = tickets.next();
+            int x = ChunkCoord.unpackX(entry.getLongKey());
+            int z = ChunkCoord.unpackZ(entry.getLongKey());
+            if (Math.max(Math.abs(x - this.xCenter), Math.abs(z - this.yCenter)) > maxDistance) {
+                // The fast iterator reuses its entry, so take the ticket before removing it.
+                ChunkTicket ticket = entry.getValue();
+                tickets.remove();
+                ticket.discard(x, z);
+            }
+        }
     }
 
     @Override

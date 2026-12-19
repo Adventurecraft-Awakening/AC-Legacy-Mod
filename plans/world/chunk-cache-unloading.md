@@ -58,6 +58,15 @@ Related bugs found on the way:
 3. **Cancel tickets outside the radius.** Drop `loadQueue` entries further than the margin.
    A generated chunk already done can be saved instead of thrown away. This overlaps with
    steps 3 and 6 of [async-world-generation.md](async-world-generation.md); do it once.
+   *Done:* the same tick sweep drops queued tickets beyond load distance + 2 and calls
+   `ChunkTicket.discard`, which logs a load that failed or fails later (nothing will
+   `get()` it). `MappedChunkTicket` replaces `SupplierChunkTicket`, so a discarded lazy
+   ticket still reaches its storage load. Done chunks are thrown away, not saved; they
+   regenerate the same. After flying at render distance 80 (2026-12-19):
+   `W: 7921/65536, X: 55, Q: 138, R: 138, 631MB`. `X:` is the 2-chunk margin. The 138
+   tickets left are inside the load distance and never taken: `updateDirtyChunks` requests
+   one bounding box around up to 256 render sections (its TODO). Requesting per section
+   would remove them, about 11 MB here.
 4. **Fix `resize()` and `putChunk`** (the two related bugs above), and size the array to
    exactly cover load distance plus margin, so in-range chunks never collide.
 5. **Later:** replace the wrap-around array with regions of 32×32 chunks; see
