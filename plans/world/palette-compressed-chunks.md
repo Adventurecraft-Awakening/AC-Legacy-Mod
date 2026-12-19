@@ -21,8 +21,13 @@ format. Changing the saved format is a later, separate step.
 ## Why
 
 - **Memory.** Most sections hold a few block types and many hold one (air, stone). A one-entry
-  section needs no indices at all. Chunks the cache keeps loaded are a large part of the heap
-  growth seen while flying (see [chunk-cache-unloading.md](chunk-cache-unloading.md)).
+  section needs no indices at all. Chunks the cache keeps loaded were a large part of the heap
+  growth seen while flying (see [chunk-cache-unloading.md](chunk-cache-unloading.md); the
+  unload sweep has since fixed the growth itself).
+- **Copying world data for meshes.** `LevelRegion.read`, which copies a section's blocks,
+  data and light into the mesh builder on the main thread, was 32% of main-thread samples in
+  the 2026-12-19 JFR flight (new world, render distance 64). With palettes, a single-entry
+  section copies as one value, and others copy indices plus a small palette.
 - **Per-palette tables.** Anything looked up per block id becomes a lookup per palette entry:
   - Emission: a section where no entry emits light and none has positional light has nothing to
     seed, so the seeding loop skips it instead of getting cheaper.
