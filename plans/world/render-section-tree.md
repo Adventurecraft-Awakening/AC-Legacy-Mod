@@ -47,27 +47,28 @@ World height is 128 blocks, so 8 sections.
 
 ## Steps
 
-1. **The tree and its allocation, with the flat sort and cull kept.** (~250 lines)
-   - Allocate a box when its nearest column is within the render radius
-     (`ofChunkRenderDistance() / 2` sections, horizontal distance from the camera). Free it when
-     it is more than one box beyond that, so flying back and forth over the edge doesn't
-     rebuild the same boxes. Re-check when the camera enters another section column; that
-     scans the ~1,000 box columns in the radius's square and replaces `resortChunks` and the
-     `prevRepos` and preload logic.
-   - Freeing a box `delete()`s its sections (meshes freed, late builds already dropped by
-     `onReset`) and returns their query ids to a free list taken from `occlusionCheckIds`.
-     Running out of ids throws. `selectChunksToRebuild` drops deleted sections
-     (`level == null`) from `pendingChunks` while it scans, so they don't take rebuild slots.
-   - Overwrite vanilla's `setDirty` and `skyColorChanged`, and move `allChanged`,
-     `updateAllTheRenderers`, `setAllRenderersVisible`, `doReset` and `cancelOnNull` onto the
-     tree. Vanilla's `chunks` stays null and nothing calls `resortChunks`.
-   - `sortedChunks` becomes a flat array of the allocated sections, rebuilt when allocation
-     changes, and is sorted and culled as today. This step only changes the square to a circle.
-   - **Check:** the `C:` total drops to about 80% (the circle's share of the square is 79%, plus the boxes
-     on its edge); no holes
-     or stale sections when flying out and back; block edits, sky colour changes, render
-     distance changes and leaving a world all still work. Sort and cull time should drop by
-     about the same share.
+1. **The tree and its allocation, with the flat sort and cull kept.** *Done (2026-12-19).*
+   - `RenderSectionTree` allocates a box column (two boxes) when its nearest point is within
+     the render radius (`ofChunkRenderDistance() / 2` sections, horizontally from the camera)
+     and frees it once it is more than one box beyond that, so flying back and forth over the
+     edge doesn't rebuild the same boxes. The renderer updates it when the camera enters
+     another section column; that replaced `resortChunks` and the `prevRepos` and preload logic.
+   - Freeing `delete()`s the sections (meshes freed, late builds dropped by `onReset`) and
+     returns their query ids to a free list taken from `occlusionCheckIds`; running out throws.
+     `selectChunksToRebuild` drops deleted sections (`level == null`) from `pendingChunks`.
+   - `setDirty` is overwritten to look sections up in the tree. `chunks` (in tree order) and
+     `sortedChunks` are flat arrays of the allocated sections, rebuilt when the tree changes;
+     sections that stay keep their sorted order and new ones are appended. So `cull`,
+     `skyColorChanged`, `updateAllTheRenderers`, `setAllRenderersVisible` and `doReset` work
+     unchanged; step 2 moves them onto the tree.
+   - **Checked in game:** no holes or stale sections flying out and back, `C:` as expected.
+   - **Measured** (temporary per-frame timing, same world and flight, grid 64 sections across):
+     the circle saves little at this distance. Boxes on the edge count whole and freeing waits
+     a box, so sections went 32,768 → 29,824 standing still and 32.4–33.7k flying (the
+     earlier 80% estimate ignored both). `cull` stayed at 0.5–0.7 ms per frame. Each sort got
+     about 18% slower (~4.5 ms vs ~3.8 ms), probably because each column crossing appends
+     ~1,000 unsorted sections for TimSort to merge; step 2 removes the global sort.
+
 2. **Cull and sort down the tree.** (~200 lines)
    - Add `ExFrustum.classifyBox`, returning outside, partial or inside in one pass over the 6
      planes. It uses the planes the way `cubeInFrustum` and `isBoxInFrustumFully` do (inside
@@ -106,10 +107,21 @@ World height is 128 blocks, so 8 sections.
 
 ## Measuring
 
-Before step 1, record a JFR flight on the current tip (`6c00ba17`), the way
+Record a JFR flight after each step, the way
 [async-world-generation.md](async-world-generation.md) describes: a new world, render distance
-64, about 3 minutes in a straight line, then a minute turning in place. Do the same after each
-step. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
+64, about 3 minutes in a straight line, then a minute turning in place.
+
+**Baseline** (the 184 s flight of the parent plan, on `b15f9a35`; the render path is unchanged
+since). Share of main-thread samples, including callees:
+
+| Method | Main | Within it |
+|---|---|---|
+| `LevelRenderer.render` | 23.5% | `Arrays.sort` 13.6% of main, `renderChunks` 3.5%, `checkOcclusionQueryResult` 2.6%, `resortChunks` 1.1% |
+| `LevelRenderer.cull` | 8.5% | `Chunk.cull` 81%, `Chunk.isEmpty` 15% |
+| `renderChunks` (both callers) | 6.5% | `Textures.loadTexture` 55% |
+
+`renderChunks` looks up the three terrain textures by name on every call, and with occlusion on
+it's called once per batch: 3.6% of main. Caching the ids is a separate fix of a few lines. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
 `DistanceChunkSorter`, `cubeInFrustum`, `isBoxInFrustumFully`, `LevelRenderer.cull`,
 `renderChunks` and `checkOcclusionQueryResult`. Since every flight is flown by hand, compare
 their milliseconds per frame as well as their share of main, and note the `C:` line at a fixed

@@ -9,6 +9,7 @@ import dev.adventurecraft.awakening.client.renderer.ChunkBuilder;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilderEntry;
 import dev.adventurecraft.awakening.client.renderer.FailedChunkBuild;
 import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
+import dev.adventurecraft.awakening.client.renderer.RenderSectionTree;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.entity.AC_Particle;
 import dev.adventurecraft.awakening.extension.ExClass_66;
@@ -96,12 +97,6 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Shadow private IntBuffer occlusionCheckIds;
     @Shadow private boolean occlusionCheck;
     @Shadow private int ticks;
-    @Shadow private int xMinChunk;
-    @Shadow private int yMinChunk;
-    @Shadow private int zMinChunk;
-    @Shadow private int xMaxChunk;
-    @Shadow private int yMaxChunk;
-    @Shadow private int zMaxChunk;
     @Shadow private int lastViewDistance;
     @Shadow private int noEntityRenderFrames;
     @Shadow private int totalEntities;
@@ -141,12 +136,17 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     @Unique private final Queue<ChunkBuilder> builderPool = new ConcurrentLinkedQueue<>();
 
-    @Unique double prevReposX;
-    @Unique double prevReposY;
-    @Unique double prevReposZ;
-
-    @Shadow
-    protected abstract void resortChunks(int i, int j, int k);
+    @Unique private RenderSectionTree sectionTree;
+    /** Occlusion query ids not held by a section, taken from {@link #occlusionCheckIds}. */
+    @Unique private final IntArrayList freeQueryIds = new IntArrayList();
+    /** Sections made since {@link #sortedChunks} was last rebuilt. */
+    @Unique private final ArrayList<Chunk> newSections = new ArrayList<>();
+    @Unique private int nextSectionId;
+    /** The tree's version that {@link #chunks} and {@link #sortedChunks} hold. */
+    @Unique private int sectionArraysVersion;
+    /** Section column of the camera at the last tree update. */
+    @Unique private int treeCameraX;
+    @Unique private int treeCameraZ;
 
     @Inject(
         method = "<init>",
@@ -160,6 +160,94 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         for (int i = 0; i < this.renderBuffers.length; i++) {
             this.renderBuffers[i] = new ArrayList<>();
         }
+
+        if (this.occlusionCheck) {
+            for (int i = this.occlusionCheckIds.limit() - 1; i >= 0; i--) {
+                this.freeQueryIds.add(this.occlusionCheckIds.get(i));
+            }
+        }
+        this.sectionTree = new RenderSectionTree(this::ac$createSection, this::ac$freeSection);
+        this.sectionArraysVersion = this.sectionTree.version();
+    }
+
+    @Unique
+    private Chunk ac$createSection(int x, int y, int z) {
+        var viz = new Chunk(this.level, this.renderableTileEntities, x, y, z, 16, -1);
+        if (this.occlusionCheck) {
+            if (this.freeQueryIds.isEmpty()) {
+                throw new IllegalStateException("out of occlusion query ids");
+            }
+            viz.occlusion_id = this.freeQueryIds.popInt();
+        }
+        viz.occlusion_querying = false;
+        viz.occlusion_visible = true;
+        viz.visible = false;
+        viz.id = this.nextSectionId++;
+        viz.setDirty();
+        this.dirtyChunks.add(viz);
+        this.newSections.add(viz);
+        return viz;
+    }
+
+    /**
+     * Deletes a section the tree freed. A pending rebuild of it is dropped: deleting clears its level,
+     * which {@link #selectChunksToRebuild} checks, and builds already started are refused by the reset.
+     */
+    @Unique
+    private void ac$freeSection(Chunk viz) {
+        if (this.occlusionCheck) {
+            this.freeQueryIds.push(viz.occlusion_id);
+        }
+        viz.delete();
+    }
+
+    /**
+     * Allocates and frees sections for the camera's position, if it moved to another section column.
+     * Returns whether {@link #sortedChunks} changed and needs sorting.
+     */
+    @Unique
+    private boolean ac$updateSectionTree(Entity camera) {
+        int x = Mth.floor(camera.x);
+        int z = Mth.floor(camera.z);
+        if (x >> 4 == this.treeCameraX && z >> 4 == this.treeCameraZ) {
+            return false;
+        }
+        this.treeCameraX = x >> 4;
+        this.treeCameraZ = z >> 4;
+
+        int radius = ((ExGameOptions) this.mc.options).ofChunkRenderDistance() * 16 / 2;
+        this.sectionTree.update(x, z, radius);
+        if (this.sectionTree.version() == this.sectionArraysVersion) {
+            return false;
+        }
+        this.sectionArraysVersion = this.sectionTree.version();
+
+        // Keep the sorted order of the sections that stay, so the next sort has little to do.
+        var sorted = new Chunk[this.sectionTree.sectionCount()];
+        int count = 0;
+        for (Chunk viz : this.sortedChunks) {
+            if (viz.level != null) {
+                sorted[count++] = viz;
+            }
+        }
+        for (Chunk viz : this.newSections) {
+            if (viz.level != null) {
+                sorted[count++] = viz;
+            }
+        }
+        this.newSections.clear();
+        if (count != sorted.length) {
+            throw new IllegalStateException("tree has " + sorted.length + " sections, found " + count);
+        }
+        this.sortedChunks = sorted;
+
+        // In tree order, which is about allocation order, so loops over every section (cull) read
+        // memory roughly in sequence; the distance order jumps around.
+        var chunks = new Chunk[sorted.length];
+        int[] index = {0};
+        this.sectionTree.forEachSection(viz -> chunks[index[0]++] = viz);
+        this.chunks = chunks;
+        return true;
     }
 
     @Overwrite
@@ -168,34 +256,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         Tile.LEAVES.setFancy(options.isLeavesFancy());
 
         this.lastViewDistance = this.mc.options.viewDistance;
-        if (this.chunks != null) {
-            for (Chunk viz : this.chunks) {
-                viz.delete();
-            }
-        }
-
-        if (this.level == null) {
-            return;
-        }
-        ((ExChunkCache) this.level.chunkSource).resize();
-
-        int renderDist = options.ofChunkRenderDistance();
-
-        this.prevReposX = -9999.0D;
-        this.prevReposY = -9999.0D;
-        this.prevReposZ = -9999.0D;
-        this.xChunks = renderDist;
-        this.yChunks = 8;
-        this.zChunks = renderDist;
-        this.chunks = new Chunk[this.xChunks * this.yChunks * this.zChunks];
-        this.sortedChunks = new Chunk[this.xChunks * this.yChunks * this.zChunks];
-
-        this.xMinChunk = 0;
-        this.yMinChunk = 0;
-        this.zMinChunk = 0;
-        this.xMaxChunk = this.xChunks;
-        this.yMaxChunk = this.yChunks;
-        this.zMaxChunk = this.zChunks;
+        this.sectionTree.clear();
+        this.newSections.clear();
+        this.chunks = new Chunk[0];
+        this.sortedChunks = new Chunk[0];
 
         for (Chunk viz : this.dirtyChunks) {
             if (viz != null) {
@@ -211,39 +275,20 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         this.renderableTileEntities.clear();
 
-        int vizId = 0;
-        for (int cX = 0; cX < this.xChunks; ++cX) {
-            for (int cY = 0; cY < this.yChunks; ++cY) {
-                for (int cZ = 0; cZ < this.zChunks; ++cZ) {
-                    int vizIndex = (cZ * this.yChunks + cY) * this.xChunks + cX;
-                    var viz = new Chunk(this.level, this.renderableTileEntities, cX * 16, cY * 16, cZ * 16, 16, -1);
-                    this.sortedChunks[vizIndex] = viz;
-
-                    if (this.occlusionCheck) {
-                        viz.occlusion_id = this.occlusionCheckIds.get(vizId);
-                    }
-
-                    viz.occlusion_querying = false;
-                    viz.occlusion_visible = true;
-                    viz.visible = false;
-                    viz.id = vizId++;
-                    viz.setDirty();
-                    this.chunks[vizIndex] = viz;
-                    this.dirtyChunks.add(viz);
-                }
-            }
+        if (this.level == null) {
+            return;
         }
+        ((ExChunkCache) this.level.chunkSource).resize();
+        this.xChunks = options.ofChunkRenderDistance();
 
-        if (this.level != null) {
-            Entity entity = this.mc.cameraEntity;
-            if (entity == null) {
-                entity = this.mc.player;
-            }
-
-            if (entity != null) {
-                this.resortChunks(Mth.floor(entity.x), Mth.floor(entity.y), Mth.floor(entity.z));
-                Arrays.sort(this.sortedChunks, new DistanceChunkSorter(entity));
-            }
+        // Makes the next tree update allocate, here or in render() once there is a camera.
+        this.treeCameraX = Integer.MIN_VALUE;
+        Entity entity = this.mc.cameraEntity;
+        if (entity == null) {
+            entity = this.mc.player;
+        }
+        if (entity != null && this.ac$updateSectionTree(entity)) {
+            Arrays.sort(this.sortedChunks, new DistanceChunkSorter(entity));
         }
 
         this.noEntityRenderFrames = 2;
@@ -272,24 +317,11 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         double eVizY = entity.y - this.yOld;
         double eVizZ = entity.z - this.zOld;
         double eVizSqr = eVizX * eVizX + eVizY * eVizY + eVizZ * eVizZ;
-        if (eVizSqr > CHUNK_SORT_THRESHOLD) {
+        boolean sectionsChanged = this.ac$updateSectionTree(entity);
+        if (sectionsChanged || eVizSqr > CHUNK_SORT_THRESHOLD) {
             this.xOld = entity.x;
             this.yOld = entity.y;
             this.zOld = entity.z;
-
-            final int chunkLoadThreshold = 64;
-            int preloadCount = options.ofPreloadedChunks() * chunkLoadThreshold;
-            double eprX = entity.x - this.prevReposX;
-            double eprY = entity.y - this.prevReposY;
-            double eprZ = entity.z - this.prevReposZ;
-            double eprSqr = eprX * eprX + eprY * eprY + eprZ * eprZ;
-            if (eprSqr > (preloadCount * preloadCount) + chunkLoadThreshold) {
-                this.prevReposX = entity.x;
-                this.prevReposY = entity.y;
-                this.prevReposZ = entity.z;
-                this.resortChunks(Mth.floor(entity.x), Mth.floor(entity.y), Mth.floor(entity.z));
-            }
-
             Arrays.sort(this.sortedChunks, new DistanceChunkSorter(entity));
         }
 
@@ -886,6 +918,9 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             throw new IllegalStateException("too many pending chunks: " + pending.size());
         }
 
+        // Drop sections the tree freed (deleting clears their level); building them would be wasted.
+        pending.removeIf(viz -> viz.level == null);
+
         LongHeapPriorityQueue heap = this.rebuildHeap;
         heap.clear();
         for (int i = 0; i < pending.size(); i++) {
@@ -1084,6 +1119,29 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Override
     public int renderAllSortedRenderers(int var1, double var2) {
         return this.renderChunks(0, this.sortedChunks.length, var1, var2);
+    }
+
+    /**
+     * @author TechPizza
+     * @reason sections live in {@link #sectionTree}, not a wrap-around grid; sections that aren't
+     * allocated are skipped, since they start dirty when allocated
+     */
+    @Overwrite
+    public void setDirty(int x0, int y0, int z0, int x1, int y1, int z1) {
+        int sx1 = x1 >> 4;
+        int sy1 = y1 >> 4;
+        int sz1 = z1 >> 4;
+        for (int sx = x0 >> 4; sx <= sx1; sx++) {
+            for (int sy = y0 >> 4; sy <= sy1; sy++) {
+                for (int sz = z0 >> 4; sz <= sz1; sz++) {
+                    Chunk viz = this.sectionTree.get(sx, sy, sz);
+                    if (viz != null && !viz.dirty) {
+                        this.dirtyChunks.add(viz);
+                        viz.setDirty();
+                    }
+                }
+            }
+        }
     }
 
     @Override
