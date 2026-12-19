@@ -190,6 +190,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow
     protected abstract void renderLoadingScreen();
 
+    /** The most chunks out from the player that prepareLevel waits for. */
+    @Unique private static final int PREPARE_MAX_DISTANCE = 48;
     @Unique private long previousNanoTime;
     @Unique private double deltaTime;
     @Unique private final int[] lastClickTicks = new int[8];
@@ -1428,7 +1430,12 @@ public abstract class MixinMinecraft implements ExMinecraft {
         int n = 2;
         if (chunkSource instanceof ChunkCache chunkCache) {
             chunkCache.centerOn(cx, cz);
-            n = ((ExGameOptions) this.options).ofChunkLoadDistance();
+            // Wait for at most 75% of the load distance, and 48 chunks; the rest loads in play.
+            // But at least the simulation distance, which the first tick reads synchronously.
+            var options = (ExGameOptions) this.options;
+            int loadDistance = options.ofChunkLoadDistance();
+            n = Math.max(1, Math.min(loadDistance * 3 / 4, PREPARE_MAX_DISTANCE));
+            n = Math.max(n, options.ofChunkSimulationDistance());
         }
 
         int count = 0;
