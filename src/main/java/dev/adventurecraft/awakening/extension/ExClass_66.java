@@ -49,6 +49,9 @@ public interface ExClass_66 {
 
     boolean isInFrustrumFully();
 
+    /** Sets what {@code cull} would have, for a section whose box is wholly in the frustum. */
+    void ac$setInFrustumFully(boolean value);
+
     @Nullable
     List<ChunkMesh> getRenderList(int layer);
 }

@@ -379,6 +379,11 @@ public abstract class MixinClass_66 implements ExClass_66 {
         return this.isInFrustrumFully;
     }
 
+    @Override
+    public void ac$setInFrustumFully(boolean value) {
+        this.isInFrustrumFully = value;
+    }
+
     public @Override @Nullable List<ChunkMesh> getRenderList(int layer) {
         if (!this.visible) {
             return null;

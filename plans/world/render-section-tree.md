@@ -69,31 +69,32 @@ World height is 128 blocks, so 8 sections.
      about 18% slower (~4.5 ms vs ~3.8 ms), probably because each column crossing appends
      ~1,000 unsorted sections for TimSort to merge; step 2 removes the global sort.
 
-2. **Cull and sort down the tree.** (~200 lines)
-   - Add `ExFrustum.classifyBox`, returning outside, partial or inside in one pass over the 6
-     planes. It uses the planes the way `cubeInFrustum` and `isBoxInFrustumFully` do (inside
-     needs only the 4 side planes).
-   - `cull`: test each region's AABB, then the boxes of regions that aren't outside, then
-     sections only in partial boxes. Every section of an inside box is visible and fully in the
-     frustum (`isInFrustrumFully`) without a test. Apply the fog-depth test
-     (`isBoundingBoxBeyondDepth`, 1.2 × the fog end) to regions and boxes as well: a box
-     beyond it is culled whole.
-   - Keep `visible` right without walking every section each frame: when a box goes from
-     visible to culled, clear its sections' `visible` once; culled boxes are skipped after that.
-   - Sort boxes (all regions together, ~1,500 of them) by distance when the camera passes
-     `CHUNK_SORT_THRESHOLD`, as now, and sort each box's 64 sections at the same time.
-   - `cull` writes a per-frame list of the sections to walk: visible, and non-empty or not yet
-     compiled, in box order then section order. `render`, `renderChunks` and the occlusion
-     batches walk that list instead of `sortedChunks`, and `sortedChunks` goes away. The `C:`
-     counters add up per box (a culled box adds its section count to `F:` in one go).
-   - The occlusion batch sizes (`vizStep` 30, growing by `vizOffset`) were tuned over all
-     sections; over visible ones each batch holds more visible sections. Compare `O:` and
-     frame rate with occlusion on before and after, and shrink the steps if fewer get occluded.
-   - **Check:** `TimSort` and `DistanceChunkSorter` are gone from the profile;
-     `cubeInFrustum` and `isBoxInFrustumFully` drop to sections in partial boxes;
-     `renderChunks` and `checkOcclusionQueryResult` scale with what's visible. No sections
-     popping at the screen edges or at the fog edge, with fast and fancy fog and with
-     occlusion on and off.
+2. **Cull and sort down the tree.** *Done (2026-12-19).*
+   - The tree holds no floats: boxes and regions keep their minimum corner as `long` block
+     coordinates and their sizes are constants. `ExCameraView.classifyBox` and
+     `isBoxBeyondDepth` take `long` corners and make them camera-relative `double`s for the
+     frustum; `ExFrustum.classifyBox` returns outside, partial or inside (inside means all 6
+     planes, far plane included, so every section of an inside box passes both
+     `cubeInFrustum` and `isBoxInFrustumFully`).
+   - `cull` updates the tree, sorts boxes by `long` squared distance from the camera's block
+     when the tree changed or the camera moved past `CHUNK_SORT_THRESHOLD`, then classifies
+     regions, boxes in sorted order, and sections only in partial boxes, with the fog-depth
+     test at each level. A box sorts its own sections when it is in view in a newer sort
+     epoch. A box leaving the view clears its sections' `visible` once and marks them not
+     occluded, so they draw on return until a new query says otherwise. Dirty empty sections
+     are still culled, since `visible` sets their rebuild priority.
+   - `cull` writes the list of visible, non-empty sections that `render`, `renderChunks` and
+     the occlusion batches walk; `sortedChunks` is gone. `cull` counts total, offscreen and
+     empty for the `C:` line (`E:` now only within boxes in view; `F:` counts culled boxes
+     whole). `chunks` stays a flat array in tree order for `skyColorChanged`, `doReset` and
+     the others.
+   - **Checked in game:** nothing popping at the screen or fog edges, no flicker turning back.
+   - **Measured** (same temporary timing; `cull` now includes the tree update and every sort):
+     standing, 29,824 sections, 0.31–0.39 ms per frame against 0.70–0.84 for the baseline's
+     `cull` at 32,768. Flying, at ~49k sections (render distance raised mid-run), 0.48–0.81 ms
+     against the baseline's 1.5–2.4 ms of `cull` plus sort at 32,768. Box sorts take
+     0.004–0.023 ms per frame. 10–30% of sections end up on the visible list. Not timed:
+     `renderChunks` and the occlusion batches, which now walk only that list.
 
 ## Later (proposals, not scheduled)
 

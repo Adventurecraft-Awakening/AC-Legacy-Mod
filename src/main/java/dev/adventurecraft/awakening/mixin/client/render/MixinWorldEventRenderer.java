@@ -19,6 +19,7 @@ import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.ExGameRenderer;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.client.util.ExCameraView;
+import dev.adventurecraft.awakening.extension.client.util.ExFrustum;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
@@ -88,7 +89,6 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Shadow private Level level;
     @Shadow private Textures textures;
     @Shadow private List<Chunk> dirtyChunks;
-    @Shadow private Chunk[] sortedChunks;
     @Shadow private Chunk[] chunks;
     @Shadow private int xChunks;
     @Shadow private int yChunks;
@@ -139,14 +139,27 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Unique private RenderSectionTree sectionTree;
     /** Occlusion query ids not held by a section, taken from {@link #occlusionCheckIds}. */
     @Unique private final IntArrayList freeQueryIds = new IntArrayList();
-    /** Sections made since {@link #sortedChunks} was last rebuilt. */
-    @Unique private final ArrayList<Chunk> newSections = new ArrayList<>();
     @Unique private int nextSectionId;
-    /** The tree's version that {@link #chunks} and {@link #sortedChunks} hold. */
+    /** The tree's version that {@link #chunks} and {@link #sortedBoxes} hold. */
     @Unique private int sectionArraysVersion;
+    /** Every allocated box, nearest first as of the last sort. */
+    @Unique private final ArrayList<RenderSectionTree.Box> sortedBoxes = new ArrayList<>();
+    @Unique private boolean boxesNeedSort;
+    /** Counts box sorts; a box re-sorts its sections when it is in view in a newer epoch. */
+    @Unique private int sortEpoch;
+    /**
+     * Sections in view with something to draw (or not built yet), roughly nearest first: written by
+     * {@link #cull} each frame, walked by {@link #render} and {@link #renderChunks}.
+     */
+    @Unique private Chunk[] visibleSections = new Chunk[0];
+    @Unique private int visibleCount;
+    /** The C: line's counts that cull knows (total, offscreen, empty), for render to report. */
+    @Unique private int cullTotal;
+    @Unique private int cullOffscreen;
+    @Unique private int cullEmpty;
     /** Section column of the camera at the last tree update. */
-    @Unique private int treeCameraX;
-    @Unique private int treeCameraZ;
+    @Unique private long treeCameraX;
+    @Unique private long treeCameraZ;
 
     @Inject(
         method = "<init>",
@@ -185,7 +198,6 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         viz.id = this.nextSectionId++;
         viz.setDirty();
         this.dirtyChunks.add(viz);
-        this.newSections.add(viz);
         return viz;
     }
 
@@ -203,51 +215,35 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     /**
      * Allocates and frees sections for the camera's position, if it moved to another section column.
-     * Returns whether {@link #sortedChunks} changed and needs sorting.
+     * Rebuilds {@link #chunks} and {@link #sortedBoxes} if that changed anything, and asks for a sort.
      */
     @Unique
-    private boolean ac$updateSectionTree(Entity camera) {
-        int x = Mth.floor(camera.x);
-        int z = Mth.floor(camera.z);
+    private void ac$updateSectionTree(Entity camera) {
+        long x = Mth.floor(camera.x);
+        long z = Mth.floor(camera.z);
         if (x >> 4 == this.treeCameraX && z >> 4 == this.treeCameraZ) {
-            return false;
+            return;
         }
         this.treeCameraX = x >> 4;
         this.treeCameraZ = z >> 4;
 
-        int radius = ((ExGameOptions) this.mc.options).ofChunkRenderDistance() * 16 / 2;
+        long radius = ((ExGameOptions) this.mc.options).ofChunkRenderDistance() * 16L / 2;
         this.sectionTree.update(x, z, radius);
         if (this.sectionTree.version() == this.sectionArraysVersion) {
-            return false;
+            return;
         }
         this.sectionArraysVersion = this.sectionTree.version();
 
-        // Keep the sorted order of the sections that stay, so the next sort has little to do.
-        var sorted = new Chunk[this.sectionTree.sectionCount()];
-        int count = 0;
-        for (Chunk viz : this.sortedChunks) {
-            if (viz.level != null) {
-                sorted[count++] = viz;
-            }
-        }
-        for (Chunk viz : this.newSections) {
-            if (viz.level != null) {
-                sorted[count++] = viz;
-            }
-        }
-        this.newSections.clear();
-        if (count != sorted.length) {
-            throw new IllegalStateException("tree has " + sorted.length + " sections, found " + count);
-        }
-        this.sortedChunks = sorted;
-
-        // In tree order, which is about allocation order, so loops over every section (cull) read
-        // memory roughly in sequence; the distance order jumps around.
-        var chunks = new Chunk[sorted.length];
+        // In tree order, which is about allocation order, so loops over every section read memory
+        // roughly in sequence.
+        var chunks = new Chunk[this.sectionTree.sectionCount()];
         int[] index = {0};
         this.sectionTree.forEachSection(viz -> chunks[index[0]++] = viz);
         this.chunks = chunks;
-        return true;
+
+        this.sortedBoxes.clear();
+        this.sectionTree.collectBoxes(this.sortedBoxes);
+        this.boxesNeedSort = true;
     }
 
     @Overwrite
@@ -257,9 +253,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         this.lastViewDistance = this.mc.options.viewDistance;
         this.sectionTree.clear();
-        this.newSections.clear();
         this.chunks = new Chunk[0];
-        this.sortedChunks = new Chunk[0];
+        this.sortedBoxes.clear();
+        Arrays.fill(this.visibleSections, 0, this.visibleCount, null);
+        this.visibleCount = 0;
 
         for (Chunk viz : this.dirtyChunks) {
             if (viz != null) {
@@ -281,14 +278,14 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         ((ExChunkCache) this.level.chunkSource).resize();
         this.xChunks = options.ofChunkRenderDistance();
 
-        // Makes the next tree update allocate, here or in render() once there is a camera.
-        this.treeCameraX = Integer.MIN_VALUE;
+        // Makes the next tree update allocate, here or in cull() once there is a camera.
+        this.treeCameraX = Long.MIN_VALUE;
         Entity entity = this.mc.cameraEntity;
         if (entity == null) {
             entity = this.mc.player;
         }
-        if (entity != null && this.ac$updateSectionTree(entity)) {
-            Arrays.sort(this.sortedChunks, new DistanceChunkSorter(entity));
+        if (entity != null) {
+            this.ac$updateSectionTree(entity);
         }
 
         this.noEntityRenderFrames = 2;
@@ -303,39 +300,27 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
 
         if (renderPass == 0) {
-            this.totalChunks = 0;
-            this.offscreenChunks = 0;
+            this.totalChunks = this.cullTotal;
+            this.offscreenChunks = this.cullOffscreen;
             this.occludedChunks = 0;
             this.renderedChunks = 0;
-            this.emptyChunks = 0;
+            this.emptyChunks = this.cullEmpty;
         }
 
         double peX = entity.xOld + (entity.x - entity.xOld) * deltaTime;
         double peY = entity.yOld + (entity.y - entity.yOld) * deltaTime;
         double peZ = entity.zOld + (entity.z - entity.zOld) * deltaTime;
-        double eVizX = entity.x - this.xOld;
-        double eVizY = entity.y - this.yOld;
-        double eVizZ = entity.z - this.zOld;
-        double eVizSqr = eVizX * eVizX + eVizY * eVizY + eVizZ * eVizZ;
-        boolean sectionsChanged = this.ac$updateSectionTree(entity);
-        if (sectionsChanged || eVizSqr > CHUNK_SORT_THRESHOLD) {
-            this.xOld = entity.x;
-            this.yOld = entity.y;
-            this.zOld = entity.z;
-            Arrays.sort(this.sortedChunks, new DistanceChunkSorter(entity));
-        }
-
         if (renderPass != 0 || !this.occlusionCheck || !this.mc.options.advancedOpengl || this.mc.options.anaglyph3d) {
-            int chunkCount = this.renderChunks(0, this.sortedChunks.length, renderPass, deltaTime);
+            int chunkCount = this.renderChunks(0, this.visibleCount, renderPass, deltaTime);
             return chunkCount;
         }
 
         int vizStart0 = 0;
-        int vizEnd0 = 20;
+        int vizEnd0 = Math.min(20, this.visibleCount);
         this.checkOcclusionQueryResult(vizStart0, vizEnd0, entity.x, entity.y, entity.z);
 
         for (int vizIndex = vizStart0; vizIndex < vizEnd0; ++vizIndex) {
-            this.sortedChunks[vizIndex].occlusion_visible = true;
+            this.visibleSections[vizIndex].occlusion_visible = true;
         }
 
         int queryCount = 0;
@@ -345,7 +330,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         int vizStep = 30;
 
         int vizLimit = this.xChunks / 2;
-        while (vizEnd < this.sortedChunks.length) {
+        while (vizEnd < this.visibleCount) {
             int vizStart = vizEnd;
             if (vizOffset < vizLimit) {
                 ++vizOffset;
@@ -358,7 +343,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             if (vizEnd <= vizStart) {
                 vizEnd = vizStart + 10;
             }
-            vizEnd = Math.min(vizEnd, this.sortedChunks.length);
+            vizEnd = Math.min(vizEnd, this.visibleCount);
 
             GL11.glDisable(GL11.GL_TEXTURE_2D);
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -370,7 +355,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             boolean isOcclusionFancy = options.isOcclusionFancy();
 
             for (int vizIndex = vizStart; vizIndex < vizEnd; ++vizIndex) {
-                Chunk viz = this.sortedChunks[vizIndex];
+                Chunk viz = this.visibleSections[vizIndex];
                 if (viz.isEmpty()) {
                     viz.visible = false;
                     continue;
@@ -433,7 +418,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         buffer.clear();
 
         for (int vizIndex = vizStart; vizIndex < vizEnd; ++vizIndex) {
-            Chunk viz = this.sortedChunks[vizIndex];
+            Chunk viz = this.visibleSections[vizIndex];
             if (!viz.occlusion_querying) {
                 continue;
             }
@@ -474,14 +459,11 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
 
         for (int vizIndex = vizStart; vizIndex < vizEnd; ++vizIndex) {
-            Chunk viz = this.sortedChunks[vizIndex];
+            Chunk viz = this.visibleSections[vizIndex];
             if (renderPass == 0) {
-                ++this.totalChunks;
+                // Total, offscreen and fully empty sections were counted by cull.
                 if (viz.empty[renderPass]) {
                     ++this.emptyChunks;
-                }
-                else if (!viz.visible) {
-                    ++this.offscreenChunks;
                 }
                 else if (this.occlusionCheck && !viz.occlusion_visible) {
                     ++this.occludedChunks;
@@ -1118,7 +1100,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     @Override
     public int renderAllSortedRenderers(int var1, double var2) {
-        return this.renderChunks(0, this.sortedChunks.length, var1, var2);
+        return this.renderChunks(0, this.visibleCount, var1, var2);
     }
 
     /**
@@ -1128,13 +1110,14 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
      */
     @Overwrite
     public void setDirty(int x0, int y0, int z0, int x1, int y1, int z1) {
-        int sx1 = x1 >> 4;
-        int sy1 = y1 >> 4;
-        int sz1 = z1 >> 4;
-        for (int sx = x0 >> 4; sx <= sx1; sx++) {
-            for (int sy = y0 >> 4; sy <= sy1; sy++) {
-                for (int sz = z0 >> 4; sz <= sz1; sz++) {
-                    Chunk viz = this.sectionTree.get(sx, sy, sz);
+        // Section coordinates, as longs so that turning them back into blocks can't overflow.
+        long sx1 = x1 >> 4;
+        long sy1 = y1 >> 4;
+        long sz1 = z1 >> 4;
+        for (long sx = x0 >> 4; sx <= sx1; sx++) {
+            for (long sy = y0 >> 4; sy <= sy1; sy++) {
+                for (long sz = z0 >> 4; sz <= sz1; sz++) {
+                    Chunk viz = this.sectionTree.get(sx * 16, sy * 16, sz * 16);
                     if (viz != null && !viz.dirty) {
                         this.dirtyChunks.add(viz);
                         viz.setDirty();
@@ -1170,15 +1153,130 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         float fogEnd = ((ExGameRenderer) this.mc.gameRenderer).ac$getTerrainFogEnd();
         float fogCullDepth = fogEnd * fogCullFactor;
         var fogView = (culler instanceof ExCameraView view && fogEnd != Float.POSITIVE_INFINITY) ? view : null;
-        for (Chunk chunk : this.chunks) {
-            if (chunk.isEmpty()) {
+        // Without the 3-way test (another Culler), every box is partial and each section is tested.
+        var view = culler instanceof ExCameraView v ? v : null;
+
+        Entity camera = this.mc.cameraEntity;
+        if (camera != null) {
+            this.ac$updateSectionTree(camera);
+            this.ac$sortBoxes(camera);
+        }
+
+        final int regionSize = RenderSectionTree.REGION_BLOCKS;
+        final int height = RenderSectionTree.HEIGHT_BLOCKS;
+        for (RenderSectionTree.Region region : this.sectionTree.regions()) {
+            long x = region.x;
+            long z = region.z;
+            int state = view != null ? view.classifyBox(x, 0, z, x + regionSize, height, z + regionSize) : ExFrustum.PARTIAL;
+            if (state != ExFrustum.OUTSIDE && fogView != null && fogView.isBoxBeyondDepth(x, 0, z, x + regionSize, height, z + regionSize, fogCullDepth)) {
+                state = ExFrustum.OUTSIDE;
+            }
+            region.cullState = state;
+        }
+
+        boolean fancy = ((ExGameOptions) this.mc.options).isOcclusionFancy();
+        Arrays.fill(this.visibleSections, 0, this.visibleCount, null);
+        int visibleCount = 0;
+        int offscreen = 0;
+        int empty = 0;
+        final int boxSize = RenderSectionTree.BOX_BLOCKS;
+        for (RenderSectionTree.Box box : this.sortedBoxes) {
+            long x = box.x;
+            long y = box.y;
+            long z = box.z;
+            int state = box.region.cullState;
+            if (state == ExFrustum.PARTIAL && view != null) {
+                state = view.classifyBox(x, y, z, x + boxSize, y + boxSize, z + boxSize);
+            }
+            if (state != ExFrustum.OUTSIDE && fogView != null && fogView.isBoxBeyondDepth(x, y, z, x + boxSize, y + boxSize, z + boxSize, fogCullDepth)) {
+                state = ExFrustum.OUTSIDE;
+            }
+
+            if (state == ExFrustum.OUTSIDE) {
+                offscreen += box.sections.length;
+                if (box.inView) {
+                    // Cleared once as the box leaves, so culled boxes cost nothing per section after.
+                    // A section coming back into view draws until a new query finds it occluded.
+                    box.inView = false;
+                    for (Chunk viz : box.sections) {
+                        viz.visible = false;
+                        viz.occlusion_visible = true;
+                        ((ExClass_66) viz).ac$setInFrustumFully(false);
+                    }
+                }
                 continue;
             }
-            chunk.cull(culler);
-            if (chunk.visible && fogView != null && fogView.isBoundingBoxBeyondDepth(chunk.bb, fogCullDepth)) {
-                chunk.visible = false;
+            box.inView = true;
+
+            if (box.sortEpoch != this.sortEpoch) {
+                box.sortEpoch = this.sortEpoch;
+                if (box.sortedSections == null) {
+                    box.sortedSections = box.sections.clone();
+                }
+                if (camera != null) {
+                    Arrays.sort(box.sortedSections, new DistanceChunkSorter(camera));
+                }
+            }
+
+            for (Chunk viz : box.sortedSections) {
+                // A dirty empty section is still culled: its visibility sets its rebuild priority.
+                if (viz.isEmpty() && !viz.dirty) {
+                    ++empty;
+                    continue;
+                }
+                if (state == ExFrustum.INSIDE) {
+                    viz.visible = true;
+                    ((ExClass_66) viz).ac$setInFrustumFully(fancy);
+                }
+                else {
+                    viz.cull(culler);
+                }
+                if (viz.visible && fogView != null && fogView.isBoundingBoxBeyondDepth(viz.bb, fogCullDepth)) {
+                    viz.visible = false;
+                }
+                if (!viz.visible) {
+                    ++offscreen;
+                    continue;
+                }
+                if (viz.isEmpty()) {
+                    ++empty;
+                    continue;
+                }
+                if (visibleCount == this.visibleSections.length) {
+                    this.visibleSections = Arrays.copyOf(this.visibleSections, Math.max(256, visibleCount * 2));
+                }
+                this.visibleSections[visibleCount++] = viz;
             }
         }
+        this.visibleCount = visibleCount;
+        this.cullTotal = this.sectionTree.sectionCount();
+        this.cullOffscreen = offscreen;
+        this.cullEmpty = empty;
+    }
+
+    /**
+     * Sorts the boxes by distance from the camera when the tree changed or the camera moved more than
+     * {@link #CHUNK_SORT_THRESHOLD} (squared) since the last sort. Each box sorts its own sections the
+     * next time it is in view.
+     */
+    @Unique
+    private void ac$sortBoxes(Entity camera) {
+        double dx = camera.x - this.xOld;
+        double dy = camera.y - this.yOld;
+        double dz = camera.z - this.zOld;
+        if (!this.boxesNeedSort && dx * dx + dy * dy + dz * dz <= CHUNK_SORT_THRESHOLD) {
+            return;
+        }
+        this.boxesNeedSort = false;
+        this.xOld = camera.x;
+        this.yOld = camera.y;
+        this.zOld = camera.z;
+        this.sortEpoch++;
+
+        long x = Mth.floor(camera.x);
+        long y = Mth.floor(camera.y);
+        long z = Mth.floor(camera.z);
+        this.sortedBoxes.sort((a, b) -> Long.compare(a.centreDistanceSqr(x, y, z), b.centreDistanceSqr(x, y, z)));
     }
 
     @Overwrite
