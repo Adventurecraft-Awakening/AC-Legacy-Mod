@@ -38,6 +38,15 @@ public abstract class MixinCamera implements ExCameraView {
     }
 
     @Override
+    public boolean isBoxWithinDepth(long minX, long minY, long minZ, long maxX, long maxY, long maxZ, double depth) {
+        return ((ExFrustum) this.frustum).isBoxWithinDepth(
+            minX - this.xOff, minY - this.yOff, minZ - this.zOff,
+            maxX - this.xOff, maxY - this.yOff, maxZ - this.zOff,
+            depth
+        );
+    }
+
+    @Override
     public boolean isBoxBeyondDepth(long minX, long minY, long minZ, long maxX, long maxY, long maxZ, double depth) {
         return ((ExFrustum) this.frustum).isBoxBeyondDepth(
             minX - this.xOff, minY - this.yOff, minZ - this.zOff,

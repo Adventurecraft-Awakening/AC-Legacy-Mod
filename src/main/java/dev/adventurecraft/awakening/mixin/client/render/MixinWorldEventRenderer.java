@@ -1219,6 +1219,8 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 continue;
             }
             box.inView = true;
+            // Sections of a box wholly within the fog depth can't be beyond it.
+            var sectionFogView = fogView != null && !fogView.isBoxWithinDepth(x, y, z, x + boxSize, y + boxSize, z + boxSize, fogCullDepth) ? fogView : null;
 
             if (box.sortEpoch != this.sortEpoch) {
                 box.sortEpoch = this.sortEpoch;
@@ -1243,7 +1245,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 else {
                     viz.cull(culler);
                 }
-                if (viz.visible && fogView != null && fogView.isBoundingBoxBeyondDepth(viz.bb, fogCullDepth)) {
+                if (viz.visible && sectionFogView != null && sectionFogView.isBoundingBoxBeyondDepth(viz.bb, fogCullDepth)) {
                     viz.visible = false;
                 }
                 if (!viz.visible) {

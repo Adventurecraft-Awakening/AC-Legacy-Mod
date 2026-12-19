@@ -119,4 +119,15 @@ public abstract class MixinFrustum implements ExFrustum {
             Math.min(near[2] * minZ, near[2] * maxZ);
         return nearest > depth;
     }
+
+    @Override
+    public boolean isBoxWithinDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth) {
+        // As isBoxBeyondDepth, with the farthest corner: the larger term on each axis.
+        float[] near = this.m_Frustum[5];
+        double farthest = near[3] +
+            Math.max(near[0] * minX, near[0] * maxX) +
+            Math.max(near[1] * minY, near[1] * maxY) +
+            Math.max(near[2] * minZ, near[2] * maxZ);
+        return farthest <= depth;
+    }
 }

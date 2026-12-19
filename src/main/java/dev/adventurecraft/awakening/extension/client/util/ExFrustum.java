@@ -19,4 +19,7 @@ public interface ExFrustum {
 
     /** Whether every point of the box is further than {@code depth} in front of the near plane. */
     boolean isBoxBeyondDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth);
+
+    /** Whether no point of the box is further than {@code depth} in front of the near plane. */
+    boolean isBoxWithinDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth);
 }
