@@ -121,8 +121,28 @@ since). Share of main-thread samples, including callees:
 | `LevelRenderer.cull` | 8.5% | `Chunk.cull` 81%, `Chunk.isEmpty` 15% |
 | `renderChunks` (both callers) | 6.5% | `Textures.loadTexture` 55% |
 
-`renderChunks` looks up the three terrain textures by name on every call, and with occlusion on
-it's called once per batch: 3.6% of main. Caching the ids is a separate fix of a few lines. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
+`renderChunks` looked up the three terrain textures by name on every call, and with occlusion
+on it's called once per batch: 3.6% of main. They are now looked up once per `render` call.
+
+**After step 2 and the texture ids** (JFR, 241 s, new world). Flights flown by hand differ, and
+the section count of either flight wasn't noted, so compare milliseconds of main-thread samples
+per second of recording, including callees:
+
+| Method | Baseline | Tree |
+|---|---|---|
+| main thread, all | 360 | 174 |
+| `LevelRenderer.render` + `cull` | 115 | 43 |
+| `Arrays.sort` | 49 | 1.7 (box and in-box sorts, in `cull`) |
+| `cull` | 31 | 25 |
+| `renderChunks` | 23 | 13 |
+| `Textures.loadTexture` | 13.9 | 0.15 |
+| `checkOcclusionQueryResult` | 9.5 | 4.1 |
+
+What's left in `cull` is per section in boxes in view: `Chunk.cull` 29%, `Chunk.isEmpty` 18%
+(a pointer chase per section), the per-section fog test 9%. Possible next cuts: skip the fog
+test for sections of a box whose farthest corner is within the fog depth, and keep a per-box
+count of non-empty sections to skip empty boxes. `renderChunks` is 76% self, in its loop over
+the visible list and the meshes it buckets by texture. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
 `DistanceChunkSorter`, `cubeInFrustum`, `isBoxInFrustumFully`, `LevelRenderer.cull`,
 `renderChunks` and `checkOcclusionQueryResult`. Since every flight is flown by hand, compare
 their milliseconds per frame as well as their share of main, and note the `C:` line at a fixed

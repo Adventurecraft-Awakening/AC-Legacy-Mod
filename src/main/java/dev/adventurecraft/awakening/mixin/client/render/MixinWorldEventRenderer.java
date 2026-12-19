@@ -157,6 +157,11 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Unique private int cullTotal;
     @Unique private int cullOffscreen;
     @Unique private int cullEmpty;
+    /**
+     * Terrain texture ids by {@link ChunkMesh#textureId}, looked up by {@link #ac$loadTerrainTextures}
+     * once per render call: renderChunks runs once per occlusion batch.
+     */
+    @Unique private final int[] terrainTextures = new int[ChunkMesh.MAX_TEXTURES];
     /** Section column of the camera at the last tree update. */
     @Unique private long treeCameraX;
     @Unique private long treeCameraZ;
@@ -299,6 +304,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             this.allChanged();
         }
 
+        this.ac$loadTerrainTextures();
         if (renderPass == 0) {
             this.totalChunks = this.cullTotal;
             this.offscreenChunks = this.cullOffscreen;
@@ -452,6 +458,15 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
     }
 
+    @Unique
+    private void ac$loadTerrainTextures() {
+        Textures texMan = this.mc.textures;
+        int[] textures = this.terrainTextures;
+        textures[0] = texMan.loadTexture("/terrain.png");
+        textures[2] = texMan.loadTexture("/terrain2.png");
+        textures[3] = texMan.loadTexture("/terrain3.png");
+    }
+
     @Overwrite
     private int renderChunks(int vizStart, int vizEnd, int renderPass, double deltaTime) {
         for (List<ChunkMesh> buffer : this.renderBuffers) {
@@ -506,11 +521,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         int renderCount = 0;
 
-        Textures texMan = Minecraft.instance.textures;
-        int[] textures = new int[] {
-            texMan.loadTexture("/terrain.png"), 0, texMan.loadTexture("/terrain2.png"),
-            texMan.loadTexture("/terrain3.png")
-        };
+        int[] textures = this.terrainTextures;
 
         List<ChunkMesh>[] buffers = this.renderBuffers;
         for (int texId = 0; texId < buffers.length; texId++) {
@@ -1100,6 +1111,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     @Override
     public int renderAllSortedRenderers(int var1, double var2) {
+        this.ac$loadTerrainTextures();
         return this.renderChunks(0, this.visibleCount, var1, var2);
     }
 
