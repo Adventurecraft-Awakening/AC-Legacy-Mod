@@ -49,6 +49,9 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Textures;
 import net.minecraft.client.sounds.SoundEngine;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.stats.Stats;
 import net.minecraft.stats.StatsCounter;
 import net.minecraft.util.Mth;
@@ -1409,6 +1412,16 @@ public abstract class MixinMinecraft implements ExMinecraft {
         if (this.player != null) {
             pos.x = (int) this.player.x;
             pos.z = (int) this.player.z;
+        }
+        else {
+            // Opening a saved world, setLevel loads the player only after preparing; prepared
+            // around the spawn instead, the chunks would be unloaded as soon as the player is in.
+            CompoundTag saved = this.level.levelData.getPlayer();
+            if (saved != null && saved.hasKey("Pos")) {
+                ListTag savedPos = saved.getList("Pos");
+                pos.x = (int) ((DoubleTag) savedPos.get(0)).data;
+                pos.z = (int) ((DoubleTag) savedPos.get(2)).data;
+            }
         }
         int cx = pos.x >> 4;
         int cz = pos.z >> 4;
