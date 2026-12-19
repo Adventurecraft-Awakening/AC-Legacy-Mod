@@ -60,9 +60,8 @@ Related bugs found on the way:
    steps 3 and 6 of [async-world-generation.md](async-world-generation.md); do it once.
 4. **Fix `resize()` and `putChunk`** (the two related bugs above), and size the array to
    exactly cover load distance plus margin, so in-range chunks never collide.
-5. **Later:** replace the wrap-around array with a hash map of loaded chunks plus a
-   distance-sorted unload queue, closer to modern `ChunkMap`. Only if the array gets in
-   the way.
+5. **Later:** replace the wrap-around array with regions of 32×32 chunks; see
+   [region-level-caches.md](region-level-caches.md).
 
 ## Things that must keep working
 
