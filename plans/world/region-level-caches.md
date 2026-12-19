@@ -42,8 +42,8 @@ After the unload sweep ([chunk-cache-unloading.md](chunk-cache-unloading.md)), a
    sweep then walks regions, and can drop a whole region beyond the load distance at once.
    This also covers step 5 of [chunk-cache-unloading.md](chunk-cache-unloading.md), and
    `fits()` no longer has to accept chunks 255 away.
-2. **A tree in the render cache.** A 32×32 region is too coarse to cull with on its own, so
-   the render cache gets a hierarchy:
+2. **A tree in the render cache** (detailed in [render-section-tree.md](render-section-tree.md)).
+   A 32×32 region is too coarse to cull with on its own, so the render cache gets a hierarchy:
    root → region (32×32 chunk columns) → box (4×4×4 sections, 64 blocks a side) →
    section (16×16×16 blocks). In a 128-block-high world a region holds 8×8×2 boxes.
    Allocate a region's boxes and sections only while it's within the render distance, and
