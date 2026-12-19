@@ -1,8 +1,8 @@
 # Region-level chunk caches and culling
 
-Give the world chunk cache and the render chunk cache a coarser level: regions of 32×32
-chunks, the same as the McRegion files. Cull and allocate per region first, then per chunk
-inside it. This replaces the wrap-around arrays sized for the worst case, and cuts the
+Give the world chunk cache and the render chunk cache coarser levels, starting with regions
+of 32×32 chunks, the same as the McRegion files. Cull and allocate per region first, then
+per finer level inside it. This replaces the wrap-around arrays sized for the worst case, and cuts the
 per-frame work on the render side.
 
 ## Symptom
@@ -42,11 +42,16 @@ After the unload sweep ([chunk-cache-unloading.md](chunk-cache-unloading.md)), a
    sweep then walks regions, and can drop a whole region beyond the load distance at once.
    This also covers step 5 of [chunk-cache-unloading.md](chunk-cache-unloading.md), and
    `fits()` no longer has to accept chunks 255 away.
-2. **Region level in the render cache.** Group render sections by region (32×32 chunks ×
-   8 sections high). Allocate sections only in regions within the render distance, and
-   free them when a region leaves it. Cull a region's bounding box against the frustum (and
-   fog, below) before looking at its sections; sort regions by distance, and only sort
-   sections inside visible regions.
+2. **A tree in the render cache.** A 32×32 region is too coarse to cull with on its own, so
+   the render cache gets a hierarchy:
+   root → region (32×32 chunk columns) → box (4×4×4 sections, 64 blocks a side) →
+   section (16×16×16 blocks). In a 128-block-high world a region holds 8×8×2 boxes.
+   Allocate a region's boxes and sections only while it's within the render distance, and
+   free them when it leaves. Cull top-down against the frustum (and fog, below): a region's
+   bounds first, then its boxes, then sections only in visible boxes. Sort regions and
+   boxes by distance, and sections only inside visible boxes. Occlusion queries could run
+   per box before per section. Open: whether the world cache needs the box level too, or
+   only region → chunk column, since world chunks are whole columns.
 3. **Don't render chunks deep in fog**, like modern Minecraft does. Skip a section, or a
    whole region, whose nearest point is beyond the fog end. It's one distance check, and
    at region level it removes the grid's corners in one go. To get right:
