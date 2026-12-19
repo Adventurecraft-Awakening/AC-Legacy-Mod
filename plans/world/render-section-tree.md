@@ -98,7 +98,12 @@ World height is 128 blocks, so 8 sections.
 
 ## Later (proposals, not scheduled)
 
-- **Occlusion queries per box** before per section, as the parent plan suggests.
+- **Occlusion queries per box** before per section, as the parent plan suggests. Each query
+  draws its box with its own immediate-mode call, 28% of the main thread's native time at
+  render distance 124.
+- **Fewer, larger GL buffers:** the HUD showed 75,614 buffers taking 4.5 GiB at render distance
+  124, about one per mesh (a section has one per texture and layer); each is its own bind and
+  draw. Packing meshes into shared buffers would be its own plan.
 - **Keep meshes when only the render distance changes:** with allocation by radius, a change
   only allocates or frees boxes at the edge. That removes the `TODO` in `render` that calls
   `allChanged` on every change.
@@ -138,11 +143,21 @@ per second of recording, including callees:
 | `Textures.loadTexture` | 13.9 | 0.15 |
 | `checkOcclusionQueryResult` | 9.5 | 4.1 |
 
-What's left in `cull` is per section in boxes in view: `Chunk.cull` 29%, `Chunk.isEmpty` 18%
-(a pointer chase per section), the per-section fog test 9%. Possible next cuts: skip the fog
-test for sections of a box whose farthest corner is within the fog depth, and keep a per-box
-count of non-empty sections to skip empty boxes. `renderChunks` is 76% self, in its loop over
-the visible list and the meshes it buckets by texture. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
+What was left in `cull` was per section in boxes in view: `Chunk.cull` 29%, `Chunk.isEmpty`
+18% (a pointer chase per section), the per-section fog test 9%. Two cuts followed, measured
+together: boxes within the fog depth skip the section fog test (`0555d3ab`), and each box keeps
+a 64-bit mask of its empty, clean sections that `cull` skips without touching (`34171964`).
+Standing still at render distance 124 (about 110k sections, similar visible and empty counts),
+`cull` went from 0.81–1.08 to 0.47–0.67 ms per frame. In JFR, `cull` went from 25.4 to 16.3 ms
+per second of flight, `isEmpty` from 18% to 6% of it, and the fog test no longer shows.
+`renderChunks` is 76% self, in its loop over the visible list and the meshes it buckets by
+texture.
+
+**At render distance 124 the main thread is in GL calls** for about two thirds of the time
+(JFR native samples, last minute of the flight): `glDrawElements` for chunk meshes 51%,
+`glDrawArrays` from `Tesselator.end` 28%, nearly all from the occlusion query boxes (one
+immediate-mode draw per section query), `glBindBuffer` 8%. Whether the GPU or the driver's CPU
+side is the limit isn't known; sampling `ioreg`'s GPU utilization during a run would tell. Compare the main thread's self time (`scripts/JfrProfile.java`) of `TimSort`,
 `DistanceChunkSorter`, `cubeInFrustum`, `isBoxInFrustumFully`, `LevelRenderer.cull`,
 `renderChunks` and `checkOcclusionQueryResult`. Since every flight is flown by hand, compare
 their milliseconds per frame as well as their share of main, and note the `C:` line at a fixed
