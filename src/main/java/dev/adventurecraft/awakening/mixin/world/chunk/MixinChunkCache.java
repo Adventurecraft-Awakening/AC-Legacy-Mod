@@ -241,12 +241,13 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             target = "Lnet/minecraft/world/level/chunk/ChunkSource;postProcess(Lnet/minecraft/world/level/chunk/ChunkSource;II)V"
         )
     )
-    private void setChunkPopulatingOnDecorate(ChunkSource instance, ChunkSource worldSource, int x, int z) {
-        ACMod.chunkIsNotPopulating = false;
+    private void setChunkDecorating(ChunkSource instance, ChunkSource worldSource, int x, int z) {
+        // Decoration writes into the +x and +z neighbours too. Those writes mark the neighbours
+        // unsaved like any other change: vanilla marks only chunk (x, z), so an already saved
+        // neighbour lost them when it was next saved by an autosave or on quit.
         ACMod.chunkIsDecorating = true;
         instance.postProcess(worldSource, x, z);
         ACMod.chunkIsDecorating = false;
-        ACMod.chunkIsNotPopulating = true;
     }
 
     @Overwrite
