@@ -68,6 +68,16 @@ public abstract class GuiBaseSettingsOF extends Screen implements OptionTooltipP
     }
 
     @Override
+    protected void mouseReleased(int mouseX, int mouseY, int button) {
+        // Sliders only call Options.set, which does not save: save when the drag ends.
+        boolean slider = button == 0 && this.clickedButton instanceof SliderButton;
+        super.mouseReleased(mouseX, mouseY, button);
+        if (slider) {
+            this.minecraft.options.save();
+        }
+    }
+
+    @Override
     public void render(int mouseX, int mouseY, float var3) {
         I18n ts = I18n.getInstance();
 
