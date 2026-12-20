@@ -324,12 +324,36 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
 
 ## Possible follow-ups
 
-- Recompress after the clear water toggle: `recalcHeightmap` rewrites every column's sky light
-  through `set`, which expands every section above the ground until the chunk is relit or
-  reloaded. A `ac$setFlat(ac$copyFlat)` round trip per chunk after it would undo that.
-- Generation: `recalcHeightmap` writes the column sky light through `set` and expands sections
-  that `ChunkLight.sky`'s `ac$setFlat` then makes uniform again; skipping vanilla's column walk
-  there (already listed in the final relight plan) would also avoid that garbage.
+- **Done, `a7855602`: recompress after the clear water toggle.** The toggle's relight is not
+  done in one call: `recalcHeightmap` writes each column's sky light at once, through `set`, and
+  `lightGap` queues light updates for the spread, which `Level.updateLights` works through over
+  the next frames. So the toggle hands its chunks to the level, and `updateLights` does an
+  `ac$copyFlat`/`ac$setFlat` round trip on each once it finds the queue empty. Before it, the
+  toggle relit only chunk coordinates -512 to 511 (`f49052b9`: now every loaded chunk). The
+  census can toggle clear water between runs (`-Dac.chunkcensus.toggleClearWater=true`).
+  - **Checks**, no-flight censuses on a copy of the new-world save, toggling on after the first
+    and off after the second (1 min apart): the round trip has 0 mismatching in all three, and
+    after toggling off no chunk's sky light holds more memory than a fresh load of it (without
+    the recompress, 12,385 of 13,546 do).
+  - **Memory:** 40,903 → 40,911 → 40,863 bytes per chunk (before, on, off); without the
+    recompress 40,898 → 45,947 → 46,228. The recompress takes 50–68 ms on the main thread for
+    12–14k chunks, once per toggle, and takes the relit chunks' sky light from about 9,200 to
+    3,400 bytes per chunk.
+  - **Finding, not fixed:** the toggle's relight doesn't give a fresh load's light. After toggling
+    on and off, 7,060 of 13,050 chunks have other sky light than in the census before the toggle,
+    and 6,866 of 12,404 without the recompress, so it's the relight (vanilla's column walk and
+    light gaps), not the storage. The count includes any other light change in the 2 min between
+    the censuses, which should be few. Relighting with `ChunkLight` instead would fix it.
+- **Done, `239ffd3d`: skip vanilla's column walk during generation.** A `@Redirect` of
+  `recalcHeightmap`'s `hasCeiling` read skips it while the chunk is not loaded;
+  `spreadSkyLightBeforeLoad` replaces the whole layer right after, and `ChunkLight.sky` never
+  reads the layer.
+  - **Checks:** a temporary check replayed the old path (walk, then `ac$setFlat`) on a copy of
+    each generated chunk's layer in a 1 min flight: 0 of 12,000 chunks differ, in values or in
+    which sections are expanded. `/lightbench` 0 mismatching.
+  - **Saving**, per generated chunk on the worker, after warm-up: the walk took 27–31 µs;
+    `ac$setFlat` costs the same either way (about 1 µs). The walk expanded 4.5 sections, of which
+    1.5 stay expanded, so about 6 KiB less garbage per chunk.
 
 ## Recommendation
 
