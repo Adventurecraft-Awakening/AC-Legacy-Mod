@@ -663,8 +663,11 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
             int id = this.getTile(x, y, z);
             var tile = (ExBlock) Tile.tiles[id];
             if (tile != null) {
+                // A block is at least as bright as it emits, as in vanilla. Taking the smaller
+                // made value 0 next to every non-emitting block, so dark water, glass or leaves
+                // were never queued and light from edits didn't enter them.
                 int light = tile.getBlockLightValue(this, x, y, z);
-                value = Math.min(value, light);
+                value = Math.max(value, light);
             }
         }
 
