@@ -377,11 +377,36 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
     recompress 40,898 → 45,947 → 46,228. The recompress takes 50–68 ms on the main thread for
     12–14k chunks, once per toggle, and takes the relit chunks' sky light from about 9,200 to
     3,400 bytes per chunk.
-  - **Finding, not fixed:** the toggle's relight doesn't give a fresh load's light. After toggling
-    on and off, 7,060 of 13,050 chunks have other sky light than in the census before the toggle,
-    and 6,866 of 12,404 without the recompress, so it's the relight (vanilla's column walk and
-    light gaps), not the storage. The count includes any other light change in the 2 min between
-    the censuses, which should be few. Relighting with `ChunkLight` instead would fix it.
+  - **Finding, fixed in `6cabbd2f`:** the toggle's relight (vanilla's column walk and light gaps)
+    didn't give a fresh load's light: after toggling on and off, 7,060 of 13,050 chunks had other
+    sky light than before (6,866 of 12,404 without the recompress, so not the storage), sky light
+    stayed below `ChunkLight.finish` in 2.7M blocks of 6,374 chunks, and block light through
+    water was never relit. The toggle now relights both layers of each loaded chunk as
+    `ac$finishLight` does (`ac$relight`), then queues the light across each border between them
+    once. A chunk whose light is pending gets the new opacity when it finishes; a neighbour that
+    isn't loaded crosses the border when it loads, as it would anyway.
+    - **Checks**, the same no-flight censuses, comparing each chunk's light with the first
+      census (only chunks censused there). Without a toggle, 32 chunks' sky light and 36 chunks'
+      block light change in 2 min by themselves. After toggling on and off, 426 of 11,123 chunks
+      differ in sky light and 29 in block light. After a second on and off, the light equals the
+      first relight's in all but 29 (sky) and 7 (block) of 13,084 chunks, the same as without a
+      toggle. So the relight is reproducible, and the 426 come from how the saved light was made.
+      Within 16 chunks of the player, 440 of the 446 differing blocks are below
+      `ChunkLight.finish` before or after; every block below it (12k in the interior) equals the
+      light update rule (brightest neighbour less the block's opacity). The column walk keeps 15
+      less the opacities above all the way down a column, also through air under an overhang;
+      a light update that passes such a block lowers it, and which ones get passed depends on
+      which light updates ran since the chunk was lit. With clear water on, light is the same
+      as `ChunkLight.finish` in 7,781 (sky) and 9,638 (block) of 13.2k chunks; elsewhere it is
+      raised by light from neighbouring chunks, or lowered by light updates in that way, in the
+      same proportions as before the toggle. `/lightbench` 0 mismatching.
+    - **Time** on the main thread, at 11.6k and 13.2k loaded chunks: toggling on 627 ms at once
+      and 2,059 ms of light updates over 623 frames (945k queued) before, 494–512 ms and
+      315–325 ms over 82 frames (11k queued) now; toggling off 597 + 184 ms before (it left sky
+      light too dark), 555–574 + 357 ms now.
+    - **The recompress is now nearly a no-op**: the relit layers come compressed from
+      `ac$setFlat`, and the light updates across borders take sky light from 3,435 to 3,434
+      bytes per chunk. It costs 19–30 ms per toggle; it could go.
 - **Done, `239ffd3d`: skip vanilla's column walk during generation.** A `@Redirect` of
   `recalcHeightmap`'s `hasCeiling` read skips it while the chunk is not loaded;
   `spreadSkyLightBeforeLoad` replaces the whole layer right after, and `ChunkLight.sky` never
