@@ -41,7 +41,4 @@ public interface ExDataLayer {
 
     /** Bytes of values the layer holds, without array headers. */
     long ac$bytes();
-
-    /** Gives every section its own array, as if all held more than one value. */
-    void ac$expandAll();
 }

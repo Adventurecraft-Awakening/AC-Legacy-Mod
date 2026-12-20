@@ -148,13 +148,4 @@ public abstract class MixinDataLayer implements ExDataLayer {
         }
         return bytes;
     }
-
-    @Override
-    public void ac$expandAll() {
-        for (int s = 0; s < NibbleSections.COUNT; s++) {
-            if (this.sections[s] == null) {
-                this.sections[s] = NibbleSections.expand(NibbleSections.uniformValue(this.uniform, s));
-            }
-        }
-    }
 }

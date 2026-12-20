@@ -56,15 +56,6 @@ public abstract class MixinWorldManager {
         return flat;
     }
 
-    /** Meta keeps every section expanded, until it is measured on its own. */
-    @Inject(
-        method = "load(Lnet/minecraft/world/level/Level;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/chunk/LevelChunk;",
-        at = @At("RETURN")
-    )
-    private static void expandMeta(Level level, CompoundTag tag, CallbackInfoReturnable<LevelChunk> cir) {
-        ((ExDataLayer) cir.getReturnValue().data).ac$expandAll();
-    }
-
     @Inject(
         method = "load(Lnet/minecraft/world/level/Level;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/chunk/LevelChunk;",
         at = @At(

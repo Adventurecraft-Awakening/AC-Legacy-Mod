@@ -115,15 +115,6 @@ public abstract class MixinChunk implements ExChunk {
         return ExDataLayer.createEmpty();
     }
 
-    /** Meta keeps every section expanded, until it is measured on its own. */
-    @Inject(
-        method = "<init>(Lnet/minecraft/world/level/Level;[BII)V",
-        at = @At("TAIL")
-    )
-    private void expandMeta(Level level, byte[] blocks, int x, int z, CallbackInfo ci) {
-        ((ExDataLayer) this.data).ac$expandAll();
-    }
-
     @Inject(
         method = "load",
         at = @At("TAIL")
@@ -537,7 +528,6 @@ public abstract class MixinChunk implements ExChunk {
         this.recalcHeightmapOnly();
 
         size = setLayerColumns(this.data, chunkData, size, x0, y0, z0, x1, y1, z1);
-        ((ExDataLayer) this.data).ac$expandAll();
         size = setLayerColumns(this.blockLight, chunkData, size, x0, y0, z0, x1, y1, z1);
         return setLayerColumns(this.skyLight, chunkData, size, x0, y0, z0, x1, y1, z1);
     }
