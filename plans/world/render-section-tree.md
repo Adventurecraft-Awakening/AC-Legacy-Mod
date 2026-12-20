@@ -95,6 +95,26 @@ World height is 128 blocks, so 8 sections.
      against the baseline's 1.5–2.4 ms of `cull` plus sort at 32,768. Box sorts take
      0.004–0.023 ms per frame. 10–30% of sections end up on the visible list. Not timed:
      `renderChunks` and the occlusion batches, which now walk only that list.
+3. **Skip sections that are all air.** *Done (2026-12-20), `b604bbaa`.* About a third of
+   sections hold only air (the chunk census), and a rebuild of one read its 20³ region and
+   meshed it for an empty result. When a chunk is put in the cache, `AirSections.find` flags its
+   all-air sections; writing any other id into one clears its flag (`setTileAndData`,
+   `setBlockIDWithMetadataTemp`, `setBlocksAndData`). Nothing sets a flag during play, so a
+   section dug out to air is meshed as before; palettes would give that for free later. A
+   rebuild of a flagged section (`ac$buildIfAir`, from `updateDirtyChunks` and `ac$rebuild`)
+   deletes its meshes, marks it built and empty, and takes a build number so an older build in
+   flight is dropped. A chunk not loaded yet is read as before, since loading its neighbours may
+   decorate into it; `ac$finishLight` marks the area dirty again after decoration anyway.
+   - **Before it, `eda0f3fc`:** a section registered the tile entities of its 2-block margin
+     too, so an entity near a border was in the global render list up to eight times, and a
+     `removeAll` from one section took out the neighbours' entries.
+   - **Checked** in a 1 min flight with a temporary check: 31k of 146k rebuilds skipped; 7.7k
+     skipped sections meshed anyway all came out empty with no tile entities; 21 stones placed
+     in skipped sections cleared their flags and were meshed.
+   - **Measured** (2 min flights, debug screen closed): the light and id copies of
+     `LevelRegion.read` 535 → 404 main-thread samples, `ac$readWorldData` 17.7 → 16.1% of the
+     main thread (mostly generation, which varies between flights), mesh workers 15.5k → 14.6k
+     samples. Finding the air sections costs about 0.01%.
 
 ## Later (proposals, not scheduled)
 
