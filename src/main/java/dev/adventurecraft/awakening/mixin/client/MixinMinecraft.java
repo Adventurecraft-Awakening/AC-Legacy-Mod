@@ -317,8 +317,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
         setGLAttribute(SDLVideo.SDL_GL_CONTEXT_FLAGS, contextFlags);
 
-        // GLFW_COCOA_RETINA_FRAMEBUFFER = false needs no SDL counterpart: Display.create only
-        // asks for a high-density framebuffer with -Dorg.lwjgl.opengl.Display.enableHighDPI=true.
+        // Display.create asks for a high-density framebuffer (Retina) unless
+        // -Dorg.lwjgl.opengl.Display.enableHighDPI=false.
 
         var pixelFormat = new PixelFormat();
         try {
