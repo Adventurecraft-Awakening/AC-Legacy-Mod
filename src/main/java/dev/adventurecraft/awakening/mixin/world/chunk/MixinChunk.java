@@ -70,8 +70,6 @@ public abstract class MixinChunk implements ExChunk {
      */
     @Unique private boolean lightPending;
 
-    @Shadow public int minHeight;
-
     @Shadow
     public abstract void recalcHeightmapOnly();
 
@@ -429,7 +427,10 @@ public abstract class MixinChunk implements ExChunk {
         return true;
     }
 
-    /** The heightmap part of {@code recalcHeight}: no light, no render or light updates. */
+    /**
+     * The heightmap part of {@code recalcHeight}: no light, no render or light updates, and no
+     * {@code minHeight}, which nothing reads.
+     */
     @Unique
     private void recalcHeightOnly(int x, int y, int z) {
         int index = z << 4 | x;
@@ -439,20 +440,7 @@ public abstract class MixinChunk implements ExChunk {
         while (height > 0 && Tile.lightBlock[this.blocks[column + height - 1] & 0xFF] == 0) {
             height--;
         }
-        if (height == prev) {
-            return;
-        }
         this.heightMap[index] = (byte) height;
-        if (height < this.minHeight) {
-            this.minHeight = height;
-        }
-        else {
-            int min = 127;
-            for (byte h : this.heightMap) {
-                min = Math.min(min, h & 0xFF);
-            }
-            this.minHeight = min;
-        }
     }
 
     @Overwrite
