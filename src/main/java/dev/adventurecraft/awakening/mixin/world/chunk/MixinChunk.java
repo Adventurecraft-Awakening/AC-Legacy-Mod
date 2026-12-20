@@ -73,9 +73,6 @@ public abstract class MixinChunk implements ExChunk {
     @Unique private boolean lightPending;
 
     @Shadow
-    public abstract void recalcHeightmapOnly();
-
-    @Shadow
     protected abstract void lightGaps(int x, int z);
 
     @Shadow
@@ -170,8 +167,10 @@ public abstract class MixinChunk implements ExChunk {
     @Override
     public void ac$finishLight() {
         this.lightPending = false;
+        // Saves the finished light and clears the pending flag on disk. The heightmap needs no
+        // recalculation: generation computed it and setTileAndData kept it up to date since.
+        this.markUnsaved();
 
-        this.recalcHeightmapOnly();
         int bx = this.x << 4;
         int bz = this.z << 4;
         ChunkLight.finish(
