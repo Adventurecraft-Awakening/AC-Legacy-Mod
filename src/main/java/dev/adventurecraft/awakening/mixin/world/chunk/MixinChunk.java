@@ -26,6 +26,7 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.LightUpdate;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.dimension.Dimension;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import org.spongepowered.asm.mixin.*;
@@ -152,13 +153,31 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     /**
+     * Skips the column sky light in {@code recalcHeightmap} while the chunk is not loaded:
+     * {@link #spreadSkyLightBeforeLoad} replaces the whole layer right after, with
+     * {@link ChunkLight#sky}, which walks the columns itself. Written block by block, the column
+     * walk expanded every section from the top down to the ground, most of them only to become
+     * uniform again.
+     */
+    @Redirect(
+        method = "recalcHeightmap",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/world/level/dimension/Dimension;hasCeiling:Z"
+        )
+    )
+    private boolean skipColumnSkyLightBeforeLoad(Dimension dimension) {
+        return dimension.hasCeiling || !this.loaded;
+    }
+
+    /**
      * Ends terrain generation of a chunk that is not loaded yet (possibly on a worker thread): its
      * light is pending until world generation is done with it. Sky light is spread within the chunk
      * meanwhile, so that it looks about right until {@link #ac$finishLight}.
      * <p>
-     * {@code recalcHeightmap} has just written the column sky light into a layer that was empty
-     * (a new chunk, or one loaded without light); {@link ChunkLight#sky} writes the same again,
-     * from the heightmap, and spreads it.
+     * {@link ChunkLight#sky} computes the whole layer from the blocks and the heightmap, column
+     * light and spread, without reading the layer; {@code recalcHeightmap} skipped writing the
+     * column light ({@link #skipColumnSkyLightBeforeLoad}).
      */
     @Inject(
         method = "recalcHeightmap",
