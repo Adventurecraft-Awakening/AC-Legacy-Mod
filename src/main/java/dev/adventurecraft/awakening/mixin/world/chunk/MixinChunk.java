@@ -29,7 +29,9 @@ import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -115,6 +117,21 @@ public abstract class MixinChunk implements ExChunk {
             this.updateLightAcrossBorders(0, -1);
             this.updateLightAcrossBorders(0, 1);
         }
+    }
+
+    /**
+     * Starts the full heightmap scans at 128 instead of 127, so that a block at y 127 counts:
+     * its column gets height 128, as {@code recalcHeight} already gives it when the block is
+     * placed. From 127, the column's height ended below that block, as if it were open sky.
+     * Ordinal 0 is where the lowest height starts, 1 where each column's scan starts; 2, in
+     * {@code recalcHeightmap}, is the top of the column sky light, which stays.
+     */
+    @ModifyConstant(
+        method = {"recalcHeightmapOnly", "recalcHeightmap"},
+        constant = {@Constant(intValue = 127, ordinal = 0), @Constant(intValue = 127, ordinal = 1)}
+    )
+    private int scanFromTop(int y) {
+        return ChunkLight.HEIGHT;
     }
 
     /**

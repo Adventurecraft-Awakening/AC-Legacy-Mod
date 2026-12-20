@@ -126,7 +126,7 @@ public final class ChunkLight {
      * out, y 0 never lit), then {@link #fill} from the blocks below the highest column.
      *
      * @param heightMap as {@code LevelChunk.recalcHeightmapOnly} just computed it from
-     *                  {@code blocks}: in each column, the blocks from its height to y 126 let all
+     *                  {@code blocks}: in each column, the blocks from its height to y 127 let all
      *                  light through
      */
     public static void sky(byte[] blocks, byte[] heightMap, byte[] skyLight) {
