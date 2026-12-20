@@ -133,6 +133,42 @@ public abstract class MixinDataLayer implements ExDataLayer {
         }
     }
 
+    /** Section by section, so that each section is looked up once for all the columns. */
+    @Override
+    public void ac$copyColumns(
+        int x0, int z0, int x1, int z1, int y0, int y1,
+        NibbleBuffer dst, int dstIndex, int strideX, int strideZ) {
+        int y = y0;
+        while (y < y1) {
+            int s = y >> 4;
+            int count = Math.min(y1, (s + 1) << 4) - y;
+            int start = dstIndex + (y - y0);
+            byte[] section = this.sections[s];
+            if (section == null) {
+                int value = NibbleSections.uniformValue(this.uniform, s);
+                for (int x = x0; x < x1; x++) {
+                    int index = start + (x - x0) * strideX;
+                    for (int z = z0; z < z1; z++) {
+                        dst.position(index);
+                        dst.repeat(value, count);
+                        index += strideZ;
+                    }
+                }
+            }
+            else {
+                for (int x = x0; x < x1; x++) {
+                    int index = start + (x - x0) * strideX;
+                    for (int z = z0; z < z1; z++) {
+                        dst.position(index);
+                        dst.put(section, (x << 8 | z << 4) + (y & 15), count);
+                        index += strideZ;
+                    }
+                }
+            }
+            y += count;
+        }
+    }
+
     @Override
     public void ac$copyColumnBytes(int x, int z, byte[] dst) {
         NibbleSections.columnToFlat(this.sections, this.uniform, x, z, dst);

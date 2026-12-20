@@ -36,6 +36,15 @@ public interface ExDataLayer {
     /** Puts the {@code n} values of column ({@code x}, {@code z}) from {@code y0} up into {@code dst}. */
     void ac$copyColumn(int x, int z, int y0, int n, NibbleBuffer dst);
 
+    /**
+     * Puts heights {@code y0} to {@code y1} (exclusive, within 0-128) of the columns {@code x0} to
+     * {@code x1} and {@code z0} to {@code z1} (exclusive) into {@code dst}, column ({@code x},
+     * {@code z}) from index {@code dstIndex + (x - x0) * strideX + (z - z0) * strideZ}.
+     */
+    void ac$copyColumns(
+        int x0, int z0, int x1, int z1, int y0, int y1,
+        NibbleBuffer dst, int dstIndex, int strideX, int strideZ);
+
     /** Copies column ({@code x}, {@code z}) into {@code dst} in the flat layout: {@link #COLUMN_BYTES} bytes. */
     void ac$copyColumnBytes(int x, int z, byte[] dst);
 

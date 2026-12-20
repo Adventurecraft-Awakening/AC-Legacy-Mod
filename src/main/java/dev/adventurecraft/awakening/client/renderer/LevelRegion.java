@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.common.Coord;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.level.biome.ExBiomeSource;
+import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.layout.IntBox;
 import dev.adventurecraft.awakening.util.LightUtil;
 import dev.adventurecraft.awakening.util.MathF;
@@ -18,6 +19,8 @@ import it.unimi.dsi.fastutil.objects.ObjectCollection;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
 import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
@@ -117,27 +120,22 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
         forEachSectionSlice(
             readBox,
             (int bX, int bY, int bZ, int cX, int _, int cZ, int x0, int y0, int z0, int x1, int y1, int z1) -> {
-                var chunk = (ExChunk) level.getChunk(cX, cZ);
+                LevelChunk levelChunk = level.getChunk(cX, cZ);
+                var chunk = (ExChunk) levelChunk;
 
                 for (int ix = 0; ix < x1 - x0; ++ix) {
                     for (int iz = 0; iz < z1 - z0; ++iz) {
                         final int index = this.makeLocalIndex(ix + bX, bY, iz + bZ);
-                        final int x = ix + x0;
-                        final int z = iz + z0;
-
-                        lightBuffer.position(index);
-                        chunk.getDataColumn(AC_LevelSource.DataType.BLOCK_LIGHT, lightBuffer, x, y0, z, y1);
-
-                        skyLightBuffer.position(index);
-                        chunk.getDataColumn(AC_LevelSource.DataType.SKY_LIGHT, skyLightBuffer, x, y0, z, y1);
-
-                        dataBuffer.position(index);
-                        chunk.getDataColumn(AC_LevelSource.DataType.BLOCK_META, dataBuffer, x, y0, z, y1);
-
                         blockBuffer.position(index);
-                        chunk.getTileColumn(blockBuffer, x, y0, z, y1);
+                        chunk.getTileColumn(blockBuffer, ix + x0, y0, iz + z0, y1);
                     }
                 }
+
+                // Sky light above the world is open sky (15), as in Region.getRawBrightness.
+                final int index = this.makeLocalIndex(bX, bY, bZ);
+                this.readLayer(levelChunk.blockLight, 0, lightBuffer, index, x0, y0, z0, x1, y1, z1);
+                this.readLayer(levelChunk.skyLight, MAX_LIGHT, skyLightBuffer, index, x0, y0, z0, x1, y1, z1);
+                this.readLayer(levelChunk.data, 0, dataBuffer, index, x0, y0, z0, x1, y1, z1);
 
                 this.readTileEntities(readBox, chunk);
             }
@@ -147,6 +145,42 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
         this.skyDarken = level.skyDarken;
 
         this.biomeSource = ((ExBiomeSource) level.getBiomeSource()).copy();
+    }
+
+    /**
+     * Copies heights {@code y0} to {@code y1} of columns {@code x0} to {@code x1} and {@code z0} to
+     * {@code z1} of {@code layer} into {@code dst}, from {@code index} on. Heights below the world
+     * are 0 and those above it {@code above}.
+     */
+    private void readLayer(
+        DataLayer layer, int above, NibbleBuffer dst, int index,
+        int x0, int y0, int z0, int x1, int y1, int z1) {
+        int strideX = this.makeLocalIndex(1, 0, 0) - this.makeLocalIndex(0, 0, 0);
+        int strideZ = this.makeLocalIndex(0, 0, 1) - this.makeLocalIndex(0, 0, 0);
+
+        int below = Math.clamp(-y0, 0, y1 - y0);
+        int over = Math.clamp(y1 - 128, 0, y1 - y0 - below);
+        if (below + over < y1 - y0) {
+            ((ExDataLayer) layer).ac$copyColumns(
+                x0, z0, x1, z1, y0 + below, y1 - over,
+                dst, index + below, strideX, strideZ);
+        }
+        if (below == 0 && over == 0) {
+            return;
+        }
+        for (int x = 0; x < x1 - x0; x++) {
+            for (int z = 0; z < z1 - z0; z++) {
+                int column = index + x * strideX + z * strideZ;
+                if (below > 0) {
+                    dst.position(column);
+                    dst.repeat(0, below);
+                }
+                if (over > 0) {
+                    dst.position(column + (y1 - y0) - over);
+                    dst.repeat(above, over);
+                }
+            }
+        }
     }
 
     private void readTileEntities(IntBox readBox, ExChunk exChunk) {
