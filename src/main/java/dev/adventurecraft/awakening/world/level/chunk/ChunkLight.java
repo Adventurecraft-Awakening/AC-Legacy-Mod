@@ -17,7 +17,7 @@ public final class ChunkLight {
     private static final int X_STEP = 1 << 11;
     private static final int Z_STEP = 1 << 7;
 
-    /** Buffers for {@link #spread}, reused per thread: world generation workers and the main thread. */
+    /** Buffers for {@link #fill}, reused per thread: world generation workers and the main thread. */
     private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
 
     private static final class Scratch {
@@ -76,8 +76,8 @@ public final class ChunkLight {
     }
 
     /**
-     * Block light of a chunk: what each block emits, then {@link #spread}. Emitters are written
-     * straight into the spread scratch and queued, the same seeds as {@link #seedAll} would find.
+     * Block light of a chunk: what each block emits, then {@link #fill}. Each emitter with light
+     * above 1 is queued.
      *
      * @param emission block light per tile id, or -1 where {@code positional} has to be asked
      */
@@ -123,7 +123,7 @@ public final class ChunkLight {
     /**
      * Sky light of a chunk: straight down each column, as {@code LevelChunk.recalcHeightmap}
      * computes it (15 at the top, less each block's light opacity on the way down, 0 once it runs
-     * out, y 0 never lit), then {@link #spread} below the highest column.
+     * out, y 0 never lit), then {@link #fill} from the blocks below the highest column.
      *
      * @param heightMap as {@code LevelChunk.recalcHeightmapOnly} just computed it from
      *                  {@code blocks}: in each column, the blocks from its height to y 126 let all
@@ -168,9 +168,10 @@ public final class ChunkLight {
     }
 
     /**
-     * Queues the blocks below {@code maxY} that {@link #seedAll} would and whose light can still
-     * reach a neighbour. Same result: the fill only raises light, so it ends at the same values
-     * whatever order it goes in, as long as every block that can raise a neighbour is queued.
+     * Queues the blocks below {@code maxY} with light above 1 whose light can still reach a
+     * neighbour. Same result as queueing them all: the fill only raises light, so it ends at the
+     * same values whatever order it goes in, as long as every block that can raise a neighbour is
+     * queued.
      * <p>
      * In a column open to the sky down to its height {@code h}, the blocks from {@code max(h, 1)}
      * up have light 15 and can only raise a neighbour that is darker than 14:
@@ -184,7 +185,7 @@ public final class ChunkLight {
      * are queued.</li>
      * </ul>
      * Below {@code h}, and in a column whose top block takes light away, every block with light
-     * above 1 is queued, as {@link #seedAll} does.
+     * above 1 is queued.
      */
     private static void seedSky(byte[] light, int[] skyTop, IntFifoQueue queue, int maxY) {
         for (int x = 0; x < 16; x++) {
@@ -227,41 +228,12 @@ public final class ChunkLight {
     }
 
     /**
-     * Spreads light within one chunk from the values already in {@code nibbles}. A block gets the
-     * brightest neighbour's light minus its own light opacity (at least 1), the rule of
-     * {@code LightUpdate.update}. Values are only raised. Light from neighbouring chunks is not seen
-     * here; it has to cross the border through the level's light updates.
-     *
-     * @param maxY only blocks below this height start spreading; above it the caller knows nothing
-     *             can rise (for sky light, the highest column)
+     * Spreads light within one chunk from the queued blocks: a block gets the brightest
+     * neighbour's light minus its own light opacity (at least 1), the rule of
+     * {@code LightUpdate.update}. Values are only raised; each raised block is queued in turn,
+     * until the queue is empty. Light from neighbouring chunks is not seen here; it has to cross
+     * the border through the level's light updates.
      */
-    public static void spread(byte[] blocks, byte[] nibbles, int maxY) {
-        Scratch scratch = SCRATCH.get();
-        byte[] light = scratch.light;
-        for (int i = 0; i < light.length; i += 2) {
-            int pair = nibbles[i >> 1];
-            light[i] = (byte) (pair & 0xF);
-            light[i + 1] = (byte) ((pair >> 4) & 0xF);
-        }
-
-        IntFifoQueue queue = scratch.queue;
-        seedAll(light, queue, maxY);
-        fill(blocks, light, queue);
-        pack(light, nibbles);
-    }
-
-    /** Queues every block below {@code maxY} whose light can reach a neighbour. */
-    private static void seedAll(byte[] light, IntFifoQueue queue, int maxY) {
-        for (int column = 0; column < light.length; column += HEIGHT) {
-            for (int y = 0; y < maxY; y++) {
-                if (light[column + y] > 1) {
-                    queue.enqueue(column + y);
-                }
-            }
-        }
-    }
-
-    /** Raises the neighbours of queued blocks, and theirs in turn, until the queue is empty. */
     private static void fill(byte[] blocks, byte[] light, IntFifoQueue queue) {
         while (!queue.isEmpty()) {
             int i = queue.dequeue();

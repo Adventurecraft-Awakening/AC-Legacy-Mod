@@ -123,6 +123,10 @@ public abstract class MixinChunk implements ExChunk {
      * Ends terrain generation of a chunk that is not loaded yet (possibly on a worker thread): its
      * light is pending until world generation is done with it. Sky light is spread within the chunk
      * meanwhile, so that it looks about right until {@link #ac$finishLight}.
+     * <p>
+     * {@code recalcHeightmap} has just written the column sky light into a layer that was empty
+     * (a new chunk, or one loaded without light); {@link ChunkLight#sky} writes the same again,
+     * from the heightmap, and spreads it.
      */
     @Inject(
         method = "recalcHeightmap",
@@ -134,7 +138,7 @@ public abstract class MixinChunk implements ExChunk {
         }
         this.lightPending = true;
         if (!this.level.dimension.hasCeiling) {
-            ChunkLight.spread(this.blocks, this.skyLight.data, ChunkLight.maxHeight(this.heightMap));
+            ChunkLight.sky(this.blocks, this.heightMap, this.skyLight.data);
         }
     }
 
