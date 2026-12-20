@@ -70,8 +70,20 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         return saveFuture;
     }
 
+    /** Tag entries that {@link OldChunkStorage#save} fills with the chunk's own arrays. */
+    private static final String[] LIVE_ARRAY_KEYS = {"Blocks", "Data", "SkyLight", "BlockLight", "HeightMap"};
+
     public void save(Level level, LevelChunk chunk) {
-        var saver = new LevelChunkSaver(level, chunk);
+        // Build the tag on the calling (main) thread: OldChunkStorage.save iterates the chunk's
+        // entity lists and tile entities, which the main thread changes, and puts the block,
+        // light and height arrays into the tag by reference, so those are copied here.
+        CompoundTag levelTag = new CompoundTag();
+        OldChunkStorage.save(chunk, level, levelTag);
+        for (String key : LIVE_ARRAY_KEYS) {
+            levelTag.putByteArray(key, levelTag.getByteArray(key).clone());
+        }
+
+        var saver = new LevelChunkSaver(level, chunk, levelTag);
         long key = ChunkCoord.pack(chunk.x, chunk.z);
         CompletableFuture<Void> future;
         this.saveQueueLock.writeLock().lock();
@@ -188,11 +200,15 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
     private class LevelChunkSaver implements Runnable {
         private final Level level;
-        private final LevelChunk chunk;
+        private final int x;
+        private final int z;
+        private final CompoundTag levelTag;
 
-        public LevelChunkSaver(Level level, LevelChunk chunk) {
+        public LevelChunkSaver(Level level, LevelChunk chunk, CompoundTag levelTag) {
             this.level = level;
-            this.chunk = chunk;
+            this.x = chunk.x;
+            this.z = chunk.z;
+            this.levelTag = levelTag;
         }
 
         @Override
@@ -202,18 +218,16 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             try {
                 DataOutputStream dataOutputStream = RegionFileCache.getChunkDataOutputStream(
                     storage.basePath,
-                    chunk.x,
-                    chunk.z
+                    x,
+                    z
                 );
                 CompoundTag chunkTag = new CompoundTag();
-                CompoundTag levelTag = new CompoundTag();
                 chunkTag.putTag("Level", levelTag);
-                OldChunkStorage.save(chunk, level, levelTag);
                 NbtIo.write(chunkTag, (DataOutput) dataOutputStream);
                 dataOutputStream.close();
 
                 LevelData levelData = level.getLevelData();
-                long sizeDelta = RegionFileCache.getSizeDelta(storage.basePath, chunk.x, chunk.z);
+                long sizeDelta = RegionFileCache.getSizeDelta(storage.basePath, x, z);
                 levelData.setSize(levelData.getSize() + sizeDelta);
             }
             catch (Exception exception) {
