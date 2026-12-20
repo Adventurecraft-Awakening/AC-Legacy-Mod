@@ -335,6 +335,14 @@ path (step 5's check).
   storage; after step 4 a cheaper snapshot copies the sections' `Data` objects. Step 5 here then
   has to work from that snapshot, not the live chunk.
 
+## Proposals (not planned)
+
+- **Per-section light compression may save more memory than block palettes.** Light is 32 of
+  the 80 KiB per chunk, and sky light is mostly all 15 or all 0 within a section. The census in
+  step 1 counts uniform-light sections, which sizes this.
+- **Skip random ticks** in sections with no tickable palette entry (`MixinWorld.updateChunk`
+  reads 80 blocks per chunk per tick today).
+
 ## Later: saved format (a file format change)
 
 Store sections as palettes on disk too, possibly with ideas from FastLanes (bit-packed
