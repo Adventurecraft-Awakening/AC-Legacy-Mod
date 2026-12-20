@@ -231,6 +231,11 @@ public abstract class MixinClass_66 implements ExClass_66 {
         oldEntitySet.addAll(this.tileEntitySet);
 
         builder.region.getTileEntities().forEach(entity -> {
+            // The region also holds the neighbours' entities in its margin; those are theirs to
+            // render, and the global list would hold them once per section otherwise.
+            if (!this.ac$holds(entity)) {
+                return;
+            }
             // TODO: optimize dispatcher check
             if (TileEntityRenderDispatcher.instance.hasTileEntityRenderer(entity)) {
                 if (this.tileEntitySet.add(entity)) {
@@ -252,6 +257,14 @@ public abstract class MixinClass_66 implements ExClass_66 {
         newEntitySet.clear();
         oldEntitySet.clear();
         printTime(builder, "Entity Copy");
+    }
+
+    /** Whether the entity is inside this section, not in the margin around it. */
+    @Unique
+    private boolean ac$holds(TileEntity entity) {
+        return entity.x >= this.x && entity.x < this.x + this.xs &&
+            entity.y >= this.y && entity.y < this.y + this.ys &&
+            entity.z >= this.z && entity.z < this.z + this.zs;
     }
 
     @Unique
