@@ -129,10 +129,10 @@ public abstract class MixinChunk implements ExChunk {
 
         // Neighbours may have changed or been generated while this chunk was not loaded.
         if (!this.lightPending) {
-            this.updateLightAcrossBorders(-1, 0);
-            this.updateLightAcrossBorders(1, 0);
-            this.updateLightAcrossBorders(0, -1);
-            this.updateLightAcrossBorders(0, 1);
+            this.ac$updateLightAcrossBorder(-1, 0);
+            this.ac$updateLightAcrossBorder(1, 0);
+            this.ac$updateLightAcrossBorder(0, -1);
+            this.ac$updateLightAcrossBorder(0, 1);
         }
     }
 
@@ -193,6 +193,19 @@ public abstract class MixinChunk implements ExChunk {
         // recalculation: generation computed it and setTileAndData kept it up to date since.
         this.markUnsaved();
 
+        this.ac$relight();
+        int bx = this.x << 4;
+        int bz = this.z << 4;
+        this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
+
+        this.ac$updateLightAcrossBorder(-1, 0);
+        this.ac$updateLightAcrossBorder(1, 0);
+        this.ac$updateLightAcrossBorder(0, -1);
+        this.ac$updateLightAcrossBorder(0, 1);
+    }
+
+    @Override
+    public void ac$relight() {
         int bx = this.x << 4;
         int bz = this.z << 4;
         boolean sky = !this.level.dimension.hasCeiling;
@@ -211,18 +224,11 @@ public abstract class MixinChunk implements ExChunk {
             ((ExDataLayer) this.skyLight).ac$setFlat(scratch[0]);
         }
         ((ExDataLayer) this.blockLight).ac$setFlat(scratch[1]);
-
         this.updateLightHash();
-        this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
-
-        this.updateLightAcrossBorders(-1, 0);
-        this.updateLightAcrossBorders(1, 0);
-        this.updateLightAcrossBorders(0, -1);
-        this.updateLightAcrossBorders(0, 1);
     }
 
-    @Unique
-    private void updateLightAcrossBorders(int dx, int dz) {
+    @Override
+    public void ac$updateLightAcrossBorder(int dx, int dz) {
         if (!this.level.dimension.hasCeiling) {
             this.updateLightAcrossBorder(LightLayer.SKY, dx, dz);
         }

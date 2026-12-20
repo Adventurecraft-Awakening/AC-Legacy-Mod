@@ -8,7 +8,8 @@ import dev.adventurecraft.awakening.client.options.OptionOF;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
+import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
+import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -240,16 +241,38 @@ public abstract class MixinGameOptions implements ExGameOptions {
         if (source == null) {
             return;
         }
-        for (int x = -512; x < 512; ++x) {
-            for (int z = -512; z < 512; ++z) {
-                if (source.hasChunk(x, z)) {
-                    LevelChunk chunk = source.getChunk(x, z);
-                    if (chunk != null) {
-                        ((ExDataLayer) chunk.skyLight).ac$fill(0);
-                        chunk.recalcHeightmap();
+        List<LevelChunk> chunks = new ArrayList<>();
+        if (source instanceof ExChunkCache cache) {
+            cache.ac$forEachLoaded(chunks::add);
+        }
+        else {
+            // Other chunk sources (multiplayer) only within this box around the origin.
+            for (int x = -512; x < 512; ++x) {
+                for (int z = -512; z < 512; ++z) {
+                    if (source.hasChunk(x, z)) {
+                        LevelChunk chunk = source.getChunk(x, z);
+                        if (chunk != null) {
+                            chunks.add(chunk);
+                        }
                     }
                 }
             }
+        }
+        // Relit as when world generation finishes a chunk: each chunk on its own, then the light
+        // across the borders between them, each border once, from the chunk on its -x or -z side.
+        // A chunk whose light is still pending gets the new opacity when it finishes, and a
+        // neighbour that isn't loaded crosses its border when it loads.
+        List<ExChunk> relit = new ArrayList<>(chunks.size());
+        for (LevelChunk chunk : chunks) {
+            var exChunk = (ExChunk) chunk;
+            if (!exChunk.ac$isLightPending()) {
+                exChunk.ac$relight();
+                relit.add(exChunk);
+            }
+        }
+        for (ExChunk chunk : relit) {
+            chunk.ac$updateLightAcrossBorder(1, 0);
+            chunk.ac$updateLightAcrossBorder(0, 1);
         }
 
         this.minecraft.levelRenderer.allChanged();

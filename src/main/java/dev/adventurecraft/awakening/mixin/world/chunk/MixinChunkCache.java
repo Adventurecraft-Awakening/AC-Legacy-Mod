@@ -36,6 +36,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 @Mixin(ChunkCache.class)
 public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource {
@@ -204,6 +205,18 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             }
         }
         return new ChunkCacheStats(loaded, far, this.chunks.length, loadedBytes, readyBytes);
+    }
+
+    @Override
+    public void ac$forEachLoaded(Consumer<LevelChunk> action) {
+        if (this.chunks == null) {
+            return;
+        }
+        for (LevelChunk chunk : this.chunks) {
+            if (chunk != null && chunk != this.emptyChunk) {
+                action.accept(chunk);
+            }
+        }
     }
 
     @Unique

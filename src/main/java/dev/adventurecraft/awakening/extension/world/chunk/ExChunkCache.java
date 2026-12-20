@@ -2,8 +2,11 @@ package dev.adventurecraft.awakening.extension.world.chunk;
 
 import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
+
+import java.util.function.Consumer;
 
 public interface ExChunkCache {
 
@@ -24,4 +27,7 @@ public interface ExChunkCache {
     void ac$keepLoadedAround(int x, int z);
 
     void ac$stopKeepingLoadedAround();
+
+    /** Calls {@code action} with every chunk in the cache's slots, not the empty chunk. */
+    void ac$forEachLoaded(Consumer<LevelChunk> action);
 }
