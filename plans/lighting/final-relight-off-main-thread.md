@@ -120,14 +120,18 @@ Done alongside plan A:
 - **`2f01682e`:** `recalcHeightOnly` (light-pending `setTileAndData`) no longer keeps
   `minHeight`. Nothing reads `LevelChunk.minHeight` (vanilla or mod), and chunks loaded from
   disk never had it set. The full rescan was about a quarter of `setTileAndData`.
-- **Not done: dropping `recalcHeightmapOnly` from `ac$finishLight`.** A temporary check over
-  17,000 finished chunks found 30 whose pending heightmap differed: 128 where
-  `recalcHeightmapOnly` gives 127 (twice 118). `recalcHeightOnly(x, y + 1, z)` for a block
-  placed at y 127 starts at 128 and stays there, as vanilla `recalcHeight` does, while
-  `recalcHeightmapOnly` starts at 127 and never looks at block 127. Without the call,
-  `maxHeight` would be 128 in those chunks and the dark band would go. Clamping
-  `recalcHeightOnly` to 127 would make it hold, but it changes the heightmap decoration reads
-  in those columns.
+- **Heightmap off-by-one at y 127 fixed, then `recalcHeightmapOnly` dropped from
+  `ac$finishLight`.** `recalcHeightmapOnly` and `recalcHeightmap` scanned from y 127 and never
+  looked at block 127, while `recalcHeight` gives such a column 128. In a first check, 30 of
+  17,000 pending chunks had a heightmap the call would change. `b92027bf` starts the scans at
+  128 (removing the dark band under a block at y 127; generation changes in those rare columns,
+  since decoration reads the heightmap). `78cbdc7d` first clamps `MapItem.update`'s heightmap
+  read, the one reader that indexed the chunk array at the height. After the fix, the check
+  found 0 of 14,000 differing, and `42f9fa9f` replaced the call with `markUnsaved()`.
+  `a4606fd0` then seeds the sky from the heightmap alone (no `skyTop`, no clip to the highest
+  column). That clip also kept y 0 dark in a chunk open down to y 1 or 0 everywhere; that
+  corner is now lit. The bench reference gets the fixed heightmap and still matches bit for
+  bit: 0 mismatching, 68.0–69.1 vs 37.1–37.9 µs/chunk.
 
 Possible follow-ups, only if a profile still shows them: pack only the columns the block
 spread touched (a 256-bit mask); pack the sky only between the lowest and highest y the spread
