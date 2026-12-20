@@ -8,16 +8,15 @@ the block metadata layer, which is all 0 in 85% of sections.
 
 ## Status
 
-Steps 1, 2 and 2b (meta) are done: `f30ec183` (census checks), `0d7eef38` (accessors),
-`7eb5cabd` (light in sections), `a51c25de` (meta in sections). Memory came out as the census
-predicted: chunk arrays went from 82,176 to 40,909 bytes per chunk, and the heap after a full GC
-from 1,228 to 698 MiB at 13,616 loaded chunks. Light reads (`DataLayer.get`) cost the same.
+Steps 1, 2, 2b (meta) and 3 are done: `f30ec183` (census checks), `0d7eef38` (accessors),
+`7eb5cabd` (light in sections), `a51c25de` (meta in sections), `4723832a` and `b8827282` (mesh
+copy). Memory came out as the census predicted: chunk arrays went from 82,176 to 40,909 bytes per
+chunk, and the heap after a full GC from 1,228 to 698 MiB at 13,616 loaded chunks. Light reads
+(`DataLayer.get`) cost the same.
 
-**But the mesh copy got slower**, which the plan did not expect: `LevelChunk.getDataColumn` went
-from 2.3% to 13.0% of the main thread in a flight (details under step 2). That is more main-thread
-time than step 3 was meant to save, so the next step is to make the column copy cheap again
-(step 3, revised), before anything else builds on this storage. "Today" below describes the code
-before step 1.
+The mesh copy got slower with sections (2.3% → 13.0% of the main thread in a flight, details
+under step 2), which the plan did not expect. Step 3 made it as cheap as with flat arrays again
+(2.4%). "Today" below describes the code before step 1.
 
 ## Today
 
@@ -234,12 +233,13 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      per call before, 0.75 after on the new world; 1.18 before and 1.19 after on World 1; 0.59
      and 1.89 in the two flights.
    - **Time, mesh copy: slower.** `LevelChunk.getDataColumn` 2.3 → 10.8% of main
-     (`LevelRegion.read` 19.6 → 27.8%). A mesh reads 18 heights per column, from 16k − 1 to
-     16k + 16, which cross three sections (1, 16 and 1 values), so each column of each layer is
-     three `NibbleBuffer` `put` or `repeat` calls instead of one. The reads start at an odd height
-     into an even buffer index, so the flat copy already took `put`'s nibble-by-nibble path; the
-     extra cost is the calls, and `ac$copyColumn` itself is 45% self time. The design's
-     assumption that repeating uniform runs would make this cheaper was wrong.
+     (`LevelRegion.read` 19.6 → 27.8%). A mesh region is 20³ (a 2-block margin), so it reads 20
+     heights per column, from 16k − 2 to 16k + 18, which cross three sections (2, 16 and 2
+     values): each column of each layer is three `NibbleBuffer` `put` or `repeat` calls instead
+     of one. The reads start at an even height into an even buffer index, so the flat copy was
+     one `System.arraycopy` of 10 bytes per column; the extra cost is the calls, and
+     `ac$copyColumn` itself is 45% self time. The design's assumption that repeating uniform runs
+     would make this cheaper was wrong.
 2b. **Done, `a51c25de`: meta in sections** (the user's decision): no forced expansion.
    - **Checks:** no-flight census meta rows unchanged on both maps; round trip 0 mismatching.
    - **Memory:** 54,857 → 40,909 bytes per chunk (meta 16,384 → 2,436; the census predicted
@@ -249,20 +249,55 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      writes outside decoration expanded 92. Most writes put 0 into an all-0 section.
    - **Time:** `LevelChunk.getData` 0.0 → 0.1%, `DataLayer.get` 0.3 → 0.4%. `getDataColumn`
      10.8 → 13.0%, now mostly `NibbleBuffer.repeat` (2.2 → 4.8%) for the uniform meta runs.
-3. **Next: make the mesh copy cheap again** (revised; the gate is met). The block and sky light
-   lines of `LevelRegion.lambda$read$0` (129 and 132) are 9.1% of main after step 2b, against
-   1.6% with flat arrays; meta (line 135) is 4.0%, against 0.7%. Options, cheapest first;
-   measure each with the same flight:
-   - In the slice consumer of `LevelRegion.read`, go per section instead of per column: for each
-     section the slice crosses, a uniform one fills its part of every column with one `repeat`
-     each (or, better, a precomputed byte pattern per column), and an expanded one copies its
-     columns. The ~30 lines of the old step 3, plus the expanded case.
-   - Make `NibbleBuffer.put`'s misaligned path shift whole bytes or longs instead of moving
-     nibble by nibble (its own TODO), and give `repeat` a cheap path for short runs.
-   - Read meshes from 16k (aligned) instead of 16k − 1, with the one-block margin from a separate
-     small read; this changes `LevelRegion`'s indexing.
-   Check: meshes look the same (they are cached by `lightHash`; fly a new world, look at caves
-   and overhangs), and the JFR line split of `LevelRegion.lambda$read$0` before and after.
+3. **Done, `4723832a` and `b8827282`: the mesh copy is as cheap as with flat arrays again.**
+   Shares of main-thread samples (20 to 120 s) in the flight described above, each build flown
+   once:
+
+   | build | light and meta copy | `LevelRegion.read` |
+   |---|---|---|
+   | flat arrays (before step 2) | 2.3% | 19.6% |
+   | sections, per column (step 2b) | 12.9% | 28.7% |
+   | per section, `repeat`/`put` per column (`4723832a`) | 7.2% | 24.5% |
+   | per section, whole bytes (`b8827282`) | 2.4% | 18.2% |
+
+   The copy is `getDataColumn` in the first two rows and `LevelRegion.readLayer` in the others.
+   The flat-array row is from the flights of step 2; the others were flown for this step. The
+   last build also has `239ffd3d` (generation sky light, on the worker thread).
+   `LevelRegion.read` is mostly `Level.getChunk` (generation and decoration on the spot), which
+   varies between flights by a few points.
+   - **Where the time went** (by line, step 2b): in `ac$copyColumn`, 59% self, 33% in
+     `HeapNibbleBuffer.repeat` (uniform runs: most sections are uniform) and 7.5% in `put`. With
+     the region read from 16k − 2, every run starts and ends on a byte, so `put`'s nibble-by-nibble
+     path never ran. It was the number of runs: three per column and layer instead of one, each a
+     call with its own section lookup, buffer position checks and an `Arrays.fill` or
+     `System.arraycopy` of 1 or 8 bytes. After the first fix each run cost about as much as a
+     whole flat column did.
+   - **`4723832a`: per section.** `LevelRegion.read` copies each layer of a chunk slice through
+     `ExDataLayer.ac$copyColumns`, which looks each section up once and then fills or copies
+     every column's part of it; heights outside 0–127 are filled per column in `readLayer`.
+   - **`b8827282`: whole bytes.** Where every run is whole bytes of the buffer (always, for the
+     mesh copy), `NibbleSections.copyColumns` writes into the buffer's array directly: a uniform
+     run is one byte or one `long` of its value, an expanded one a byte or a `long` copied from the
+     section's column. Other alignments keep the `NibbleBuffer` path.
+   - **Not kept:** a short-run path in `HeapNibbleBuffer.repeat` (a byte loop instead of
+     `Arrays.fill`, without `position()`), tried after `4723832a`: 7.2 → 7.7%, no gain.
+   - **Not needed:** reading meshes from an aligned height. The reads are already byte-aligned,
+     and 20 heights cross three sections from any start.
+   - **Checks:** a temporary check read every region a second time and compared each block id,
+     meta and light value with `DataLayer.get` on its chunk (0 below the world, sky 15 above):
+     0 mismatching in about 155k regions (1.2 billion values) after each commit, in a 1 min
+     flight. It has to read twice: `Level.getChunk` during a read can generate and decorate a
+     chunk, and decoration writes into neighbours whose columns that read already copied, so a
+     region can hold slightly stale blocks and light (as before this plan; a guess, not checked:
+     those writes mark the section dirty, so its next rebuild picks them up). After
+     `b8827282`: no-flight census round trip 0 mismatching of 13,546 chunks (both censuses),
+     `/lightbench` 0 mismatching in 3 runs.
+   - **Found on the way:** with the debug screen open, the `W:` line's `chunkArrayBytes` walks
+     every loaded chunk's sections four times a second: 2.9% of main in these flights (it read
+     `data.length` before step 2). Caching the bytes per chunk, or refreshing the line less often,
+     would remove it.
+   - **Left over:** `AC_LevelSource.getDataColumn` (in `LevelChunk`, `Level` and `LevelRegion`)
+     and `ExDataLayer.ac$copyColumn` have no caller now; they could go.
 
 ## Things to keep working
 
@@ -358,5 +393,5 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
 ## Recommendation
 
 Keep it for memory: 82,176 → 40,909 bytes of chunk arrays per chunk, 530 MiB less heap at 13.6k
-loaded chunks, with the same light and meta (census rows, round trips, bench). Fix the mesh copy
-(step 3) next: as it stands it costs about 10% of the main thread while flying.
+loaded chunks, with the same light and meta (census rows, round trips, bench). Since step 3 the
+mesh copy costs the same as with flat arrays (2.4% against 2.3% of the main thread in a flight).
