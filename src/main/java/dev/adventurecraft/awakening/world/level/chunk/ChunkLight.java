@@ -23,8 +23,6 @@ public final class ChunkLight {
     private static final class Scratch {
         final byte[] light = new byte[16 * 16 * HEIGHT];
         final IntFifoQueue queue = new IntFifoQueue(1 << 15);
-        /** Per column ({@code x << 4 | z}): where open sky starts, 128 if it doesn't reach down. */
-        final int[] skyTop = new int[16 * 16];
     }
 
     /** Block light of a block whose light depends on its position, asked of the level. */
@@ -111,47 +109,27 @@ public final class ChunkLight {
         pack(light, blockLight);
     }
 
-    /** The highest value in a heightmap. At and above it, every column is open sky. */
-    public static int maxHeight(byte[] heightMap) {
-        int max = 0;
-        for (byte h : heightMap) {
-            max = Math.max(max, h & 0xFF);
-        }
-        return max;
-    }
-
     /**
      * Sky light of a chunk: straight down each column, as {@code LevelChunk.recalcHeightmap}
      * computes it (15 at the top, less each block's light opacity on the way down, 0 once it runs
-     * out, y 0 never lit), then {@link #fill} from the blocks below the highest column.
+     * out, y 0 never lit), then {@link #fill}.
      *
      * @param heightMap up to date with {@code blocks}, as {@code LevelChunk.recalcHeightmapOnly}
-     *                  computes it: in each column, the blocks from its height to y 127 let all
-     *                  light through
+     *                  computes it: in each column, the blocks from its height up let all light
+     *                  through, and a column with a block at y 127 has height 128
      */
     public static void sky(byte[] blocks, byte[] heightMap, byte[] skyLight) {
         Scratch scratch = SCRATCH.get();
         byte[] light = scratch.light;
-        int[] skyTop = scratch.skyTop;
         Arrays.fill(light, (byte) 0);
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 int column = x << 11 | z << 7;
-                int h = heightMap[z << 4 | x] & 0xFF;
+                int h = height(heightMap, x, z);
+                // Open sky down to the column's height (none at 128), then the walk on down.
+                Arrays.fill(light, column + Math.max(h, 1), column + HEIGHT, (byte) 15);
                 int value = 15;
-                int y;
-                if (Tile.lightBlock[blocks[column + HEIGHT - 1] & 0xFF] == 0) {
-                    // Open sky down to the heightmap.
-                    Arrays.fill(light, column + Math.max(h, 1), column + HEIGHT, (byte) 15);
-                    skyTop[x << 4 | z] = h;
-                    y = h - 1;
-                }
-                else {
-                    // A block at the top takes light away; walk the whole column (rare).
-                    skyTop[x << 4 | z] = HEIGHT;
-                    y = HEIGHT - 1;
-                }
-                for (; y > 0; y--) {
+                for (int y = h - 1; y > 0; y--) {
                     value -= Tile.lightBlock[blocks[column + y] & 0xFF];
                     if (value <= 0) {
                         break;
@@ -162,69 +140,62 @@ public final class ChunkLight {
         }
 
         IntFifoQueue queue = scratch.queue;
-        seedSky(light, skyTop, queue, maxHeight(heightMap));
+        seedSky(light, heightMap, queue);
         fill(blocks, light, queue);
         pack(light, skyLight);
     }
 
     /**
-     * Queues the blocks below {@code maxY} with light above 1 whose light can still reach a
-     * neighbour. Same result as queueing them all: the fill only raises light, so it ends at the
-     * same values whatever order it goes in, as long as every block that can raise a neighbour is
-     * queued.
+     * Queues the blocks with light above 1 whose light can still reach a neighbour. Same result
+     * as queueing them all: the fill only raises light, so it ends at the same values whatever
+     * order it goes in, as long as every block that can raise a neighbour is queued.
      * <p>
-     * In a column open to the sky down to its height {@code h}, the blocks from {@code max(h, 1)}
-     * up have light 15 and can only raise a neighbour that is darker than 14:
+     * In a column of height {@code h} below 128, the blocks from {@code max(h, 1)} up are open
+     * sky with light 15, and can only raise a neighbour that is darker than 14:
      * <ul>
      * <li>above: 15 as well, or none at y 127;</li>
      * <li>below: 15 as well, or the block at {@code h - 1}, which the column walk already set to
      * 15 less its light opacity (at least 1 there, since that block ends the open sky), as the fill
      * would. Except at y 0, which the walk never lights: y 1 is queued when {@code h <= 1};</li>
-     * <li>beside: 15, unless that column's open sky starts higher up, or doesn't reach down at
-     * all. So only the blocks below the highest {@link Scratch#skyTop} of the four columns beside
-     * are queued.</li>
+     * <li>beside: 15, unless that column is higher. So only the blocks below the highest of the
+     * four columns beside are queued.</li>
      * </ul>
-     * Below {@code h}, and in a column whose top block takes light away, every block with light
-     * above 1 is queued.
+     * Below {@code h} every block with light above 1 is queued.
      */
-    private static void seedSky(byte[] light, int[] skyTop, IntFifoQueue queue, int maxY) {
+    private static void seedSky(byte[] light, byte[] heightMap, IntFifoQueue queue) {
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
-                int c = x << 4 | z;
-                int column = c << 7;
-                int top = Math.min(skyTop[c], maxY);
-                for (int y = 0; y < top; y++) {
+                int column = x << 11 | z << 7;
+                int h = height(heightMap, x, z);
+                for (int y = 0; y < h; y++) {
                     if (light[column + y] > 1) {
                         queue.enqueue(column + y);
                     }
                 }
-                if (skyTop[c] == HEIGHT) {
-                    continue;
-                }
 
-                int besideTop = 0;
+                int beside = 0;
                 if (x > 0) {
-                    besideTop = Math.max(besideTop, skyTop[c - 16]);
+                    beside = Math.max(beside, height(heightMap, x - 1, z));
                 }
                 if (x < 15) {
-                    besideTop = Math.max(besideTop, skyTop[c + 16]);
+                    beside = Math.max(beside, height(heightMap, x + 1, z));
                 }
                 if (z > 0) {
-                    besideTop = Math.max(besideTop, skyTop[c - 1]);
+                    beside = Math.max(beside, height(heightMap, x, z - 1));
                 }
                 if (z < 15) {
-                    besideTop = Math.max(besideTop, skyTop[c + 1]);
+                    beside = Math.max(beside, height(heightMap, x, z + 1));
                 }
-                int start = Math.max(top, 1);
-                int end = Math.min(besideTop, maxY);
-                if (top <= 1) {
-                    end = Math.max(end, Math.min(2, maxY));
-                }
-                for (int y = start; y < end; y++) {
+                int end = h <= 1 ? Math.max(beside, 2) : beside;
+                for (int y = Math.max(h, 1); y < end; y++) {
                     queue.enqueue(column + y);
                 }
             }
         }
+    }
+
+    private static int height(byte[] heightMap, int x, int z) {
+        return heightMap[z << 4 | x] & 0xFF;
     }
 
     /**
