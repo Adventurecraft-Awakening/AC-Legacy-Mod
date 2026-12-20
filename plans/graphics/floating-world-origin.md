@@ -50,6 +50,28 @@ mesh, with `MemoryTesselator.offset(-chunkOrigin)` during the build. It costs on
 push and translate per mesh draw. Check the impact with the F3 frame time before keeping
 it.
 
+## Possible: frustum culling in float or int32
+
+Today `ExCameraView` takes `long` world corners, `MixinCamera` subtracts the `double` camera
+position, and `MixinFrustum` tests the float planes in double. With a render origin near the
+camera, corners could be `int`s relative to that origin, with the camera's offset from it
+computed once per frame as a `float`. The tests could then run in float, or in int32 16.16 fixed
+point (3 terms of 2^16 × 2^12 fit in an int, so ±4096 blocks).
+
+- **Measured on the M4 Pro only (2026-12-20), no gain.** `scripts/FrustumBench.java`, ns per
+  64-block box over 6 random plane sets, two runs: double (current code) 5.0–9.5, float
+  5.2–8.8, int32 with each plane's corners picked once per frame 6.4–10.3. Picking the corners
+  once per frame was slower in double too. Float and double classified all 8192 boxes the same.
+  Scalar float and double cost the same there; the time goes to the early-exit branches.
+- **Not measured elsewhere.** On other CPUs (x86 desktops, low-end ARM) float might win: some
+  cores have slower FP64, and float packs twice the lanes if the JIT or the Vector API
+  vectorizes the loop. That's a guess.
+- **Precision is no obstacle.** A float step at 2048 blocks is about 1e-4 blocks.
+- **To act on it:** run `java scripts/FrustumBench.java` on an x86 machine and a low-end ARM
+  one. Switch to float only if it wins 10% or more there and the frustum calls show up in a
+  profile (`scripts/JfrProfile.java` self time of `classifyBox`, `cubeInFrustum` and
+  `isBoxInFrustumFully`).
+
 ## Verify
 
 Teleport to about ±12.7M, ±1M and ±100k on X and Z, then compare seams, snow-layer
