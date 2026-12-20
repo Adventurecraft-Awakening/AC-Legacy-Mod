@@ -175,6 +175,22 @@ format. Changing the saved format is a later, separate step.
      main-thread ms per second for `LevelRegion.read`, `LevelChunk.getTile`, `Level.getTile`,
      `OreFeature.place` and `ac$finishLight`: the baseline for step 4.
    - **Decides:** open questions 1 and 5, and how much of the 32% step 4 can remove.
+   - **Results** (census `ddd7abf3`, run with `scripts/chunkcensus.sh` on a new world: render
+     distance 124, chunks within 64 counted, 9,526 chunks after 4 min; a second map with
+     Vanilla terrain agreed within a point). Light results are in
+     [section-light-compression.md](../lighting/section-light-compression.md).
+     - Distinct ids per section: 1 in 35.4% (every one of them all air; no section is all one
+       other block), 2 in 2.0%, 3–4 in 3.4%, 5–8 in 39.8%, 9–16 in 19.4%, more in none. States:
+       17–32 in 2.0%, never more than 32.
+     - Meta all 0 in 85.2% of sections, so in 77% of the non-air ones.
+     - Bytes per chunk (blocks and meta): flat 49,152; A 12,746; B 11,870; C 10,855.
+     - Open question 1: A, by its own rule (B saves another 7%). Open question 5: 3-bit ids
+       would save about 520 bytes in each 5–8 section, 13% of A's bytes, which is over the 10%
+       bar. It needs the user's decision, since entries would then span bytes.
+     - JFR of the same flight: `LevelRegion.read` is 15.5% of main-thread samples, but 78.5% of
+       that is `Level.getChunk` (generating and decorating chunks on the spot). The copies are
+       ids 6.0%, meta 4.4%, block light 4.4% and sky light 2.6% of it. So ids and meta are
+       about 1.6% of the main thread, which is all step 4 can remove from the read.
 
 2. **Accessors, flat storage kept.** *(~200 lines, three commits.)* Route every reader and
    writer of `blocks` and `data` in the Today list through the accessors above, implemented on
@@ -338,8 +354,8 @@ path (step 5's check).
 ## Proposals (not planned)
 
 - **Per-section light compression may save more memory than block palettes.** Light is 32 of
-  the 80 KiB per chunk, and sky light is mostly all 15 or all 0 within a section. The census in
-  step 1 counts uniform-light sections, which sizes this.
+  the 80 KiB per chunk, and sky light is mostly all 15 or all 0 within a section. Planned in
+  [section-light-compression.md](../lighting/section-light-compression.md) from step 1's census.
 - **Skip random ticks** in sections with no tickable palette entry (`MixinWorld.updateChunk`
   reads 80 blocks per chunk per tick today).
 
