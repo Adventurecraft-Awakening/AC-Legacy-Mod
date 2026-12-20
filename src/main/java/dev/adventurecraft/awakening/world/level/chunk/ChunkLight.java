@@ -23,6 +23,8 @@ public final class ChunkLight {
     private static final class Scratch {
         final byte[] light = new byte[16 * 16 * HEIGHT];
         final IntFifoQueue queue = new IntFifoQueue(1 << 15);
+        /** Per column ({@code x << 4 | z}): where open sky starts, 128 if it doesn't reach down. */
+        final int[] skyTop = new int[16 * 16];
     }
 
     /** Block light of a block whose light depends on its position, asked of the level. */
@@ -67,23 +69,46 @@ public final class ChunkLight {
         byte[] blockLight
     ) {
         if (sky) {
-            columnSky(blocks, skyLight);
-            spread(blocks, skyLight, maxHeight(heightMap));
+            sky(blocks, heightMap, skyLight);
         }
 
-        Arrays.fill(blockLight, (byte) 0);
+        block(blocks, emission, positional, blockLight);
+    }
+
+    /**
+     * Block light of a chunk: what each block emits, then {@link #spread}. Emitters are written
+     * straight into the spread scratch and queued, the same seeds as {@link #seedAll} would find.
+     *
+     * @param emission block light per tile id, or -1 where {@code positional} has to be asked
+     */
+    public static void block(byte[] blocks, byte[] emission, PositionalLight positional, byte[] blockLight) {
+        Scratch scratch = SCRATCH.get();
+        byte[] light = scratch.light;
+        IntFifoQueue queue = scratch.queue;
+        Arrays.fill(light, (byte) 0);
+        boolean any = false;
         for (int i = 0; i < blocks.length; i++) {
-            int id = blocks[i] & 0xFF;
-            int light = emission[id];
-            if (light == 0) {
+            int value = emission[blocks[i] & 0xFF];
+            if (value == 0) {
                 continue;
             }
-            if (light < 0) {
-                light = positional.lightAt(i);
+            if (value < 0) {
+                value = positional.lightAt(i);
             }
-            setNibble(blockLight, i, light);
+            // A nibble, as stored.
+            value &= 0xF;
+            light[i] = (byte) value;
+            any |= value != 0;
+            if (value > 1) {
+                queue.enqueue(i);
+            }
         }
-        spread(blocks, blockLight, HEIGHT);
+        if (!any) {
+            Arrays.fill(blockLight, (byte) 0);
+            return;
+        }
+        fill(blocks, light, queue);
+        pack(light, blockLight);
     }
 
     /** The highest value in a heightmap. At and above it, every column is open sky. */
@@ -96,21 +121,106 @@ public final class ChunkLight {
     }
 
     /**
-     * Sky light straight down each column, as {@code LevelChunk.recalcHeightmap} computes it: 15
-     * at the top, less each block's light opacity on the way down, 0 once it runs out.
+     * Sky light of a chunk: straight down each column, as {@code LevelChunk.recalcHeightmap}
+     * computes it (15 at the top, less each block's light opacity on the way down, 0 once it runs
+     * out, y 0 never lit), then {@link #spread} below the highest column.
+     *
+     * @param heightMap as {@code LevelChunk.recalcHeightmapOnly} just computed it from
+     *                  {@code blocks}: in each column, the blocks from its height to y 126 let all
+     *                  light through
      */
-    public static void columnSky(byte[] blocks, byte[] skyLight) {
-        Arrays.fill(skyLight, (byte) 0);
-        for (int column = 0; column < blocks.length; column += HEIGHT) {
-            int light = 15;
-            int y = HEIGHT - 1;
-            while (true) {
-                light -= Tile.lightBlock[blocks[column + y] & 0xFF];
-                if (light > 0) {
-                    setNibble(skyLight, column + y, light);
+    public static void sky(byte[] blocks, byte[] heightMap, byte[] skyLight) {
+        Scratch scratch = SCRATCH.get();
+        byte[] light = scratch.light;
+        int[] skyTop = scratch.skyTop;
+        Arrays.fill(light, (byte) 0);
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int column = x << 11 | z << 7;
+                int h = heightMap[z << 4 | x] & 0xFF;
+                int value = 15;
+                int y;
+                if (Tile.lightBlock[blocks[column + HEIGHT - 1] & 0xFF] == 0) {
+                    // Open sky down to the heightmap.
+                    Arrays.fill(light, column + Math.max(h, 1), column + HEIGHT, (byte) 15);
+                    skyTop[x << 4 | z] = h;
+                    y = h - 1;
                 }
-                if (--y <= 0 || light <= 0) {
-                    break;
+                else {
+                    // A block at the top takes light away; walk the whole column (rare).
+                    skyTop[x << 4 | z] = HEIGHT;
+                    y = HEIGHT - 1;
+                }
+                for (; y > 0; y--) {
+                    value -= Tile.lightBlock[blocks[column + y] & 0xFF];
+                    if (value <= 0) {
+                        break;
+                    }
+                    light[column + y] = (byte) value;
+                }
+            }
+        }
+
+        IntFifoQueue queue = scratch.queue;
+        seedSky(light, skyTop, queue, maxHeight(heightMap));
+        fill(blocks, light, queue);
+        pack(light, skyLight);
+    }
+
+    /**
+     * Queues the blocks below {@code maxY} that {@link #seedAll} would and whose light can still
+     * reach a neighbour. Same result: the fill only raises light, so it ends at the same values
+     * whatever order it goes in, as long as every block that can raise a neighbour is queued.
+     * <p>
+     * In a column open to the sky down to its height {@code h}, the blocks from {@code max(h, 1)}
+     * up have light 15 and can only raise a neighbour that is darker than 14:
+     * <ul>
+     * <li>above: 15 as well, or none at y 127;</li>
+     * <li>below: 15 as well, or the block at {@code h - 1}, which the column walk already set to
+     * 15 less its light opacity (at least 1 there, since that block ends the open sky), as the fill
+     * would. Except at y 0, which the walk never lights: y 1 is queued when {@code h <= 1};</li>
+     * <li>beside: 15, unless that column's open sky starts higher up, or doesn't reach down at
+     * all. So only the blocks below the highest {@link Scratch#skyTop} of the four columns beside
+     * are queued.</li>
+     * </ul>
+     * Below {@code h}, and in a column whose top block takes light away, every block with light
+     * above 1 is queued, as {@link #seedAll} does.
+     */
+    private static void seedSky(byte[] light, int[] skyTop, IntFifoQueue queue, int maxY) {
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int c = x << 4 | z;
+                int column = c << 7;
+                int top = Math.min(skyTop[c], maxY);
+                for (int y = 0; y < top; y++) {
+                    if (light[column + y] > 1) {
+                        queue.enqueue(column + y);
+                    }
+                }
+                if (skyTop[c] == HEIGHT) {
+                    continue;
+                }
+
+                int besideTop = 0;
+                if (x > 0) {
+                    besideTop = Math.max(besideTop, skyTop[c - 16]);
+                }
+                if (x < 15) {
+                    besideTop = Math.max(besideTop, skyTop[c + 16]);
+                }
+                if (z > 0) {
+                    besideTop = Math.max(besideTop, skyTop[c - 1]);
+                }
+                if (z < 15) {
+                    besideTop = Math.max(besideTop, skyTop[c + 1]);
+                }
+                int start = Math.max(top, 1);
+                int end = Math.min(besideTop, maxY);
+                if (top <= 1) {
+                    end = Math.max(end, Math.min(2, maxY));
+                }
+                for (int y = start; y < end; y++) {
+                    queue.enqueue(column + y);
                 }
             }
         }
@@ -135,14 +245,24 @@ public final class ChunkLight {
         }
 
         IntFifoQueue queue = scratch.queue;
-        for (int column = 0; column < blocks.length; column += HEIGHT) {
+        seedAll(light, queue, maxY);
+        fill(blocks, light, queue);
+        pack(light, nibbles);
+    }
+
+    /** Queues every block below {@code maxY} whose light can reach a neighbour. */
+    private static void seedAll(byte[] light, IntFifoQueue queue, int maxY) {
+        for (int column = 0; column < light.length; column += HEIGHT) {
             for (int y = 0; y < maxY; y++) {
                 if (light[column + y] > 1) {
                     queue.enqueue(column + y);
                 }
             }
         }
+    }
 
+    /** Raises the neighbours of queued blocks, and theirs in turn, until the queue is empty. */
+    private static void fill(byte[] blocks, byte[] light, IntFifoQueue queue) {
         while (!queue.isEmpty()) {
             int i = queue.dequeue();
             int value = light[i];
@@ -171,7 +291,10 @@ public final class ChunkLight {
                 raise(blocks, light, queue, i + X_STEP, value);
             }
         }
+    }
 
+    /** Packs a byte per block into nibbles. */
+    private static void pack(byte[] light, byte[] nibbles) {
         for (int i = 0; i < light.length; i += 2) {
             nibbles[i >> 1] = (byte) (light[i] | (light[i + 1] << 4));
         }
@@ -180,16 +303,6 @@ public final class ChunkLight {
     public static int getNibble(byte[] nibbles, int i) {
         int pair = nibbles[i >> 1];
         return (i & 1) == 0 ? pair & 0xF : (pair >> 4) & 0xF;
-    }
-
-    public static void setNibble(byte[] nibbles, int i, int value) {
-        int j = i >> 1;
-        if ((i & 1) == 0) {
-            nibbles[j] = (byte) ((nibbles[j] & 0xF0) | (value & 0xF));
-        }
-        else {
-            nibbles[j] = (byte) ((nibbles[j] & 0x0F) | ((value & 0xF) << 4));
-        }
     }
 
     /** How much light a block takes away on the way through it: its light opacity, at least 1. */
