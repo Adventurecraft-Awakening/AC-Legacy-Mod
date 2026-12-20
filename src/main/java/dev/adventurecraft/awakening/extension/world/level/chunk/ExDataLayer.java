@@ -1,0 +1,35 @@
+package dev.adventurecraft.awakening.extension.world.level.chunk;
+
+import dev.adventurecraft.awakening.util.NibbleBuffer;
+
+/**
+ * Whole-layer and column access to a chunk's nibble layer (meta, sky light or block light), so that
+ * no caller depends on how the layer stores its values. The flat layout is vanilla's: 16,384 bytes,
+ * index {@code x << 11 | z << 7 | y}, two values per byte, the even index in the low nibble.
+ */
+public interface ExDataLayer {
+
+    /** Bytes of a layer in the flat layout. */
+    int FLAT_BYTES = 16 * 16 * 128 / 2;
+
+    /** Bytes of one column in the flat layout: 128 values. */
+    int COLUMN_BYTES = 128 / 2;
+
+    /** Copies the whole layer into {@code dst} in the flat layout. */
+    void ac$copyFlat(byte[] dst);
+
+    /** Replaces the whole layer with {@code src}, in the flat layout. The layer does not keep {@code src}. */
+    void ac$setFlat(byte[] src);
+
+    /** Sets every value of the layer to {@code value}. */
+    void ac$fill(int value);
+
+    /** Puts the {@code n} values of column ({@code x}, {@code z}) from {@code y0} up into {@code dst}. */
+    void ac$copyColumn(int x, int z, int y0, int n, NibbleBuffer dst);
+
+    /** Copies column ({@code x}, {@code z}) into {@code dst} in the flat layout: {@link #COLUMN_BYTES} bytes. */
+    void ac$copyColumnBytes(int x, int z, byte[] dst);
+
+    /** Bytes of values the layer holds, without array headers. */
+    long ac$bytes();
+}

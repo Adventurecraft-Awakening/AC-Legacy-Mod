@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
+import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
@@ -207,8 +208,9 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
     @Unique
     private static long chunkArrayBytes(LevelChunk chunk) {
-        return (long) chunk.blocks.length + chunk.data.data.length + chunk.skyLight.data.length +
-            chunk.blockLight.data.length + chunk.heightMap.length;
+        return (long) chunk.blocks.length + ((ExDataLayer) chunk.data).ac$bytes() +
+            ((ExDataLayer) chunk.skyLight).ac$bytes() + ((ExDataLayer) chunk.blockLight).ac$bytes() +
+            chunk.heightMap.length;
     }
 
     /** Chunks from the cache's centre to (x, z), along the further axis. */

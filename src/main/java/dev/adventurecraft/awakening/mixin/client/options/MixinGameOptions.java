@@ -8,6 +8,7 @@ import dev.adventurecraft.awakening.client.options.OptionOF;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -33,7 +34,6 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.PrintWriter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @Mixin(Options.class)
@@ -245,10 +245,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
                 if (source.hasChunk(x, z)) {
                     LevelChunk chunk = source.getChunk(x, z);
                     if (chunk != null) {
-                        byte[] var6 = chunk.skyLight.data;
-
-                        Arrays.fill(var6, (byte) 0);
-
+                        ((ExDataLayer) chunk.skyLight).ac$fill(0);
                         chunk.recalcHeightmap();
                     }
                 }
