@@ -7,7 +7,8 @@ still holds.
 ## Why
 
 - **Mesh building.** `LevelRegion.read` copies blocks, data and both light layers column by
-  column on the main thread (32% of main-thread samples in the 2026-12-19 flight). With
+  column on the main thread: about 2.7% of main-thread samples in the census flight (ids
+  and meta 1.6%, light 1.1%; the rest of `LevelRegion.read` is `Level.getChunk`). With
   shared arrays the main thread only takes references, and the mesh task does the copy. A
   chunk that is generated, meshed once and left alone (most chunks while flying) never pays.
 - **Saving.** `AsyncMcRegionChunkStorage.save` builds the tag on the main thread and clones

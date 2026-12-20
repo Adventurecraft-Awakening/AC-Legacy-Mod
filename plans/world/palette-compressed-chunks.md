@@ -67,10 +67,11 @@ format. Changing the saved format is a later, separate step.
   the heap no longer grows, so this is about headroom: at the maximum render distance the flat
   arrays alone don't fit the default heap (about 4.8 GiB for 63,504 chunks).
 - **Copying world data for meshes.** `LevelRegion.read`, which copies a section's blocks,
-  data and light into the mesh builder on the main thread, was 32% of main-thread samples in
-  the 2026-12-19 JFR flight (new world, render distance 64; recording not kept). With palettes,
-  a single-entry section copies as one value, and others copy indices plus a small palette.
-  Only the id (and meta) share of that 32% is addressed; see Today.
+  data and light into the mesh builder on the main thread, looked like 32% of main-thread
+  samples in the 2026-12-19 flight, but most of that is `Level.getChunk` generating and
+  decorating chunks inside it. The census flight (step 1) put the copies themselves at about
+  1.6% of main for ids and meta and 1.1% for light. With palettes, a single-entry section
+  copies as one value, and others copy indices plus a small palette.
 - **Per-palette tables.** Anything looked up per block id becomes a lookup per palette entry:
   - Emission: a section where no entry emits light and none has positional light has nothing to
     seed, so the seeding loop skips it instead of getting cheaper.
@@ -174,7 +175,7 @@ format. Changing the saved format is a later, separate step.
      138 ids. (The synthetic name is a guess; the inclusive list shows the real one.) Also note
      main-thread ms per second for `LevelRegion.read`, `LevelChunk.getTile`, `Level.getTile`,
      `OreFeature.place` and `ac$finishLight`: the baseline for step 4.
-   - **Decides:** open questions 1 and 5, and how much of the 32% step 4 can remove.
+   - **Decides:** open questions 1 and 5, and how much of the copy step 4 can remove.
    - **Results** (census `ddd7abf3`, run with `scripts/chunkcensus.sh` on a new world: render
      distance 124, chunks within 64 counted, 9,526 chunks after 4 min; a second map with
      Vanilla terrain agreed within a point). Light results are in
