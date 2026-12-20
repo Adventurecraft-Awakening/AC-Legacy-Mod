@@ -23,6 +23,10 @@ public non-sealed class HeapNibbleBuffer extends NibbleBuffer {
         return this.buffer;
     }
 
+    public @Override int arrayOffset() {
+        return this.offset;
+    }
+
     public @Override NibbleBuffer slice(int index, int length) {
         Objects.checkFromIndexSize(index, length, this.limit());
         return new HeapNibbleBuffer(-1, 0, length, length, this.buffer, index + this.offset);

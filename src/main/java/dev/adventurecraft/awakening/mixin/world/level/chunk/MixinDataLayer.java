@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * Stores the layer per section of 16 heights ({@link NibbleSections}): one value where the whole
@@ -133,11 +134,29 @@ public abstract class MixinDataLayer implements ExDataLayer {
         }
     }
 
-    /** Section by section, so that each section is looked up once for all the columns. */
+    /**
+     * Section by section, so that each section is looked up once for all the columns. Where every
+     * column's part of a section is whole bytes of {@code dst}, as in the mesh copy, writes those
+     * bytes directly ({@link NibbleSections#copyColumns}); otherwise nibbles through {@code dst}.
+     */
     @Override
     public void ac$copyColumns(
         int x0, int z0, int x1, int z1, int y0, int y1,
         NibbleBuffer dst, int dstIndex, int strideX, int strideZ) {
+        if (x0 >= x1 || z0 >= z1 || y0 >= y1) {
+            return;
+        }
+        byte[] array = dst.array();
+        int first = dst.arrayOffset() + dstIndex;
+        if (array != null && ((first | strideX | strideZ | y0 | y1) & 1) == 0) {
+            int last = dstIndex + (x1 - x0 - 1) * strideX + (z1 - z0 - 1) * strideZ + (y1 - y0);
+            Objects.checkFromToIndex(dstIndex, last, dst.limit());
+            NibbleSections.copyColumns(
+                this.sections, this.uniform, x0, z0, x1, z1, y0, y1,
+                array, first >> 1, strideX >> 1, strideZ >> 1);
+            return;
+        }
+
         int y = y0;
         while (y < y1) {
             int s = y >> 4;
