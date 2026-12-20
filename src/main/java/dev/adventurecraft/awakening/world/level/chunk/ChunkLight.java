@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.world.level.chunk;
 
 import dev.adventurecraft.awakening.collections.IntFifoQueue;
+import dev.adventurecraft.awakening.extension.block.ExBlock;
 import net.minecraft.world.level.tile.Tile;
 
 import java.util.Arrays;
@@ -31,6 +32,22 @@ public final class ChunkLight {
     }
 
     private ChunkLight() {
+    }
+
+    /**
+     * Block light emitted by each tile id, or -1 where the light depends on the position and
+     * the block has to be asked. Built per chunk: 256 lookups instead of one virtual call for
+     * each of the chunk's 32,768 blocks.
+     */
+    public static byte[] emissionTable() {
+        byte[] emission = new byte[256];
+        for (int id = 0; id < emission.length; id++) {
+            Tile tile = Tile.tiles[id];
+            if (tile != null) {
+                emission[id] = ((ExBlock) tile).hasPositionalLight() ? -1 : (byte) Tile.lightEmission[id];
+            }
+        }
+        return emission;
     }
 
     /**

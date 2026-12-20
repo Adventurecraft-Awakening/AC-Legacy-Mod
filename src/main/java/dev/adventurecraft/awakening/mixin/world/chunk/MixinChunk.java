@@ -158,7 +158,7 @@ public abstract class MixinChunk implements ExChunk {
         ChunkLight.finish(
             this.blocks,
             this.heightMap,
-            ac$emissionTable(),
+            ChunkLight.emissionTable(),
             i -> ((ExBlock) Tile.tiles[this.blocks[i] & 0xFF]).getBlockLightValue(
                 this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15)),
             !this.level.dimension.hasCeiling,
@@ -173,23 +173,6 @@ public abstract class MixinChunk implements ExChunk {
         this.updateLightAcrossBorders(1, 0);
         this.updateLightAcrossBorders(0, -1);
         this.updateLightAcrossBorders(0, 1);
-    }
-
-    /**
-     * Block light emitted by each tile id, or -1 where the light depends on the position and
-     * the block has to be asked. Built per chunk: 256 lookups instead of one virtual call for
-     * each of the chunk's 32,768 blocks.
-     */
-    @Unique
-    private static byte[] ac$emissionTable() {
-        byte[] emission = new byte[256];
-        for (int id = 0; id < emission.length; id++) {
-            Tile tile = Tile.tiles[id];
-            if (tile != null) {
-                emission[id] = ((ExBlock) tile).hasPositionalLight() ? -1 : (byte) Tile.lightEmission[id];
-            }
-        }
-        return emission;
     }
 
     @Unique
