@@ -5,6 +5,8 @@ what is left to a worker thread, if a profile after part A still says it's worth
 
 ## Today
 
+As it was before plan A; steps 1–4 below changed how `ChunkLight` does it.
+
 - When world generation is done with a chunk (it and its -x, -z and -x-z neighbours are
   decorated), `MixinChunkCache.finishLightAround` calls `ExChunk.ac$finishLight` on the main
   thread. `putChunk` calls it for the 3×3 chunks around each chunk it loads, so chunks that were
@@ -56,63 +58,81 @@ table (`90e2056c`).
 
 ## Plan A: cheaper, on the main thread
 
-Each step's output must be bit-identical to today's: the bench in step 1 checks that. All
-steps live in `ChunkLight` and `MixinChunk`; the generation-time `spreadSkyLightBeforeLoad`
-keeps calling `spread` as it is.
+Each step's output must be bit-identical to the old code's; the bench in step 1 checks that.
+Steps 1–4 are done (2026-12-20). The numbers come from `scripts/lightbench.sh "New World"
+-Dac.lightbench.runs=3 -Dac.lightbench.radius=64`: a new Vanilla-terrain save, render distance
+124, 30 s of flight along +x, then three benches 20 s apart over the 9.5–12k finished chunks
+within 64 chunks. Each bench is the best of 5 rounds after a warm-up. The three runs agree
+within 1 µs.
 
-1. **Move the computation into `ChunkLight`, and add a bench.** Two commits.
-   - **1a (kept, ~40 lines moved):** add
-     `ChunkLight.finish(byte[] blocks, byte[] heightMap, byte[] emission, PositionalLight positional, boolean sky, byte[] skyLight, byte[] blockLight)`
-     with everything between `recalcHeightmapOnly()` and `updateLightHash()`, and a nested
-     `@FunctionalInterface interface PositionalLight { int lightAt(int index); }` for emission
-     entries of -1. `ac$finishLight` passes
-     `i -> ((ExBlock) Tile.tiles[this.blocks[i] & 0xFF]).getBlockLightValue(this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15))`.
-     No change in output.
-   - **1b (temporary, ~70 lines plus a ~150-line copy):** copy today's `ChunkLight` to
-     `ChunkLightReference` and add a `/lightbench [rounds]` command in `ServerCommands`. Over
-     loaded chunks within the render distance that are not light-pending and not the empty
-     chunk: copy `blocks` and `heightMap`, run both versions into fresh arrays (positional ids
-     count as 0 in both), compare with `Arrays.equals`, and print chunks, mismatching chunks
-     and µs per chunk for each (one warm-up round, then the best of `rounds`). It never writes
-     into a chunk. Remove both with a revert at the end of plan A, or ask whether to keep them.
-   - Measure: `/lightbench 5` in a new world at render distance 64 after flying a bit. This is
-     the before number for every step below.
-2. **Column sky straight into the scratch, from the heightmap (~35 lines).** Replace
-   `columnSky` + the sky `spread` call with `ChunkLight.sky(blocks, heightMap, skyLight)`:
-   - Zero the byte scratch. Per column with height `h` (`recalcHeightmapOnly` just ran, so blocks
-     `h..126` all have `lightBlock` 0): if block 127 also has `lightBlock` 0, `Arrays.fill` the
-     scratch with 15 from `max(h, 1)` to 127, then walk down from `h - 1` with light 15,
-     subtracting `lightBlock`, while it stays above 0 and `y > 0`. Otherwise (a non-clear block
-     at y 127, rare) walk the whole column as `columnSky` does now. y 0 is never written, as in
-     vanilla `recalcHeightmap`.
-   - Then seed, fill and pack as `spread` does, without the unpack.
-   - Removes the per-block nibble writes and the sky unpack. Guess: `columnSky`'s 48% drops
-     to a few percent; the bench says.
-3. **Seed sky light only where it can move (~35 lines).** Today every block below the highest
-   column with light above 1 is a seed, mostly open air surrounded by 15. Seed instead, per
-   column, only:
-   - `y` in `[max(h, 1), H)`, where `H` is the largest `hEff` of its in-chunk horizontal
-     neighbours, and `hEff` is the column's `h`, or 128 for a column whose block 127 isn't clear;
-   - `y < h` with light above 1 (light through water, leaves and ice);
-   - `y = 1` when `h == 0` (it lights y 0);
-   - every `y` with light above 1 in a column whose block 127 isn't clear;
-   - all clipped to `y < maxHeight(heightMap)`, as today.
-   Every left-out block has light 15 and only neighbours at 15 (or the block below the
-   heightmap, which the column walk already set to what the spread would give), so the result
-   is the same. Keep this reasoning as the method's comment.
-4. **Block light seeded from the emission pass (~35 lines).** Replace the block half of
-   `finish` with `ChunkLight.block(blocks, emission, positional, blockLight)`: zero the scratch,
-   and in the emission pass write each emitter straight into the scratch and enqueue it when
-   above 1 (the same seeds, in the same order, as the scan). If nothing emits, zero `blockLight`
-   and return. Otherwise fill and pack. Removes the block unpack and the 32,768-block seed scan.
-5. **Measure, then decide on part B.** Re-run `/lightbench` and record a JFR flight like the one
-   above. Guess: `ac$finishLight` from 9.4% to 3–4% of main. Write the numbers into this
-   plan. If it is under about 3% of main, stop here and ask whether part B is worth its ~170
-   lines; otherwise go on.
+| After | µs per chunk (reference → new) | Change |
+|---|---|---|
+| 1 (bench) | 68.7 → 68.7 (the copies are the same code) | |
+| 2 (column sky in the scratch) | 68.7 → 54.5 | −21% |
+| 3 (sky seeds only where light can move) | 68.7 → 48.6 (50.4 in the run with the edge check) | −11% |
+| 4 (block light seeded from emission) | 68.7 → 37.7 | −25% |
+| All of plan A | 68.7 → 37.5 | −45% |
 
-Possible follow-ups, only if the bench still shows them: pack only the columns the block
+The bench times `ChunkLight.finish` only: not `recalcHeightmapOnly`, `updateLightHash`,
+`setTilesDirty` or the border updates (9.2% of `ac$finishLight` in the flight above), and
+positional light counts as 0. If `finish` was the other 90.8%, `ac$finishLight` drops from
+9.4% to about 5.6% of main (a guess; step 5's flight measures it).
+
+1. **Done: `ChunkLight.finish` and a bench.**
+   - **1a (kept), `c7e6e0fe`:** `ChunkLight.finish(blocks, heightMap, emission, positional,
+     sky, skyLight, blockLight)` with a nested `PositionalLight`. `59856e58` moved the emission
+     table to `ChunkLight.emissionTable()` as well, so the bench can build it.
+   - **1b (temporary), `f6f68a40` and `3e3e7116`:** `ChunkLightReference` (a copy of
+     `ChunkLight` as of 1a), `ChunkLightBench`, `/lightbench [rounds]` in `ServerCommands`, a
+     `ChunkLightBench.autoTick` call at the top of `MixinMinecraft.tick`, and
+     `scripts/lightbench.sh`. The bench recomputes each chunk's heightmap as
+     `recalcHeightmapOnly` does instead of copying it. It also compares an edited copy of each
+     chunk, with blocks at y 127 and columns open down to y 0 or 1 (glass or leaves at y 0),
+     because generated terrain hardly has those columns. Dropping the y 1 seed of step 3 made
+     every edited chunk mismatch, so the check catches that case.
+     `scripts/lightbench.sh <template map> [-D…]` runs it with nobody at the keyboard: it
+     creates map and save `lightbench` (from the template's `level.dat`), flies, logs
+     `lightbench:` lines and stops the game. Revert `3e3e7116` and `f6f68a40` once step 5 is
+     measured (the map `maps/lightbench` and save `run/saves/lightbench` are leftovers to
+     delete then).
+2. **Done, `c4ef2c5a`: `ChunkLight.sky(blocks, heightMap, skyLight)`.** It replaces
+   `columnSky` and the sky `spread`. Per column, an `Arrays.fill` of 15 from `max(h, 1)` up,
+   then the walk down from `h - 1`; a column with a non-clear block at y 127 walks from the
+   top. Then seeds, fill and pack, without the unpack.
+3. **Done, `66dfe6c4`: seeds only where sky light can move** (`seedSky`; the reasoning is its
+   comment). One correction to the plan: y 1 needs a seed when `h <= 1`, not only `h == 0`.
+   The walk never lights y 0, so with `h == 1` and a block at y 0 that lets light through
+   (leaves, say), y 1 is what raises it.
+4. **Done, `ad74ae3b`: `ChunkLight.block`.** Emitters go straight into the scratch and the
+   queue; a chunk with no emitters zeroes its block light. `setNibble` had no callers left
+   and is gone.
+5. **Measure, then decide on part B.** Bench numbers are above. Still to do: record a JFR
+   flight like the one above and write `ac$finishLight`'s share of main here. If it is under
+   about 3% of main, stop and ask whether part B is worth its ~170 lines; otherwise go on.
+
+Done alongside plan A:
+
+- **`6e991a11`:** `spreadSkyLightBeforeLoad` (generation, worker threads) uses
+  `ChunkLight.sky`. `recalcHeightmap` has just written the column light into an empty
+  layer, so the result is the same: 11,000 generated chunks matched a temporary in-game
+  comparison against the old path. Not timed. `52657979` then dropped `ChunkLight.spread`,
+  which had no callers left.
+- **`2f01682e`:** `recalcHeightOnly` (light-pending `setTileAndData`) no longer keeps
+  `minHeight`. Nothing reads `LevelChunk.minHeight` (vanilla or mod), and chunks loaded from
+  disk never had it set. The full rescan was about a quarter of `setTileAndData`.
+- **Not done: dropping `recalcHeightmapOnly` from `ac$finishLight`.** A temporary check over
+  17,000 finished chunks found 30 whose pending heightmap differed: 128 where
+  `recalcHeightmapOnly` gives 127 (twice 118). `recalcHeightOnly(x, y + 1, z)` for a block
+  placed at y 127 starts at 128 and stays there, as vanilla `recalcHeight` does, while
+  `recalcHeightmapOnly` starts at 127 and never looks at block 127. Without the call,
+  `maxHeight` would be 128 in those chunks and the dark band would go. Clamping
+  `recalcHeightOnly` to 127 would make it hold, but it changes the heightmap decoration reads
+  in those columns.
+
+Possible follow-ups, only if a profile still shows them: pack only the columns the block
 spread touched (a 256-bit mask); pack the sky only between the lowest and highest y the spread
-touched per column and `Arrays.fill` the rest.
+touched per column and `Arrays.fill` the rest; skip vanilla's own column walk in
+`recalcHeightmap` during generation, which `ChunkLight.sky` now repeats.
 
 ## Plan B: off the main thread
 
