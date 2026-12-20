@@ -292,10 +292,13 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      those writes mark the section dirty, so its next rebuild picks them up). After
      `b8827282`: no-flight census round trip 0 mismatching of 13,546 chunks (both censuses),
      `/lightbench` 0 mismatching in 3 runs.
-   - **Found on the way:** with the debug screen open, the `W:` line's `chunkArrayBytes` walks
-     every loaded chunk's sections four times a second: 2.9% of main in these flights (it read
-     `data.length` before step 2). Caching the bytes per chunk, or refreshing the line less often,
-     would remove it.
+   - **Found on the way, done in `25cc750e`:** with the debug screen open, the `W:` line's
+     `chunkArrayBytes` walked every loaded chunk's sections four times a second (it read
+     `data.length` before step 2): 3.0% of main in the step 2b flight. Each layer now counts its
+     expanded sections where they change; the line is 0.1% of main. A temporary check compared
+     the count with a walk 6.3M times over a flight: no difference. The debug screen was open in
+     the step 2b flight and closed in the per-section and whole-bytes flights, so the step 2b row
+     above carries those 3.0% more main-thread samples than the others.
    - **Left over:** `AC_LevelSource.getDataColumn` (in `LevelChunk`, `Level` and `LevelRegion`)
      and `ExDataLayer.ac$copyColumn` have no caller now; they could go.
 
