@@ -406,7 +406,7 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
       light too dark), 555–574 + 357 ms now.
     - **The recompress is now nearly a no-op**: the relit layers come compressed from
       `ac$setFlat`, and the light updates across borders take sky light from 3,435 to 3,434
-      bytes per chunk. It costs 19–30 ms per toggle; it could go.
+      bytes per chunk. It cost 19–30 ms per toggle and was removed in `0ebf407d`.
 - **Done, `239ffd3d`: skip vanilla's column walk during generation.** A `@Redirect` of
   `recalcHeightmap`'s `hasCeiling` read skips it while the chunk is not loaded;
   `spreadSkyLightBeforeLoad` replaces the whole layer right after, and `ChunkLight.sky` never
