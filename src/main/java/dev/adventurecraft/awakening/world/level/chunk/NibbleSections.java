@@ -161,6 +161,17 @@ public final class NibbleSections {
         }
     }
 
+    /** How many of {@code sections} are expanded (not null). */
+    public static int countExpanded(byte[][] sections) {
+        int count = 0;
+        for (byte[] section : sections) {
+            if (section != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** A new expanded section holding {@code value} everywhere. */
     public static byte[] expand(int value) {
         byte[] section = new byte[SECTION_BYTES];

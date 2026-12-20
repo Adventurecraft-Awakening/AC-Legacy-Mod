@@ -35,6 +35,8 @@ public abstract class MixinDataLayer implements ExDataLayer {
     @Unique private byte[][] sections;
     /** The value of each uniform section {@code s}, at bits {@code 4s}. */
     @Unique private int uniform;
+    /** How many {@link #sections} are expanded, so that {@link #ac$bytes} needn't look. */
+    @Unique private int expanded;
 
     @Inject(
         method = "<init>(I)V",
@@ -59,6 +61,7 @@ public abstract class MixinDataLayer implements ExDataLayer {
                 throw new IllegalArgumentException("a layer of " + flat.length + " bytes; expected " + FLAT_BYTES);
             }
             this.uniform = NibbleSections.fromFlat(flat, this.sections);
+            this.expanded = NibbleSections.countExpanded(this.sections);
         }
         this.data = null;
     }
@@ -87,6 +90,7 @@ public abstract class MixinDataLayer implements ExDataLayer {
             }
             section = NibbleSections.expand(current);
             this.sections[s] = section;
+            this.expanded++;
         }
         int i = x << 8 | z << 4 | (y & 15);
         int shift = (i & 1) << 2;
@@ -108,12 +112,14 @@ public abstract class MixinDataLayer implements ExDataLayer {
     @Override
     public void ac$setFlat(byte[] src) {
         this.uniform = NibbleSections.fromFlat(src, this.sections);
+        this.expanded = NibbleSections.countExpanded(this.sections);
     }
 
     @Override
     public void ac$fill(int value) {
         Arrays.fill(this.sections, null);
         this.uniform = NibbleSections.repeat(value);
+        this.expanded = 0;
     }
 
     @Override
@@ -195,12 +201,6 @@ public abstract class MixinDataLayer implements ExDataLayer {
 
     @Override
     public long ac$bytes() {
-        long bytes = 0;
-        for (byte[] section : this.sections) {
-            if (section != null) {
-                bytes += section.length;
-            }
-        }
-        return bytes;
+        return (long) this.expanded * NibbleSections.SECTION_BYTES;
     }
 }
