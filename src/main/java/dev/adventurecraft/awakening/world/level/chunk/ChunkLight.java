@@ -24,7 +24,49 @@ public final class ChunkLight {
         final IntFifoQueue queue = new IntFifoQueue(1 << 15);
     }
 
+    /** Block light of a block whose light depends on its position, asked of the level. */
+    @FunctionalInterface
+    public interface PositionalLight {
+        int lightAt(int index);
+    }
+
     private ChunkLight() {
+    }
+
+    /**
+     * Sky and block light of a chunk whose generation is done, from its blocks and an up-to-date
+     * heightmap.
+     *
+     * @param emission block light per tile id, or -1 where {@code positional} has to be asked
+     * @param sky      whether the dimension has sky light; without it {@code skyLight} is untouched
+     */
+    public static void finish(
+        byte[] blocks,
+        byte[] heightMap,
+        byte[] emission,
+        PositionalLight positional,
+        boolean sky,
+        byte[] skyLight,
+        byte[] blockLight
+    ) {
+        if (sky) {
+            columnSky(blocks, skyLight);
+            spread(blocks, skyLight, maxHeight(heightMap));
+        }
+
+        Arrays.fill(blockLight, (byte) 0);
+        for (int i = 0; i < blocks.length; i++) {
+            int id = blocks[i] & 0xFF;
+            int light = emission[id];
+            if (light == 0) {
+                continue;
+            }
+            if (light < 0) {
+                light = positional.lightAt(i);
+            }
+            setNibble(blockLight, i, light);
+        }
+        spread(blocks, blockLight, HEIGHT);
     }
 
     /** The highest value in a heightmap. At and above it, every column is open sky. */

@@ -153,29 +153,18 @@ public abstract class MixinChunk implements ExChunk {
         this.lightPending = false;
 
         this.recalcHeightmapOnly();
-        if (!this.level.dimension.hasCeiling) {
-            ChunkLight.columnSky(this.blocks, this.skyLight.data);
-            ChunkLight.spread(this.blocks, this.skyLight.data, ChunkLight.maxHeight(this.heightMap));
-        }
-
-        byte[] blockLight = this.blockLight.data;
-        Arrays.fill(blockLight, (byte) 0);
         int bx = this.x << 4;
         int bz = this.z << 4;
-        byte[] emission = ac$emissionTable();
-        for (int i = 0; i < this.blocks.length; i++) {
-            int id = this.blocks[i] & 0xFF;
-            int light = emission[id];
-            if (light == 0) {
-                continue;
-            }
-            if (light < 0) {
-                var tile = (ExBlock) Tile.tiles[id];
-                light = tile.getBlockLightValue(this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15));
-            }
-            ChunkLight.setNibble(blockLight, i, light);
-        }
-        ChunkLight.spread(this.blocks, blockLight, ChunkLight.HEIGHT);
+        ChunkLight.finish(
+            this.blocks,
+            this.heightMap,
+            ac$emissionTable(),
+            i -> ((ExBlock) Tile.tiles[this.blocks[i] & 0xFF]).getBlockLightValue(
+                this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15)),
+            !this.level.dimension.hasCeiling,
+            this.skyLight.data,
+            this.blockLight.data
+        );
 
         this.updateLightHash();
         this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
