@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.extension.world.level.chunk;
 
 import dev.adventurecraft.awakening.util.NibbleBuffer;
+import net.minecraft.world.level.chunk.DataLayer;
 
 /**
  * Whole-layer and column access to a chunk's nibble layer (meta, sky light or block light), so that
@@ -14,6 +15,14 @@ public interface ExDataLayer {
 
     /** Bytes of one column in the flat layout: 128 values. */
     int COLUMN_BYTES = 128 / 2;
+
+    /** Passed to {@code new DataLayer(byte[])}, makes a layer of all 0 without a flat array. */
+    byte[] NO_DATA = new byte[0];
+
+    /** A new layer of all 0. */
+    static DataLayer createEmpty() {
+        return new DataLayer(NO_DATA);
+    }
 
     /** Copies the whole layer into {@code dst} in the flat layout. */
     void ac$copyFlat(byte[] dst);
@@ -32,4 +41,7 @@ public interface ExDataLayer {
 
     /** Bytes of values the layer holds, without array headers. */
     long ac$bytes();
+
+    /** Gives every section its own array, as if all held more than one value. */
+    void ac$expandAll();
 }

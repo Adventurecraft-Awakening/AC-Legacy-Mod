@@ -99,6 +99,31 @@ public abstract class MixinChunk implements ExChunk {
         this.lightHash = level.random.nextInt();
     }
 
+    /** A new chunk's layers start as all 0 without allocating their flat arrays. */
+    @Redirect(
+        method = "<init>(Lnet/minecraft/world/level/Level;[BII)V",
+        at = @At(
+            value = "NEW",
+            target = "(I)Lnet/minecraft/world/level/chunk/DataLayer;"
+        ),
+        require = 3
+    )
+    private static DataLayer newEmptyLayer(int size) {
+        if (size != ExDataLayer.FLAT_BYTES * 2) {
+            throw new IllegalArgumentException("a layer of " + size + " values; expected " + ExDataLayer.FLAT_BYTES * 2);
+        }
+        return ExDataLayer.createEmpty();
+    }
+
+    /** Meta keeps every section expanded, until it is measured on its own. */
+    @Inject(
+        method = "<init>(Lnet/minecraft/world/level/Level;[BII)V",
+        at = @At("TAIL")
+    )
+    private void expandMeta(Level level, byte[] blocks, int x, int z, CallbackInfo ci) {
+        ((ExDataLayer) this.data).ac$expandAll();
+    }
+
     @Inject(
         method = "load",
         at = @At("TAIL")
@@ -512,6 +537,7 @@ public abstract class MixinChunk implements ExChunk {
         this.recalcHeightmapOnly();
 
         size = setLayerColumns(this.data, chunkData, size, x0, y0, z0, x1, y1, z1);
+        ((ExDataLayer) this.data).ac$expandAll();
         size = setLayerColumns(this.blockLight, chunkData, size, x0, y0, z0, x1, y1, z1);
         return setLayerColumns(this.skyLight, chunkData, size, x0, y0, z0, x1, y1, z1);
     }

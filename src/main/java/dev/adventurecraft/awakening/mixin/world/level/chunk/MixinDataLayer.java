@@ -2,45 +2,159 @@ package dev.adventurecraft.awakening.mixin.world.level.chunk;
 
 import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
+import dev.adventurecraft.awakening.world.level.chunk.NibbleSections;
 import net.minecraft.world.level.chunk.DataLayer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Arrays;
 
+/**
+ * Stores the layer per section of 16 heights ({@link NibbleSections}): one value where the whole
+ * section has it, else 2,048 bytes. A uniform section expands on the first write of another
+ * value, and becomes uniform again only when the whole layer is replaced ({@link #ac$setFlat}).
+ * <p>
+ * No static fields here: with a static initializer in a mixin, Mixin stopped merging that mixin's
+ * instance field initializers (seen in {@code MixinChunk}).
+ */
 @Mixin(DataLayer.class)
 public abstract class MixinDataLayer implements ExDataLayer {
 
-    @Shadow @Final public byte[] data;
+    /** Null once constructed: the values are in {@link #sections}, so a reader of the array fails at once. */
+    @Shadow @Final @Mutable public byte[] data;
+
+    /** Per section, its values, or null where the section is one value, kept in {@link #uniform}. */
+    @Unique private byte[][] sections;
+    /** The value of each uniform section {@code s}, at bits {@code 4s}. */
+    @Unique private int uniform;
+
+    @Inject(
+        method = "<init>(I)V",
+        at = @At("TAIL")
+    )
+    private void initEmpty(int size, CallbackInfo ci) {
+        if (size != FLAT_BYTES * 2) {
+            throw new IllegalArgumentException("a layer of " + size + " values; expected " + FLAT_BYTES * 2);
+        }
+        this.sections = new byte[NibbleSections.COUNT][];
+        this.data = null;
+    }
+
+    @Inject(
+        method = "<init>([B)V",
+        at = @At("TAIL")
+    )
+    private void initFromFlat(byte[] flat, CallbackInfo ci) {
+        this.sections = new byte[NibbleSections.COUNT][];
+        if (flat != NO_DATA) {
+            if (flat.length != FLAT_BYTES) {
+                throw new IllegalArgumentException("a layer of " + flat.length + " bytes; expected " + FLAT_BYTES);
+            }
+            this.uniform = NibbleSections.fromFlat(flat, this.sections);
+        }
+        this.data = null;
+    }
+
+    /** Throws for y outside 0-127, where vanilla read or wrote a neighbouring column. */
+    @Overwrite
+    public int get(int x, int y, int z) {
+        int s = y >> 4;
+        byte[] section = this.sections[s];
+        if (section == null) {
+            return NibbleSections.uniformValue(this.uniform, s);
+        }
+        int i = x << 8 | z << 4 | (y & 15);
+        return (section[i >> 1] >> ((i & 1) << 2)) & 15;
+    }
+
+    /** Throws for y outside 0-127, where vanilla read or wrote a neighbouring column. */
+    @Overwrite
+    public void set(int x, int y, int z, int value) {
+        int s = y >> 4;
+        byte[] section = this.sections[s];
+        if (section == null) {
+            int current = NibbleSections.uniformValue(this.uniform, s);
+            if ((value & 15) == current) {
+                return;
+            }
+            section = NibbleSections.expand(current);
+            this.sections[s] = section;
+        }
+        int i = x << 8 | z << 4 | (y & 15);
+        int shift = (i & 1) << 2;
+        int b = i >> 1;
+        section[b] = (byte) ((section[b] & (0xF0 >> shift)) | ((value & 15) << shift));
+    }
+
+    /** Always true: vanilla's check is for a missing array, and the layer keeps none. */
+    @Overwrite
+    public boolean isValid() {
+        return true;
+    }
 
     @Override
     public void ac$copyFlat(byte[] dst) {
-        System.arraycopy(this.data, 0, dst, 0, FLAT_BYTES);
+        NibbleSections.toFlat(this.sections, this.uniform, dst);
     }
 
     @Override
     public void ac$setFlat(byte[] src) {
-        System.arraycopy(src, 0, this.data, 0, FLAT_BYTES);
+        this.uniform = NibbleSections.fromFlat(src, this.sections);
     }
 
     @Override
     public void ac$fill(int value) {
-        Arrays.fill(this.data, (byte) ((value & 15) * 0x11));
+        Arrays.fill(this.sections, null);
+        this.uniform = NibbleSections.repeat(value);
     }
 
     @Override
     public void ac$copyColumn(int x, int z, int y0, int n, NibbleBuffer dst) {
-        dst.put(this.data, (x << 11 | z << 7) + y0, n);
+        int end = y0 + n;
+        int y = y0;
+        while (y < end) {
+            int s = y >> 4;
+            int count = Math.min(end, (s + 1) << 4) - y;
+            byte[] section = this.sections[s];
+            if (section == null) {
+                dst.repeat(NibbleSections.uniformValue(this.uniform, s), count);
+            }
+            else {
+                dst.put(section, (x << 8 | z << 4) + (y & 15), count);
+            }
+            y += count;
+        }
     }
 
     @Override
     public void ac$copyColumnBytes(int x, int z, byte[] dst) {
-        System.arraycopy(this.data, (x << 11 | z << 7) >> 1, dst, 0, COLUMN_BYTES);
+        NibbleSections.columnToFlat(this.sections, this.uniform, x, z, dst);
     }
 
     @Override
     public long ac$bytes() {
-        return this.data.length;
+        long bytes = 0;
+        for (byte[] section : this.sections) {
+            if (section != null) {
+                bytes += section.length;
+            }
+        }
+        return bytes;
+    }
+
+    @Override
+    public void ac$expandAll() {
+        for (int s = 0; s < NibbleSections.COUNT; s++) {
+            if (this.sections[s] == null) {
+                this.sections[s] = NibbleSections.expand(NibbleSections.uniformValue(this.uniform, s));
+            }
+        }
     }
 }

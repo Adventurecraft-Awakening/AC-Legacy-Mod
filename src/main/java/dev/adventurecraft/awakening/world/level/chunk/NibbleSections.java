@@ -1,0 +1,111 @@
+package dev.adventurecraft.awakening.world.level.chunk;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+
+/**
+ * Converts a chunk's nibble layer between vanilla's flat layout and sections, as {@code DataLayer}
+ * stores it (see {@code MixinDataLayer}).
+ * <p>
+ * A section is 16 heights of the layer: either one value for all its 4,096 blocks, or 2,048 bytes
+ * indexed {@code x << 8 | z << 4 | (y & 15)}, two values per byte, the even index in the low
+ * nibble. One column of a section is 8 bytes, as it is in the flat layout, where column
+ * {@code x << 4 | z} of section {@code s} starts at byte {@code (x << 4 | z) << 6 | s << 3}. So
+ * each column moves as one {@code long}.
+ */
+public final class NibbleSections {
+
+    public static final int COUNT = ChunkLight.HEIGHT / 16;
+    public static final int SECTION_BYTES = 16 * 16 * 16 / 2;
+
+    private static final int COLUMNS = 16 * 16;
+    private static final long REPEAT = 0x1111_1111_1111_1111L;
+    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
+
+    private NibbleSections() {
+    }
+
+    /** The value of uniform section {@code s}, from the packed values of a layer (section {@code s} at bits {@code 4s}). */
+    public static int uniformValue(int uniform, int s) {
+        return (uniform >>> (s << 2)) & 15;
+    }
+
+    /** {@code value} for every section, packed. */
+    public static int repeat(int value) {
+        return (value & 15) * 0x1111_1111;
+    }
+
+    /**
+     * Fills {@code sections} from the flat layer {@code src}: {@code null} where a section is one
+     * value, else its values, in the array the section already had if any. Returns the uniform
+     * sections' values, packed.
+     */
+    public static int fromFlat(byte[] src, byte[][] sections) {
+        int uniform = 0;
+        for (int s = 0; s < COUNT; s++) {
+            int from = s << 3;
+            long first = (long) LONGS.get(src, from);
+            if (first == (first & 15) * REPEAT && isUniform(src, from, first)) {
+                sections[s] = null;
+                uniform |= (int) (first & 15) << (s << 2);
+                continue;
+            }
+            byte[] section = sections[s];
+            if (section == null) {
+                section = new byte[SECTION_BYTES];
+                sections[s] = section;
+            }
+            for (int c = 0; c < COLUMNS; c++) {
+                LONGS.set(section, c << 3, (long) LONGS.get(src, c << 6 | from));
+            }
+        }
+        return uniform;
+    }
+
+    private static boolean isUniform(byte[] src, int from, long value) {
+        for (int c = 1; c < COLUMNS; c++) {
+            if ((long) LONGS.get(src, c << 6 | from) != value) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Writes the layer into {@code dst} in the flat layout. */
+    public static void toFlat(byte[][] sections, int uniform, byte[] dst) {
+        for (int s = 0; s < COUNT; s++) {
+            int from = s << 3;
+            byte[] section = sections[s];
+            if (section == null) {
+                long value = uniformValue(uniform, s) * REPEAT;
+                for (int c = 0; c < COLUMNS; c++) {
+                    LONGS.set(dst, c << 6 | from, value);
+                }
+            }
+            else {
+                for (int c = 0; c < COLUMNS; c++) {
+                    LONGS.set(dst, c << 6 | from, (long) LONGS.get(section, c << 3));
+                }
+            }
+        }
+    }
+
+    /** Writes column ({@code x}, {@code z}) into {@code dst} in the flat column layout: 64 bytes. */
+    public static void columnToFlat(byte[][] sections, int uniform, int x, int z, byte[] dst) {
+        int column = (x << 4 | z) << 3;
+        for (int s = 0; s < COUNT; s++) {
+            byte[] section = sections[s];
+            long value = section == null ? uniformValue(uniform, s) * REPEAT : (long) LONGS.get(section, column);
+            LONGS.set(dst, s << 3, value);
+        }
+    }
+
+    /** A new expanded section holding {@code value} everywhere. */
+    public static byte[] expand(int value) {
+        byte[] section = new byte[SECTION_BYTES];
+        Arrays.fill(section, (byte) ((value & 15) * 0x11));
+        return section;
+    }
+}
