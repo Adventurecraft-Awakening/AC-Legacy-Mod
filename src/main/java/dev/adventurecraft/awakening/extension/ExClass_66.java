@@ -30,6 +30,13 @@ public interface ExClass_66 {
      */
     boolean ac$retryFailedBuild(int build);
 
+    /**
+     * If the section has been all air since its chunk was loaded, builds it as empty without
+     * reading or meshing it, clears {@code dirty} and returns true; else does nothing and returns
+     * false. An older build still in flight is dropped when it finishes. Main thread only.
+     */
+    boolean ac$buildIfAir();
+
     void ac$readWorldData(ChunkBuilder builder);
 
     void ac$generateMesh(ChunkBuilder builder);

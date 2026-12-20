@@ -60,6 +60,15 @@ public interface ExChunk extends AC_LevelSource {
      */
     void ac$updateLightAcrossBorder(int dx, int dz);
 
+    /**
+     * Finds the sections that are all air, once, when the chunk is put in the cache. Writing any
+     * other id into such a section clears its flag; nothing sets it again during play.
+     */
+    void ac$findAirSections();
+
+    /** Whether section {@code s} (heights {@code 16s} to {@code 16s + 15}) has held only air since {@link #ac$findAirSections}. */
+    boolean ac$isSectionAir(int s);
+
     static byte narrowByte(int id) {
         return (byte) (id & 0xff);
     }

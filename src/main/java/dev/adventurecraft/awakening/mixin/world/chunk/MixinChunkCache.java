@@ -344,6 +344,8 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             chunkTask = this.createTicket(chunkKey);
         }
         LevelChunk newChunk = chunkTask.get();
+        // Before decoration, whose writes clear the flags of the sections they touch.
+        ((ExChunk) newChunk).ac$findAirSections();
         this.chunks[ci] = newChunk;
         ((ExChunk) newChunk).ac$setLastUsedTick(this.cacheTicks);
         newChunk.lightLava();

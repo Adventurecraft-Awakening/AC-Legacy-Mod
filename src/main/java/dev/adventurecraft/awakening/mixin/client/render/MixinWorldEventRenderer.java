@@ -868,6 +868,9 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             if (!viz.dirty || viz.level == null) {
                 continue;
             }
+            if (((ExClass_66) viz).ac$buildIfAir()) {
+                continue;
+            }
             // TODO: only read when all chunks are loaded (re-add viz to dirtyChunks if not ready)
             ChunkBuilder threadBuilder = this.rentChunkBuilder();
             int build = ((ExClass_66) viz).ac$startBuild();

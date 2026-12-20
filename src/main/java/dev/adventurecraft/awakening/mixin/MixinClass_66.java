@@ -128,6 +128,15 @@ public abstract class MixinClass_66 implements ExClass_66 {
         text.append(prefix).append(": ").append(millis).append(" ms\n");
     }
 
+    /** Deletes the section's meshes and marks every layer empty. */
+    @Unique
+    private void clearMeshes() {
+        this.occlusion_visible = true;
+        this.isVisibleFromPosition = false;
+        Arrays.fill(this.empty, true);
+        this.deleteBuffers();
+    }
+
     @Unique
     private void deleteBuffers() {
         for (List<ChunkMesh> list : this.meshLayers) {
@@ -201,9 +210,38 @@ public abstract class MixinClass_66 implements ExClass_66 {
         if (!this.dirty || this.level == null) {
             return;
         }
+        if (this.ac$buildIfAir()) {
+            return;
+        }
         this.ac$readWorldData(builder);
         this.ac$generateMesh(builder);
         this.ac$submitMesh(builder);
+    }
+
+    @Override
+    public boolean ac$buildIfAir() {
+        // Not loaded yet: the read loads it (and its neighbours, which may decorate into it).
+        if (!this.level.hasChunkAt(this.x, this.y, this.z)) {
+            return false;
+        }
+        var chunk = (ExChunk) this.level.getChunkAt(this.x, this.z);
+        if (!chunk.ac$isSectionAir(this.y >> 4)) {
+            return false;
+        }
+        chunk.updateLightHash();
+        this.ac$acceptBuild(this.ac$startBuild());
+        this.dirty = false;
+
+        // Air holds no tile entities, and no faces: every mesh of the section would be empty.
+        if (!this.tileEntitySet.isEmpty()) {
+            this.globalRenderableTileEntities.removeAll(this.tileEntitySet);
+            this.tileEntitySet.clear();
+        }
+        this.clearMeshes();
+        this.skyLit = false;
+        this.compiled = true;
+        this.markEmptinessChanged();
+        return true;
     }
 
     @Override
@@ -295,11 +333,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
 
     @Unique
     public void ac$submitMesh(ChunkBuilder builder) {
-        this.occlusion_visible = true;
-        this.isVisibleFromPosition = false;
-        Arrays.fill(this.empty, true);
-
-        this.deleteBuffers();
+        this.clearMeshes();
 
         for (int layer = 0; layer < this.meshLayers.length; ++layer) {
             for (int texId = 0; texId < ChunkMesh.MAX_TEXTURES; ++texId) {
