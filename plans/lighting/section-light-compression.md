@@ -6,6 +6,19 @@ a different value. Most sections are uniform (sky 15 above the terrain, sky 0 de
 light 0 almost everywhere), so this removes about 80% of light memory. The same code can cover
 the block metadata layer, which is all 0 in 85% of sections.
 
+## Status
+
+Steps 1, 2 and 2b (meta) are done: `f30ec183` (census checks), `0d7eef38` (accessors),
+`7eb5cabd` (light in sections), `a51c25de` (meta in sections). Memory came out as the census
+predicted: chunk arrays went from 82,176 to 40,909 bytes per chunk, and the heap after a full GC
+from 1,228 to 698 MiB at 13,616 loaded chunks. Light reads (`DataLayer.get`) cost the same.
+
+**But the mesh copy got slower**, which the plan did not expect: `LevelChunk.getDataColumn` went
+from 2.3% to 13.0% of the main thread in a flight (details under step 2). That is more main-thread
+time than step 3 was meant to save, so the next step is to make the column copy cheap again
+(step 3, revised), before anything else builds on this storage. "Today" below describes the code
+before step 1.
+
 ## Today
 
 - `LevelChunk` holds three `DataLayer`s (`data` for meta, `skyLight`, `blockLight`), each a
@@ -158,12 +171,14 @@ samples (`LevelChunk.getBrightness` from `LightUpdate` and entity brightness).
   - `ac$copyColumnBytes(int x, int z, byte[] dst)`: one column's 64 bytes, for the border step,
     which keeps its byte-wise comparison.
   - `ac$bytes()`: the memory held, for `chunkArrayBytes` and the census.
-  - `ac$isUniform(int s)` and `ac$uniformValue(int s)`: for step 3 and the census.
+  - `ac$isUniform(int s)` and `ac$uniformValue(int s)`: for step 3 and the census. Not added
+    yet; nothing needed them.
 - **Building layers without the 16 KiB:** `@Redirect` the `NEW DataLayer(I)` in
-  `LevelChunk.<init>(Level, byte[], int, int)` and in `OldChunkStorage.load` to a factory. The
-  factory calls `new DataLayer(EMPTY)` (a shared zero-length array) and marks every section
-  uniform 0. A `DataLayer(int)` built anywhere else still works: its tail injection drops the
-  array.
+  `LevelChunk.<init>(Level, byte[], int, int)` to `ExDataLayer.createEmpty()`, which calls
+  `new DataLayer(NO_DATA)` (a shared zero-length array) and marks every section uniform 0. The
+  ones in `OldChunkStorage.load` never run (`isValid` was always true there, since
+  `getByteArray` never returns null) and are not redirected. A `DataLayer(int)` built anywhere
+  else still works: its tail injection drops the array.
 - **Hot path cost.** `DataLayer.get` is 0.7% of main-thread samples in a flight, so even a 30%
   slower `get` would cost about 0.2% of the main thread (a guess). Measure it two ways, before
   and after step 2:
@@ -174,52 +189,80 @@ samples (`LevelChunk.getBrightness` from `LightUpdate` and entity brightness).
 
 ## Plan
 
-1. **Accessors, flat arrays kept.** *(~110 lines, one commit; plus ~20 for the census sweep in
-   its own commit.)* Add `ExDataLayer` and `MixinDataLayer` with the accessors on today's
-   array, and route every user listed in Today through them:
-   - `MixinChunk`: `ChunkLight.sky` and `ChunkLight.finish` write into per-thread 16 KiB
-     scratch arrays, then `ac$setFlat`. `updateLightAcrossBorder` reads two
-     `ac$copyColumnBytes` copies per column. `getDataColumn` calls `ac$copyColumn`.
-     `ChunkLight`'s signatures don't change. These lines are where the light work happens;
-     coordinate with whoever is changing `ChunkLight` at the time.
-   - `chunkArrayBytes` → `ac$bytes`; `updateWaterOpacity` → `ac$fill(0)`; `ChunkCensus` →
-     `ac$copyFlat` into a scratch.
-   - `OldChunkStorage.save`: `@Redirect` the three `DataLayer.data` reads to fresh arrays from
-     `ac$copyFlat`, and drop `Data`, `SkyLight` and `BlockLight` from `LIVE_ARRAY_KEYS`, since
-     they are no longer the chunk's own arrays.
-   - `MultiplayerChunkCache.loadChunk` → `ac$fill(15)`. `@Overwrite setBlocksAndData` and
-     `getBlocksAndData` to go through `ac$copyFlat`/`ac$setFlat` of a scratch, or per nibble
-     (~40 lines; open question 2).
-   - **Check:** `grep -rn "\.data\b" src/main` shows no `DataLayer.data` outside
-     `MixinDataLayer`. The light bench reports 0 mismatches. `/chunkcensus` on a saved world,
-     without flying, gives the same light rows as before. After saving, quitting and reloading
-     a world, the light looks the same.
-2. **Sections behind the accessors.** *(~150 lines, one commit.)* The fields, `get`, `set`,
-   `isValid` and the accessors from Design, all on sections; `data` set to `null`; the
-   constructor redirects. `getDataColumn` now repeats uniform runs, which covers most of what
-   step 3 could add.
-   - **Check:**
-     - The light bench reports 0 mismatches (it compares `ChunkLight`'s output, which now goes
-       through `ac$setFlat`).
-     - `/chunkcensus` light rows are unchanged against step 1 on the same saved world.
-     - `W:` bytes and heap after GC (`jdk.GCHeapSummary`) in the step 1 flight match the
-       census estimate.
-     - The census sweep and the JFR shares from Design's hot-path item.
-   - **Scenes:**
-     - a torch placed and removed in a cave (sections expand);
-     - water and lava next to light;
-     - the clear water option on and off;
-     - TNT in a lit cave;
-     - save, quit, reload;
-     - the Nether (no sky; sky stays uniform 0);
-     - an AC map with light bulbs and triggers (open question 4).
-3. **`LevelRegion.read` fills uniform slices.** *(~30 lines, one commit; only if step 2's JFR
-   still shows the light lines above 0.5% of the main thread.)* In the slice consumer, ask each
-   section the slice crosses once whether it is uniform. For uniform ones, fill every column of
-   the slice with `repeat` instead of calling `getDataColumn` per column. Check:
-   - The meshes look the same. Meshes are cached by `lightHash`; fly a new world and look at
-     caves and overhangs.
-   - JFR line split of `LevelRegion.lambda$read$0` before and after.
+Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64`:
+
+- **No-flight runs** open a copy of a saved world (the census saves of a new world and of World
+  1) with `-Dac.chunkcensus.flyTicks=0 -Dac.chunkcensus.runs=2 -Dac.chunkcensus.roundTrip=true`
+  and compare the second census (13.5k chunks, the same count in every build).
+- **Flights** fly 2 min along +x from the same copy of the new-world save
+  (`-Dac.chunkcensus.flyTicks=2400 -Dac.chunkcensus.everyTicks=2400 -Dac.chunkcensus.runs=1`)
+  under JFR with 1 ms sampling; shares are of main-thread samples from 20 to 120 s
+  (`java scripts/JfrProfile.java --from=20 --to=120 <jfr> main`), which leaves out world load
+  and the census at the end. About 18k main samples each.
+
+0. **Done, `f30ec183`: census checks.** The census also logs the loaded chunks' array bytes
+   per chunk (the `W:` count) and the heap after a full GC, times `LevelChunk.getBrightness`
+   over every block (both layers, best of 3), and with `ac.chunkcensus.roundTrip` saves each
+   censused chunk to NBT bytes through `OldChunkStorage.save`, loads it back through
+   `OldChunkStorage.load` and compares meta and light block by block.
+1. **Done, `0d7eef38`: accessors, flat arrays kept.** As planned, with these differences:
+   - `ChunkLight.flatScratch()` holds the two per-thread flat arrays. A static field in
+     `MixinChunk` broke the game: with a static initializer in the mixin, Mixin stopped merging
+     `MixinChunk`'s instance field initializers into `LevelChunk`'s constructor, so
+     `worldGenLight` was null and the first chunk load threw. Keep static fields out of mixins
+     that have instance field initializers.
+   - `MultiplayerChunkCache.loadChunk` is a `@Redirect` of its `Arrays.fill` in a new client
+     mixin. `setBlocksAndData` is overwritten (copy out, patch, `ac$setFlat`).
+     `getBlocksAndData` is server-only, stripped on the client, and not covered.
+   - **Checks:** no `DataLayer.data` user is left outside `MixinDataLayer` (the redirect in
+     `MixinWorldManager` names the field). `/lightbench` 0 mismatching. No-flight census rows,
+     both maps, the same as before; sky and block bytes per chunk within 1. Round trip 0
+     mismatching of 13.5k chunks on both maps.
+2. **Done, `7eb5cabd`: light in sections.** `NibbleSections` (a plain class) does the
+   flat-to-section conversions, one `long` per column of a section; `MixinDataLayer` holds
+   `byte[][] sections` and `int uniform`. Meta stayed fully expanded in this commit, to measure
+   light alone. `isValid` returns true. A layer built from a byte array of the wrong length
+   throws (vanilla failed later, at the first read).
+   - **Checks:** `/lightbench`, now passing `ChunkLight`'s output through a layer and back, 0
+     mismatching. No-flight census light rows unchanged on both maps; round trip 0 mismatching.
+   - **Memory:** chunk arrays 82,176 → 54,857 bytes per chunk: light 32,768 → 5,449, against
+     the census estimate of 5,589 (which counts array headers). Heap after a full GC 1,228 →
+     874 MiB at 13,616 loaded chunks; World 1 1,235 → 884 MiB.
+   - **Time, light reads:** in the flights, `DataLayer.get` 0.4 → 0.3% of main,
+     `Level.getBrightness` 1.3 → 1.3%, `LightUpdate.update` 3.2 → 3.3%, `ac$finishLight` 1.2 →
+     1.4%. The census sweep varies between JVM runs more than between builds: 0.58 and 0.64 ns
+     per call before, 0.75 after on the new world; 1.18 before and 1.19 after on World 1; 0.59
+     and 1.89 in the two flights.
+   - **Time, mesh copy: slower.** `LevelChunk.getDataColumn` 2.3 → 10.8% of main
+     (`LevelRegion.read` 19.6 → 27.8%). A mesh reads 18 heights per column, from 16k − 1 to
+     16k + 16, which cross three sections (1, 16 and 1 values), so each column of each layer is
+     three `NibbleBuffer` `put` or `repeat` calls instead of one. The reads start at an odd height
+     into an even buffer index, so the flat copy already took `put`'s nibble-by-nibble path; the
+     extra cost is the calls, and `ac$copyColumn` itself is 45% self time. The design's
+     assumption that repeating uniform runs would make this cheaper was wrong.
+2b. **Done, `a51c25de`: meta in sections** (the user's decision): no forced expansion.
+   - **Checks:** no-flight census meta rows unchanged on both maps; round trip 0 mismatching.
+   - **Memory:** 54,857 → 40,909 bytes per chunk (meta 16,384 → 2,436; the census predicted
+     2,441); heap after a full GC 874 → 698 MiB (World 1 884 → 696 MiB).
+   - **Expansions** (a temporary counter on the three meta writes in `MixinChunk`, in a flight):
+     40.1M meta writes during decoration expanded 19,453 uniform sections (1 in 2,061); 159k
+     writes outside decoration expanded 92. Most writes put 0 into an all-0 section.
+   - **Time:** `LevelChunk.getData` 0.0 → 0.1%, `DataLayer.get` 0.3 → 0.4%. `getDataColumn`
+     10.8 → 13.0%, now mostly `NibbleBuffer.repeat` (2.2 → 4.8%) for the uniform meta runs.
+3. **Next: make the mesh copy cheap again** (revised; the gate is met). The block and sky light
+   lines of `LevelRegion.lambda$read$0` (129 and 132) are 9.1% of main after step 2b, against
+   1.6% with flat arrays; meta (line 135) is 4.0%, against 0.7%. Options, cheapest first;
+   measure each with the same flight:
+   - In the slice consumer of `LevelRegion.read`, go per section instead of per column: for each
+     section the slice crosses, a uniform one fills its part of every column with one `repeat`
+     each (or, better, a precomputed byte pattern per column), and an expanded one copies its
+     columns. The ~30 lines of the old step 3, plus the expanded case.
+   - Make `NibbleBuffer.put`'s misaligned path shift whole bytes or longs instead of moving
+     nibble by nibble (its own TODO), and give `repeat` a cheap path for short runs.
+   - Read meshes from 16k (aligned) instead of 16k − 1, with the one-block margin from a separate
+     small read; this changes `LevelRegion`'s indexing.
+   Check: meshes look the same (they are cached by `lightHash`; fly a new world, look at caves
+   and overhangs), and the JFR line split of `LevelRegion.lambda$read$0` before and after.
 
 ## Things to keep working
 
@@ -232,52 +275,64 @@ samples (`LevelChunk.getBrightness` from `LightUpdate` and entity brightness).
   runs before the chunk is published.
 - AC blocks with positional light (light bulbs, trigger and redstone-power blocks) and the
   clear water option.
-- Multiplayer chunk data, if open question 2 says it stays.
+- Multiplayer chunk data (`setBlocksAndData`, `MultiplayerChunkCache.loadChunk`).
+
+## Scenes to look at in the game
+
+Not yet looked at by a person; the checks above are arrays and logs only. On a new world and on
+a real AC adventure map with light bulbs, triggers and custom blocks:
+
+- a torch placed and removed in a cave (sections expand), and in open air;
+- water and lava next to light; flowing water and lava (meta writes);
+- the clear water option on and off (sky light is refilled and recomputed);
+- TNT in a lit cave;
+- redstone, doors, crops and other blocks whose meta changes;
+- light bulbs and trigger-powered light switching on and off;
+- save, quit, reload, and look at the same place;
+- the Nether (no sky; sky stays uniform 0);
+- a multiplayer server, if one is at hand (`setBlocksAndData`).
 
 ## Fits with the other plans
 
 - [Palette-compressed chunks](../world/palette-compressed-chunks.md): this plan answers its
-  open question 6. If meta uses this storage (open question 1), meta gets that plan's layout A
-  at section granularity, and only ids are left for that plan. Its `ac$copyData` becomes
-  `ac$copyFlat` on the meta layer. Both plans use the same in-section order, so a later
-  `ChunkSection` can hold this plan's section arrays directly.
+  open question 6. Meta now uses this storage, which is that plan's layout A at section
+  granularity, so only ids are left for that plan. Its `ac$copyData` is `ac$copyFlat` on the
+  meta layer. Both plans use the same in-section order, so a later `ChunkSection` can hold this
+  plan's section arrays directly.
 - [Copy-on-write chunk arrays](../world/copy-on-write-chunk-arrays.md): a uniform section never
   changes in place, so it needs no flag. An expanded section is a 2 KiB array, so the shared
   flag goes per section, and the first write after a snapshot copies 2 KiB instead of 16 KiB.
-  That plan's "whole-chunk copies" risk then mostly goes away. Do this plan first.
+  That plan's "whole-chunk copies" risk then mostly goes away.
 - [Breadth-first light engine](breadth-first-light-engine.md) step 5 (light readable while
   written): its per-section arrays are these sections. The published copy is a second
   `byte[][]`, which shares the uniform sections at no cost.
 - [Final relight](final-relight-off-main-thread.md) plan B computes into fresh arrays and
   copies them in on the main thread. That copy is `ac$setFlat`, which compresses.
 
-## Check
+## Answered questions
 
-- The census rows stay unchanged through every step.
-- `W:` bytes and heap after GC drop by roughly the census estimate: about 430 MiB of light at
-  render distance 64, and 220 MiB more with meta.
-- Main-thread shares of `DataLayer.get`, `LightUpdate.update` and `LevelRegion.read` stay
-  within noise.
-- The light bench stays at 0 mismatches.
+1. **Meta too?** Yes (the user's decision); done in step 2b.
+2. **Multiplayer:** kept working through the accessors (`setBlocksAndData`,
+   `MultiplayerChunkCache.loadChunk`). Not tested against a server.
+3. **y outside 0–127:** a temporary probe in `get` and `set` (step 1) counted calls with x, y or
+   z out of range in flights over a new world and World 1, in the light bench's flight and in
+   the no-flight censuses: none. So sections throw for y outside 0–127 (the `sections` array
+   bound). x and z out of range are not checked in a uniform section (an expanded one throws
+   for most of them); the probe found no such caller either.
+4. **Test map:** none with light bulbs and triggers is available; the checks used a new world
+   and World 1. The scenes above are for a real AC map.
 
-## Open questions (with recommendations)
+## Possible follow-ups
 
-1. **Meta too?** The same mixin covers the meta layer, which is all 0 in 85% of sections
-   (about 220 MiB at render distance 64). Meta writes are frequent (fluids, redstone, crops),
-   but a section expands only once. Recommendation: yes, since it needs no extra code. Leave
-   meta out only if the palette plan is about to replace meta storage.
-2. **Multiplayer** (`setBlocksAndData`, `MultiplayerChunkCache`): keep it working (~40 lines in
-   step 1) or declare it unsupported? This is the same question as the palette plan's open
-   question 3. Recommendation: keep it.
-3. **y outside 0–127 in `get`/`set`:** today y = 128 reads the next column's y 0. Should
-   sections throw there and the callers that show up in the step 2 scenes get fixed, or mask y
-   and return 0 above? Recommendation: throw in step 2, see what breaks, then decide.
-4. **Test map:** which AC adventure map with light bulbs, triggers and custom blocks should the
-   census and the step 2 scenes use? None in `maps/` has them.
+- Recompress after the clear water toggle: `recalcHeightmap` rewrites every column's sky light
+  through `set`, which expands every section above the ground until the chunk is relit or
+  reloaded. A `ac$setFlat(ac$copyFlat)` round trip per chunk after it would undo that.
+- Generation: `recalcHeightmap` writes the column sky light through `set` and expands sections
+  that `ChunkLight.sky`'s `ac$setFlat` then makes uniform again; skipping vanilla's column walk
+  there (already listed in the final relight plan) would also avoid that garbage.
 
 ## Recommendation
 
-Worth doing, for memory. It saves about 430 MiB at render distance 64 (light 520 → 91 MiB), or
-650 MiB in all with meta, for about 260 lines in steps 1 and 2. It does not make the main thread
-faster: the light copy it shortens is about 1% of the main thread. Step 3 waits for a
-measurement.
+Keep it for memory: 82,176 → 40,909 bytes of chunk arrays per chunk, 530 MiB less heap at 13.6k
+loaded chunks, with the same light and meta (census rows, round trips, bench). Fix the mesh copy
+(step 3) next: as it stands it costs about 10% of the main thread while flying.
