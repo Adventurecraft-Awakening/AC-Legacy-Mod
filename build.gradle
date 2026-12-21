@@ -50,7 +50,7 @@ loom {
 
             // The sponge-mixin agent lets the debugger hot-swap changed mixins into the running game.
             // The jar comes in through Fabric Loader, so take it from the classpath instead of pinning a path.
-            // Select by module, not by file name: filtering the files would also wait on project jars like hostname-resolver.
+            // Select by module, not by file name: filtering the files would also wait on project jars.
             def spongeMixinJar = configurations.runtimeClasspath.incoming.artifactView {
                 componentFilter { it instanceof ModuleComponentIdentifier && it.group == "net.fabricmc" && it.module == "sponge-mixin" }
             }.files
