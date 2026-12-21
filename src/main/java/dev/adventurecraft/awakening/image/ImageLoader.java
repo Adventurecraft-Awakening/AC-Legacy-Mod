@@ -99,8 +99,15 @@ public class ImageLoader {
                 metaBuffer.slice(1, 1),
                 metaBuffer.slice(2, 1),
                 targetChannels);
+            if (context.ioe != null) {
+                // stb may decode a partial image from data cut short by a read error.
+                if (pixelBuffer != null) {
+                    STBImage.stbi_image_free(pixelBuffer);
+                }
+                throw context.ioe;
+            }
             if (pixelBuffer == null) {
-                throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason(), context.ioe);
+                throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason());
             }
             // The ImageBuffer uses stb's memory as is, and frees it when closed. Otherwise, views of a
             // direct buffer (slice, asIntBuffer) keep it reachable, so register on stb's buffer
