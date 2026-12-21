@@ -209,6 +209,10 @@ public abstract class MixinMinecraft implements ExMinecraft {
 
     @Unique private String loadingStep;
     @Unique private long loadingStepStart;
+    /** The loading screen is redrawn for a new step at most this often. */
+    @Unique private static final long LOADING_REDRAW_INTERVAL_NANOS = 40_000_000L;
+    @Unique private boolean loadingScreenDrawn;
+    @Unique private long loadingScreenDrawnAt;
     /** SoundEngine.init(options), running on its own thread while init() loads the rest. */
     @Unique private FutureTask<Void> soundEngineInit;
 
@@ -549,8 +553,12 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
         this.loadingStep = step;
         this.loadingStepStart = now;
-        if (step != null) {
+        // Each redraw swaps buffers, which waits for the display's refresh when VSync is on, so a
+        // step that starts soon after the last redraw keeps the previous label on screen.
+        if (step != null && (!this.loadingScreenDrawn || now - this.loadingScreenDrawnAt >= LOADING_REDRAW_INTERVAL_NANOS)) {
             this.renderLoadingScreen();
+            this.loadingScreenDrawn = true;
+            this.loadingScreenDrawnAt = System.nanoTime();
         }
     }
 
