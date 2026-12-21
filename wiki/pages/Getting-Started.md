@@ -24,4 +24,4 @@ cd AC-Legacy-Mod
 
 On Windows PowerShell, use `./gradlew.bat build`.
 
-The configured compatibility values come from [`gradle.properties`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/gradle.properties), while Java compatibility is set in [`build.gradle`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/build.gradle).
+The configured compatibility values come from [`gradle/libs.versions.toml`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/gradle/libs.versions.toml), while Java compatibility is set in [`build.gradle`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/build.gradle).

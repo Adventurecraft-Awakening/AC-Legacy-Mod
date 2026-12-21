@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import urllib.parse
 import urllib.request
 import zlib
@@ -23,6 +24,13 @@ WIKI_DIR = ROOT / "wiki"
 SOURCE_DIR = WIKI_DIR / "pages"
 BASELINE_PATH = WIKI_DIR / "fandom-baseline.json"
 PAGE_METADATA_PATH = WIKI_DIR / "page-metadata.json"
+VERSION_CATALOG_PATH = ROOT / "gradle" / "libs.versions.toml"
+# Property names the pages use for dependency versions, and their names in the version catalog.
+CATALOG_VERSIONS = {
+    "minecraft_version": "minecraft",
+    "loader_version": "fabric_loader",
+    "rhino_version": "rhino",
+}
 FEATURE_DETAILS_PATH = WIKI_DIR / "feature-details.json"
 REGISTRY_RENDER_DIR = WIKI_DIR / "assets" / "registry"
 REGISTRY_RENDER_MANIFEST_PATH = REGISTRY_RENDER_DIR / "render-manifest.json"
@@ -124,6 +132,23 @@ def read_properties() -> dict[str, str]:
             continue
         key, value = line.split("=", 1)
         values[key.strip()] = value.strip()
+    values.update(read_catalog_versions())
+    return values
+
+
+def read_catalog_versions() -> dict[str, str]:
+    """Dependency versions from the Gradle version catalog, under their property names."""
+    catalog = VERSION_CATALOG_PATH.relative_to(ROOT)
+    try:
+        versions = tomllib.loads(read_text(VERSION_CATALOG_PATH)).get("versions", {})
+    except tomllib.TOMLDecodeError as exc:
+        raise WikiError(f"invalid TOML in {catalog}: {exc}") from exc
+    values: dict[str, str] = {}
+    for property_name, catalog_name in CATALOG_VERSIONS.items():
+        version = versions.get(catalog_name)
+        if not isinstance(version, str):
+            raise WikiError(f"{catalog} must declare a plain version named {catalog_name!r}")
+        values[property_name] = version
     return values
 
 
@@ -1320,7 +1345,7 @@ def validate() -> None:
             "JDK **21**": "current build requires Java 25",
             "Java **21**": "current build requires Java 25",
             "Java 21+": "current build requires Java 25",
-            "Fabric Loader 0.16": "current minimum is read from gradle.properties",
+            "Fabric Loader 0.16": "current minimum is read from gradle/libs.versions.toml",
             "F5 toggles level editing": "F5 toggles third-person view; /mapedit controls map editing",
             'player.sendMessage("Hello': "current chat output API is chat.print",
             'world.setBlock(x': "current API uses setBlockID/setBlockIDAndMetadata",
