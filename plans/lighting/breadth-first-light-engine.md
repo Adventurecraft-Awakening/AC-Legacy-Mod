@@ -154,6 +154,20 @@ queue is mostly the border updates (a guess; step 1 checks it).
    thread). Each section keeps a light array that one writer updates and a published copy that
    readers use, swapped when a batch is done. The final relight off the main thread doesn't
    need this: it computes into fresh arrays and copies them in on the main thread.
+6. **Player torch as a flood fill (~80 lines, after step 2).** `AC_PlayerTorch.markBlocksDirty`
+   fills its 31³ cache by distance from the torch plus 1.5 times each block's opacity, so the
+   light goes through walls and a made-up falloff hides it (its TODO). Spread the torch with step
+   2's brightening pass into that cache instead: it loses `max(1, opacity)` per block like world
+   light and stops at walls, and the 1.5 factor goes.
+   - Keep the light moving smoothly within a block: seed the blocks around the torch with
+     fractional values from its exact position. It doesn't have to match today's light exactly.
+   - Mark only the sections the fill lit above the world's light (each lit block's ±1
+     neighbourhood, as `tileChanged` does), plus, after a move, the sections lit at the previous
+     position (today one `setTilesDirty` over the old box). That replaces up to ~30k
+     `sendTileUpdated` calls per move with at most ~64 section marks.
+   - Check: walk and fly (speed 20) with a torch along a wall, in a cave and at negative
+     coordinates; no light through walls and no bright patches left behind. JFR share of
+     `markBlocksDirty` before and after.
 
 ## Things to keep working
 
@@ -161,7 +175,8 @@ queue is mostly the border updates (a guess; step 1 checks it).
   redstone-power blocks). A bulb toggles by setting air and back (`AC_BlockLightBulb`), and its
   GUI sets the same id with new metadata; both reach `setTileAndData`.
 - `ExBlock.neighborLit` blocks render with their neighbours' light, and the player torch
-  (`AC_PlayerTorch`) is added at render time; neither is stored.
+  (`AC_PlayerTorch`) is added at render time; neither is stored (step 6 changes how the torch is
+  computed, not that).
 - Dimensions without sky (`hasCeiling`) skip the sky layer.
 - Saves: the light arrays keep their format. Light changes bump `lightHash` (the mesh cache key)
   and don't mark chunks unsaved, as today.
