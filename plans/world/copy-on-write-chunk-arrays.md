@@ -11,9 +11,12 @@ still holds.
   and meta 1.6%, light 1.1%; the rest of `LevelRegion.read` is `Level.getChunk`). With
   shared arrays the main thread only takes references, and the mesh task does the copy. A
   chunk that is generated, meshed once and left alone (most chunks while flying) never pays.
-- **Saving.** `AsyncMcRegionChunkStorage.save` builds the tag on the main thread and clones
-  the five arrays that `OldChunkStorage.save` puts in by reference (about 82 KiB per chunk).
-  Marking them shared instead removes that copy.
+- **Saving.** `AsyncMcRegionChunkStorage.save` builds the tag on the main thread and
+  deep-copies the whole tag before the worker gets it (`ExCompoundTag.copy()`), because
+  `OldChunkStorage.save` puts the chunk's `blocks` and the tile entities' arrays in by
+  reference; `MixinWorldManager.copyLayer` first flattens each of the three layers into a fresh
+  array (16 KiB each). Marking the arrays shared instead
+  would remove the copy of `blocks` and the flattening, but not the tag's tile entity data.
 
 ## Sketch
 
@@ -22,14 +25,15 @@ still holds.
   flag; readers keep the old array until they drop it. No reference counts. Only the main
   thread touches the flag, so it needn't be volatile; handing the snapshot to a task
   publishes the arrays.
-- Blocks: a flag in `MixinChunk` and an `ensureBlocksWritable()`. Data and light: the flag
-  inside `DataLayer` (a mixin, `@Mutable` on its final `data`), with `DataLayer.set`
-  overwritten so every vanilla `setData` and `setLight` goes through it.
+- Blocks: a flag in `MixinChunk` and an `ensureBlocksWritable()`. Meta and light: the flag
+  per section in `MixinDataLayer`, which already stores each layer per section and routes every
+  `set` through it, so a uniform section needs no flag (it never changes in place) and an
+  expanded one is a 2 KiB array to copy.
 - Raw-array writers need the guard: the two block writes in `MixinChunk`, `ac$finishLight`
   (once per array), the border light step, the clear-water relight in `MixinGameOptions`, and
   vanilla's multiplayer `setBlocksAndData`. Writers that run before a chunk is published
   (`convertACVersion`, `NoneNullTiles` in `onLoad`, generation) don't.
-- `LevelRegion.read` records the four arrays of each chunk its box touches (up to 9) and the
+- `LevelRegion.read` records the ids array and the three layers' sections of each chunk its box touches (up to 9) and the
   column copy moves into the mesh task, with column readers that take arrays.
   `readTileEntities` stays on the main thread.
 

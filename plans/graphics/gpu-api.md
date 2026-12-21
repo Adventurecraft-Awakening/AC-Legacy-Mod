@@ -12,6 +12,9 @@ features neither of the others has.
 
 ## Today (verified 2026-12-19)
 
+This is the state with the windowing PR merged (the SDL3 build of the LWJGL3 injector); before
+it, the project is on LWJGL 3.3.6 and a GLFW window.
+
 - **Window:** the LWJGL3 injector gives an SDL3 window. `MixinMinecraft.init_createDisplay` sets
   `SDL_GL_*` attributes but asks for no GL version, and a GL 3 core experiment is commented
   out there.

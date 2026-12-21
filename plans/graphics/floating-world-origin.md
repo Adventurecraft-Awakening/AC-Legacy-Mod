@@ -67,6 +67,12 @@ point (3 terms of 2^16 × 2^12 fit in an int, so ±4096 blocks).
   cores have slower FP64, and float packs twice the lanes if the JIT or the Vector API
   vectorizes the loop. That's a guess.
 - **Precision is no obstacle.** A float step at 2048 blocks is about 1e-4 blocks.
+- **Vanilla's own float planes are the weak part.** `scripts/FrustumPrecision.java <far>`
+  replicates `Frustum.calculateFrustum` in float against exact double planes over 200k random
+  views: the far plane comes from the difference of two nearly equal floats and is off by up to
+  0.12 blocks at a far distance of 415 and by several blocks (4.7 at 1607) at large ones, while
+  the side and near planes stay within 0.0003 blocks. `MixinFrustum`'s double tests don't have
+  this error. The script's model of the driver-side rotation math is a guess.
 - **To act on it:** run `java scripts/FrustumBench.java` on an x86 machine and a low-end ARM
   one. Switch to float only if it wins 10% or more there and the frustum calls show up in a
   profile (`scripts/JfrProfile.java` self time of `classifyBox`, `cubeInFrustum` and

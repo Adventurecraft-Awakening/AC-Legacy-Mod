@@ -4,12 +4,22 @@ Store each chunk section as a small palette of the blocks it holds plus packed i
 the way modern vanilla does. The in-memory part can be done any time, since saves keep their
 format. Changing the saved format is a later, separate step.
 
-## Today (verified in code, 2026-12-20)
+## Today (verified in code, 2026-12-20; storage and save lines updated 2026-12-21)
+
+Since 2026-12-21 meta and light are stored per section
+([section-light-compression.md](../lighting/section-light-compression.md)), and saves build
+the tag on the main thread and deep-copy it. Where a line below says `data`, `chunk.data.data`
+or `ac$copyData`, read it as that plan's `DataLayer` accessors; the steps below still name the
+old flat meta array, and only the block ids are left to convert.
 
 - `LevelChunk` holds `blocks` as a flat `byte[32768]` indexed `x << 11 | z << 7 | y`, plus three
-  `DataLayer` nibble arrays (data, sky light, block light) of 16 KiB each and a 256-byte height
-  map: about 80 KiB per chunk, whatever it holds. `ChunkCacheStats` counts these sizes for the
-  `W:` line (`MixinChunkCache.chunkArrayBytes`).
+  `DataLayer`s (meta, sky light, block light) and a 256-byte height map. Since per-section light
+  and meta ([section-light-compression.md](../lighting/section-light-compression.md)),
+  `MixinDataLayer` stores each layer per section of 16 heights: one value where the section is
+  uniform, else 2 KiB. That took the arrays from about 80 KiB to about 40 KiB per chunk (the
+  light plan has the census figures). `ChunkCacheStats` counts these sizes for the `W:` line
+  (`MixinChunkCache.chunkArrayBytes`, through `ExDataLayer.ac$bytes`). Only ids are still a flat
+  array, so the rest of this plan is about ids and the id-side readers below.
 - **Direct readers and writers of `blocks` in AC code:**
   - `MixinChunk`, 12 lines: `spreadSkyLightBeforeLoad` and `ac$finishLight` pass the array to
     `ChunkLight.spread` and `ChunkLight.columnSky`; `ac$finishLight`'s emission loop reads every
@@ -35,30 +45,38 @@ format. Changing the saved format is a later, separate step.
   - `LevelChunk.onLoad` runs `NoneNullTiles.replace(blocks)` (ids with no `Tile` become air).
     Called from `AsyncMcRegionChunkStorage`'s loader (a worker thread) and
     `MixinChunkCache.onSourceLoad`.
-  - `OldChunkStorage.load` assigns `blocks` and `data`, reads `blocks.length` when a layer is
-    missing, and adds tile entities (whose `setTileEntity` checks `getTile`). It runs on the
+  - `OldChunkStorage.load` assigns `blocks` and builds the layers from the tag's arrays, reads
+    `blocks.length` when a layer is missing, and adds tile entities (whose `setTileEntity` checks `getTile`). It runs on the
     loader thread.
-  - `OldChunkStorage.save` puts `chunk.blocks` and `chunk.data.data` into the tag *by
-    reference*, on a save worker (`AsyncMcRegionChunkStorage.LevelChunkSaver`), while the main
-    thread may still write the chunk. A block written during a save may or may not make it in.
+  - `OldChunkStorage.save` runs on the main thread (`AsyncMcRegionChunkStorage.save`) and puts
+    `chunk.blocks` into the tag *by reference*, as it does the tile entities' arrays. The
+    finished tag is then deep-copied (`ExCompoundTag.copy()`) before the save worker
+    (`LevelChunkSaver`) gets it, so a block written after `save` returns is not in that save and
+    no block is seen half-written. `MixinWorldManager.copyLayer` redirects the three layer
+    reads in `OldChunkStorage.save` to a flat copy of each layer, so the layers' per-section
+    storage never reaches the tag.
   - `LevelChunk.setBlocksAndData` (client, multiplayer `BlockRegionUpdatePacket`) copies into
-    `blocks` and `data.data` with `System.arraycopy`. `getBlocksAndData` is server-only.
-- **Direct users of the `data` layer:** vanilla `getData`, `setBlocksAndData`, `OldChunkStorage`
-  load and save; AC's `setData` and `setTile` overwrites, `ac$setTileAndData`,
-  `setBlockIDWithMetadataTemp`, `getDataColumn` (`BLOCK_META`) and `chunkArrayBytes`.
+    `blocks` with `System.arraycopy` and writes the three layers through a flat copy
+    (`setLayerColumns`). `getBlocksAndData` is server-only.
+- **Users of the meta layer:** it is a `DataLayer` now, with `data` null, so nothing reads the
+  array directly. Vanilla `getData`, `setBlocksAndData`, `OldChunkStorage` load and save; AC's
+  `setData` and `setTile` overwrites, `ac$setTileAndData`, `setBlockIDWithMetadataTemp`,
+  `getDataColumn` (`BLOCK_META`) and `chunkArrayBytes` all go through `get`/`set` or the
+  `ExDataLayer` accessors (`ac$copyColumn`, `ac$copyFlat`, `ac$setFlat`).
 - **Not affected** (they go through `Level`, `getTile`/`getData` or `ac$setTileAndData`): the
   undo stack (`AC_BlockEditAction`, `recordChange`), `BlockIdLayer`/`BlockMetaLayer`, scripts
   (nothing in `script/` reaches a chunk), `Region.getTileColumn`, decoration.
 - `setBlockIDWithMetadataTemp` writes a block with no hooks; `AC_MapEditing` (preview) and
   `MixinFallingBlockRenderer` write a block and put the old one back within a frame.
 - Mesh building reads through `getTileColumn` and `getDataColumn` (`LevelRegion.read`), so only
-  those two methods depend on the layout. It copies **four** layers per column: block ids and
-  three nibble layers (block light, sky light, meta). A palette makes the id copy cheaper (and
-  the meta copy, depending on step 3's layout), not the two light copies. How the read's time
-  splits between the layers isn't known; step 1 measures it.
-- `ac$finishLight` builds a 256-entry emission table per call (`ac$emissionTable`), so it calls
-  `getBlockLightValue` only for blocks whose light depends on their position (`AC_BlockLightBulb`,
-  `AC_BlockRedstonePower`, trigger blocks).
+  those two methods depend on the layout. It copies four layers: block ids column by column,
+  and the three nibble layers (block light, sky light, meta) section by section
+  (`ExDataLayer.ac$copyColumns`; a uniform section is one repeat). Only the id copy is still
+  flat, so a palette matters for ids; meta and light are done. The census flight (step 1) split
+  the read's time between the layers.
+- `ac$finishLight` builds a 256-entry emission table per call (`ChunkLight.emissionTable()`), so
+  it calls `getBlockLightValue` only for blocks whose light depends on their position
+  (`AC_BlockLightBulb`, `AC_BlockRedstonePower`, trigger blocks).
 
 ## Why
 
@@ -103,9 +121,10 @@ format. Changing the saved format is a later, separate step.
     present. Sections are rebuilt minimal on load. Every per-palette table (step 5) must
     therefore be conservative: "no entry emits" is exact, "an entry emits" may be stale.
   - Width, palette and packed array live together in one small object with final fields
-    (`Data`), replaced as a whole when the width grows. A reader on another thread (the save
-    worker) reads the reference once per section and always sees a matching width, palette and
-    array; a value written meanwhile may or may not be seen, as with the flat array today.
+    (`Data`), replaced as a whole when the width grows. A reader on another thread would read
+    the reference once per section and always see a matching width, palette and array; a value
+    written meanwhile may or may not be seen. No such reader exists today (the save worker gets
+    a deep copy of the tag), but the rule keeps one possible.
     Writers are the thread that owns the chunk: the generation or loader worker before the
     chunk is in the cache, the main thread after.
   - API: `get(int i)`, `set(int i, int v)` returning the old value, `bits()`, `paletteSize()`,
@@ -217,8 +236,9 @@ format. Changing the saved format is a later, separate step.
      `ac$setBlocks(blocks, data, remap)`, where `remap` is `AC_Blocks`' conversion as a table
      when the chunk has no `acVersion` and the level is originally from AC, else null; the rest
      as vanilla. `convertACVersion(byte[])` stays for `AC_TileEntityStorage`, built on the same
-     table. In `save`, `@Redirect` the reads of `LevelChunk.blocks` and `LevelChunk.data` to
-     fresh arrays from `ac$copyBlocks`/`ac$copyData` (on the save worker; open question 4).
+     table. In `save`, `@Redirect` the read of `LevelChunk.blocks` to a fresh array from
+     `ac$copyBlocks`, as `MixinWorldManager.copyLayer` does for the layers (on the main thread,
+     before the tag's deep copy; open question 4). Meta already saves through `copyLayer`.
    - **Check after each commit:** `grep -rn "\.blocks\b\|chunk\.data\b" src/main` finds only the
      accessors (plus the unrelated `blocks` fields of `MemoryTesselator` and
      `AC_GuiEditPalette`); a dev run of the step 4 scenes; light, meshes and `/chunkcensus`
@@ -285,15 +305,15 @@ direct way.
 
 ## Things to keep working
 
-- Saves load unchanged and save in today's format until the later step: `Blocks` and `Data`
-  come from `ac$copyBlocks`/`ac$copyData`, which `/chunkcheck` compares against the flat arrays
-  in 4a.
+- Saves load unchanged and save in today's format until the later step: `Blocks` comes from
+  `ac$copyBlocks`, which `/chunkcheck` compares against the flat array in 4a. `Data` already
+  comes from `copyLayer`.
 - The undo stack (it records `getTile`/`getData` before a write) and the `ac$setTileAndData`
   order: write, `ac$onRemove` of the old tile, heightmap and light, `onPlace` of the new one.
   `setTileEntity` checks `Tile.isEntityTile[getTile(...)]`, also during load.
 - Mesh building off the main thread reads a consistent copy: `LevelRegion.read` copies on the
-  main thread, so no mesh task reads sections. The save worker is the one other reader; it
-  relies on the `Data` publishing rule in Design.
+  main thread, so no mesh task reads sections. The save worker reads only the tag's deep copy,
+  so it reads no sections either.
 - AC block conversions on load (`convertACVersion`, also for `AC_TileEntityStorage`),
   `NoneNullTiles`, and maps that use all 256 ids (palette entries are bytes read `& 0xFF`).
 - `EmptyLevelChunk` (vanilla overrides `getTile` and `setTileAndData`; MixinChunk's column
@@ -311,8 +331,10 @@ path (step 5's check).
 
 ## Open questions (with recommendations)
 
-1. **Meta: plain nibble array (A) or a second palette (B)?** Combined states (C) are ruled out
-   above; the census still counts them, to show what they would save. Recommendation: A if
+1. **Meta: plain nibble array (A) or a second palette (B)?** Answered for now by the light
+   plan: meta is stored per section there (A at section granularity), so only ids are left
+   here. B would replace that storage. The rest of this entry is the original reasoning.
+   Combined states (C) are ruled out above; the census still counts them, to show what they would save. Recommendation: A if
    most non-air sections have all-zero meta (it is the least code); B if A leaves much meta
    memory (a guess: tall grass and leaves put non-zero meta in most surface sections), since B
    is the same `PalettedStorage` with `maxBits` 4, about 10 more lines. Decide on the census.
@@ -323,10 +345,12 @@ path (step 5's check).
    Multiplayer button still works when logged in. Keep it working (~30 lines in 2b, smoke test
    only if a b1.7.3 server is at hand) or declare it unsupported? Recommendation: keep it; it's
    small. Needs the user.
-4. **Expand for saving on the save worker or on the main thread?** On the main thread a save
-   is consistent but costs main-thread time for every evicted chunk (the sweep evicts up to 256
-   per tick). Recommendation: the worker, relying on the publishing rule; a save is as
-   consistent as today's.
+4. **Where to expand `Blocks` for saving?** The tag is built on the main thread and deep-copied
+   before the worker writes it, so the worker never reads a section. Expanding in
+   `OldChunkStorage.save` (main thread) adds a 32 KiB array that the deep copy then copies
+   again; the by-reference `blocks` is copied once today, so that is one extra pass over 32 KiB
+   per saved chunk (the sweep saves up to 256 per tick). Recommendation: expand there, like
+   `copyLayer` does for the layers, and measure the extra pass in step 1's flight.
 5. **A 3-bit width?** Only if the census's 5–8 bucket is a large share of non-uniform sections
    and 3 bits would save over 10% of section bytes. Recommendation: no, powers of two keep
    entries within a byte.
@@ -355,9 +379,9 @@ path (step 5's check).
 
 ## Proposals (not planned)
 
-- **Per-section light compression may save more memory than block palettes.** Light is 32 of
-  the 80 KiB per chunk, and sky light is mostly all 15 or all 0 within a section. Planned in
-  [section-light-compression.md](../lighting/section-light-compression.md) from step 1's census.
+- **Per-section light compression may save more memory than block palettes.** Light was 32 of
+  the 80 KiB per chunk, and sky light is mostly all 15 or all 0 within a section. Done in
+  [section-light-compression.md](../lighting/section-light-compression.md), from step 1's census.
 - **Skip random ticks** in sections with no tickable palette entry (`MixinWorld.updateChunk`
   reads 80 blocks per chunk per tick today).
 
