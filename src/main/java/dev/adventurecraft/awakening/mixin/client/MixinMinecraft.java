@@ -528,6 +528,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.setLoadingStep("Creating level renderer");
     }
 
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/gui/Gui")
+    )
+    private void init_stepGui(CallbackInfo ci) {
+        // Ends the level renderer step, which would otherwise also time the rest of init().
+        this.setLoadingStep("Creating GUI and title screen");
+    }
+
     /**
      * Logs how long the previous step took, then shows the logo screen with the new step.
      * The redraw also lets the display handle window events while init() runs.
