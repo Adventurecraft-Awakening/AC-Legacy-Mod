@@ -1410,10 +1410,12 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.progressRenderer.progressStage("Building terrain");
 
         ChunkSource chunkSource = this.level.getChunkSource();
-        Vec3i pos = this.level.getSpawnPos();
+        Vec3i spawn = this.level.getSpawnPos();
+        double px = spawn.x;
+        double pz = spawn.z;
         if (this.player != null) {
-            pos.x = (int) this.player.x;
-            pos.z = (int) this.player.z;
+            px = this.player.x;
+            pz = this.player.z;
         }
         else {
             // Opening a saved world, setLevel loads the player only after preparing; prepared
@@ -1421,12 +1423,13 @@ public abstract class MixinMinecraft implements ExMinecraft {
             CompoundTag saved = this.level.levelData.getPlayer();
             if (saved != null && saved.hasKey("Pos")) {
                 ListTag savedPos = saved.getList("Pos");
-                pos.x = (int) ((DoubleTag) savedPos.get(0)).data;
-                pos.z = (int) ((DoubleTag) savedPos.get(2)).data;
+                px = ((DoubleTag) savedPos.get(0)).data;
+                pz = ((DoubleTag) savedPos.get(2)).data;
             }
         }
-        int cx = pos.x >> 4;
-        int cz = pos.z >> 4;
+        // Floor, not truncate: they differ for negative coordinates.
+        int cx = Mth.floor(px) >> 4;
+        int cz = Mth.floor(pz) >> 4;
         int n = 2;
         if (chunkSource instanceof ChunkCache chunkCache) {
             chunkCache.centerOn(cx, cz);
