@@ -8,6 +8,7 @@ import org.lwjgl.opengl.GL11;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -27,7 +28,8 @@ public final class ScreenshotSaver {
 
     // One thread, so saves run in order and two of them cannot pick the same file name.
     // A daemon thread does not keep the game running, so quitting right after a screenshot
-    // can cut its save short.
+    // can cut its save short. The PNG is written to a temporary file and moved into place when
+    // complete, so a cut-short save leaves at most a "*.png.tmp" file, never a partial ".png".
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(
         Thread.ofPlatform().name("Screenshot saver").daemon().factory());
 
@@ -37,7 +39,7 @@ public final class ScreenshotSaver {
     /**
      * Reads the framebuffer and saves it as a PNG in {@code <gameDir>/screenshots}, named after
      * the current time as vanilla does. Call on the render thread; the file name is picked and
-     * the file written on the saver thread.
+     * the file written on the saver thread, through a temporary file.
      *
      * @return the path, once the file is written.
      */
@@ -50,9 +52,7 @@ public final class ScreenshotSaver {
         Path dir = gameDir.resolve("screenshots");
         return CompletableFuture.supplyAsync(() -> {
             try {
-                Path path = pickPath(dir, name);
-                save(path, image);
-                return path;
+                return save(dir, name, image);
             }
             catch (IOException ex) {
                 throw new UncheckedIOException(ex);
@@ -60,22 +60,50 @@ public final class ScreenshotSaver {
         }, EXECUTOR);
     }
 
-    private static Path pickPath(Path dir, String name)
+    /**
+     * Writes the image to {@code <name>.png.tmp}, then moves it to the first free
+     * {@code <name>.png}, {@code <name>_2.png}, and so on. A save killed halfway leaves its
+     * {@code .tmp} file behind, which nothing reads and which is safe to delete.
+     */
+    private static Path save(Path dir, String name, ImageBuffer bottomUp)
         throws IOException {
         Files.createDirectories(dir);
-        for (int n = 1; ; n++) {
-            Path path = dir.resolve(name + (n == 1 ? "" : "_" + n) + ".png");
-            if (!Files.exists(path)) {
-                return path;
+        ImageBuffer image = flipRows(bottomUp);
+        Path temp = dir.resolve(name + ".png.tmp");
+        // Opened before the try, so a failure to create the file does not delete one we don't own.
+        FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        try {
+            try (channel) {
+                ImageWriter.writePng(image, channel);
             }
+            return moveToFreeName(temp, dir, name);
+        }
+        catch (Throwable ex) {
+            try {
+                Files.deleteIfExists(temp);
+            }
+            catch (IOException deleteEx) {
+                ex.addSuppressed(deleteEx);
+            }
+            throw ex;
         }
     }
 
-    private static void save(Path path, ImageBuffer bottomUp)
+    /**
+     * Renames the finished file without ever replacing another. A plain move (not ATOMIC_MOVE)
+     * is used on purpose: it throws if the target exists, where ATOMIC_MOVE may replace it on
+     * POSIX. Within one directory it is still a single rename, so the target appears complete.
+     */
+    private static Path moveToFreeName(Path temp, Path dir, String name)
         throws IOException {
-        ImageBuffer image = flipRows(bottomUp);
-        try (var channel = FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            ImageWriter.writePng(image, channel);
+        for (int n = 1; ; n++) {
+            Path path = dir.resolve(name + (n == 1 ? "" : "_" + n) + ".png");
+            try {
+                return Files.move(temp, path);
+            }
+            catch (FileAlreadyExistsException ex) {
+                // Taken by an earlier screenshot or another process: try the next name.
+            }
         }
     }
 
