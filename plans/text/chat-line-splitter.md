@@ -3,6 +3,9 @@
 Do this to draw node styles in chat: colors other than the 16 `§` colors first, then bold and the
 other flags as `TextRendererState` learns them.
 
+**Status:** steps 1-3 are done, in "Lay out styled nodes as spans and break them into lines"
+and "Draw chat messages as styled spans". What remains is under "Later".
+
 ## Now
 
 - `AC_ChatMessage.rebuild` flattens the node with `getString()`, which drops every style. It then
