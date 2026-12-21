@@ -837,7 +837,17 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             // TODO: only read when all chunks are loaded (re-add viz to dirtyChunks if not ready)
             ChunkBuilder threadBuilder = this.rentChunkBuilder();
             int build = ((ExClass_66) viz).ac$startBuild();
-            ((ExClass_66) viz).ac$readWorldData(threadBuilder);
+            try {
+                ((ExClass_66) viz).ac$readWorldData(threadBuilder);
+            }
+            catch (RuntimeException | Error e) {
+                // The read began the builder's tesselators and took no slot. Hand the build back through the
+                // retry queue, which needs the chunk not to be dirty and rebuilds it a limited number of times.
+                this.recycleFailedBuilder(threadBuilder, e);
+                viz.dirty = false;
+                this.failedBuilds.add(new FailedChunkBuild(viz, build));
+                throw e;
+            }
             viz.dirty = false;
 
             this.meshTasks.incrementAndGet();
@@ -848,13 +858,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 catch (RuntimeException | Error e) {
                     // Nothing reads this task's Future, so log the failure here.
                     ACMod.LOGGER.error("Failed to build mesh for chunk at {} {} {}", viz.x, viz.y, viz.z, e);
-                    try {
-                        threadBuilder.discard();
-                        this.builderPool.add(threadBuilder);
-                    }
-                    catch (RuntimeException | Error discardError) {
-                        e.addSuppressed(discardError);
-                    }
+                    this.recycleFailedBuilder(threadBuilder, e);
                     this.meshTasks.decrementAndGet();
                     this.failedBuilds.add(new FailedChunkBuild(viz, build));
                     throw e;
@@ -965,16 +969,41 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 break;
             }
             var chunk = (ExClass_66) entry.chunk();
-            if (chunk.ac$acceptBuild(entry.build())) {
-                chunk.ac$submitMesh(entry.builder());
+            ChunkBuilder builder = entry.builder();
+            try {
+                if (chunk.ac$acceptBuild(entry.build())) {
+                    chunk.ac$submitMesh(builder);
+                }
+                else {
+                    // A newer build was already submitted, or the chunk was moved or deleted while this one
+                    // was built. Its GL buffers would show stale terrain, or (for a deleted chunk) never be freed.
+                    builder.discard();
+                }
             }
-            else {
-                // A newer build was already submitted, or the chunk was moved or deleted while this one
-                // was built. Its GL buffers would show stale terrain, or (for a deleted chunk) never be freed.
-                entry.builder().discard();
+            catch (RuntimeException | Error e) {
+                // The submit or discard stopped halfway: return what the builder still holds, free its slot and
+                // let the failure go on. Entries not yet polled stay in the list for the next frame.
+                this.recycleFailedBuilder(builder, e);
+                this.meshTasks.decrementAndGet();
+                throw e;
             }
-            this.builderPool.add(entry.builder());
+            this.builderPool.add(builder);
             this.meshTasks.decrementAndGet();
+        }
+    }
+
+    /**
+     * Returns the blocks of a builder whose build failed and pools it. A failure of the discard itself is
+     * added to {@code failure} as suppressed, and the builder is dropped instead of pooled.
+     */
+    @Unique
+    private void recycleFailedBuilder(ChunkBuilder builder, Throwable failure) {
+        try {
+            builder.discard();
+            this.builderPool.add(builder);
+        }
+        catch (RuntimeException | Error discardError) {
+            failure.addSuppressed(discardError);
         }
     }
 
