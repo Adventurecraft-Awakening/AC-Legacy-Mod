@@ -245,9 +245,13 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         // Decoration writes into the +x and +z neighbours too. Those writes mark the neighbours
         // unsaved like any other change: vanilla marks only chunk (x, z), so an already saved
         // neighbour lost them when it was next saved by an autosave or on quit.
+        boolean wasDecorating = ACMod.chunkIsDecorating;
         ACMod.chunkIsDecorating = true;
-        instance.postProcess(worldSource, x, z);
-        ACMod.chunkIsDecorating = false;
+        try {
+            instance.postProcess(worldSource, x, z);
+        } finally {
+            ACMod.chunkIsDecorating = wasDecorating;
+        }
     }
 
     @Overwrite
