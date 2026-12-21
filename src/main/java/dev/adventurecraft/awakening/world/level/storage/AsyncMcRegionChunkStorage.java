@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.world.level.storage;
 
+import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.level.chunk.storage.ExRegionFileCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -70,18 +71,14 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         return saveFuture;
     }
 
-    /** Tag entries that {@link OldChunkStorage#save} fills with the chunk's own arrays. */
-    private static final String[] LIVE_ARRAY_KEYS = {"Blocks", "Data", "SkyLight", "BlockLight", "HeightMap"};
-
     public void save(Level level, LevelChunk chunk) {
         // Build the tag on the calling (main) thread: OldChunkStorage.save iterates the chunk's
-        // entity lists and tile entities, which the main thread changes, and puts the block,
-        // light and height arrays into the tag by reference, so those are copied here.
-        CompoundTag levelTag = new CompoundTag();
-        OldChunkStorage.save(chunk, level, levelTag);
-        for (String key : LIVE_ARRAY_KEYS) {
-            levelTag.putByteArray(key, levelTag.getByteArray(key).clone());
-        }
+        // entity lists and tile entities, which the main thread changes. It also puts the chunk's
+        // own arrays, and whatever arrays and tags tile entities hold, into the tag by reference,
+        // so the finished tag is deep-copied before the worker gets it.
+        CompoundTag liveTag = new CompoundTag();
+        OldChunkStorage.save(chunk, level, liveTag);
+        CompoundTag levelTag = ((ExCompoundTag) liveTag).copy();
 
         var saver = new LevelChunkSaver(level, chunk, levelTag);
         long key = ChunkCoord.pack(chunk.x, chunk.z);
