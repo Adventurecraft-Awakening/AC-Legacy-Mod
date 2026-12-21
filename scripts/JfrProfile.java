@@ -28,7 +28,8 @@ import java.util.Set;
  * <p>
  * {@code --top=N} sets how many inclusive methods to list (default 20). The focus method is a method name
  * ({@code sort}) or a simple class name and method ({@code Arrays.sort}); the innermost match is used.
- * {@code --from} and {@code --to} keep only samples in that many seconds since the first sample.
+ * {@code --from} and {@code --to} keep only samples in that many seconds since the first sample of the
+ * kind being read (the thread group counts follow the same window).
  * {@code --buckets=S} also prints the thread's samples per S seconds, and the focus method's share.
  * {@code --native} reads jdk.NativeMethodSample instead: threads in native code, such as a GL driver
  * call, which execution samples miss (every 20 ms with settings=profile).
@@ -74,7 +75,7 @@ public class JfrProfile {
             System.exit(2);
         }
         Path file = Path.of(args[0]);
-        Instant start = firstSample(file);
+        Instant start = firstSample(file, eventName);
         String threadPrefix = args[1];
         String focus = args.length > 2 ? args[2] : null;
 
@@ -99,11 +100,11 @@ public class JfrProfile {
                 }
                 RecordedThread thread = event.getThread("sampledThread");
                 String threadName = thread == null || thread.getJavaName() == null ? "?" : thread.getJavaName();
-                threadGroups.merge(threadName.replaceAll("[-0-9]+$", ""), 1, Integer::sum);
                 double seconds = Duration.between(start, event.getStartTime()).toNanos() / 1e9;
                 if (seconds < from || seconds >= to) {
                     continue;
                 }
+                threadGroups.merge(threadName.replaceAll("[-0-9]+$", ""), 1, Integer::sum);
                 if (!threadName.startsWith(threadPrefix)) {
                     continue;
                 }
@@ -182,21 +183,21 @@ public class JfrProfile {
         }
     }
 
-    /** Start time of the earliest execution sample, the origin of {@code --from}, {@code --to} and buckets. */
-    static Instant firstSample(Path file)
+    /** Start time of the earliest sample of the given event type, the origin of {@code --from}, {@code --to} and buckets. */
+    static Instant firstSample(Path file, String eventName)
         throws IOException {
         Instant first = null;
         try (var recording = new RecordingFile(file)) {
             while (recording.hasMoreEvents()) {
                 RecordedEvent event = recording.readEvent();
-                if (event.getEventType().getName().equals("jdk.ExecutionSample")
+                if (event.getEventType().getName().equals(eventName)
                     && (first == null || event.getStartTime().isBefore(first))) {
                     first = event.getStartTime();
                 }
             }
         }
         if (first == null) {
-            throw new IllegalStateException("no jdk.ExecutionSample events in " + file);
+            throw new IllegalStateException("no " + eventName + " events in " + file);
         }
         return first;
     }
