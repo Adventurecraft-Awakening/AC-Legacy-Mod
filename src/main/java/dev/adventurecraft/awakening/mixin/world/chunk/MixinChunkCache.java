@@ -79,6 +79,11 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     /** Counts {@code tick()} calls, so it stands still while the game is paused. */
     @Unique private int cacheTicks;
 
+    /** A second centre whose surroundings the sweep leaves alone, such as a cutscene camera. */
+    @Unique private boolean hasKeepCentre;
+    @Unique private int keepX;
+    @Unique private int keepZ;
+
     @Shadow
     public abstract boolean save(boolean bl, ProgressListener arg);
 
@@ -158,6 +163,18 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     }
 
     @Override
+    public void ac$keepLoadedAround(int x, int z) {
+        this.hasKeepCentre = true;
+        this.keepX = x;
+        this.keepZ = z;
+    }
+
+    @Override
+    public void ac$stopKeepingLoadedAround() {
+        this.hasKeepCentre = false;
+    }
+
+    @Override
     public ChunkCacheStats ac$getStats() {
         int loadDistance = ((ExGameOptions) Minecraft.instance.options).ofChunkLoadDistance();
         int loaded = 0;
@@ -198,6 +215,12 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     @Unique
     private int distanceToCenter(int x, int z) {
         return Math.max(Math.abs(x - this.xCenter), Math.abs(z - this.yCenter));
+    }
+
+    @Unique
+    private boolean isNearKeepCentre(LevelChunk chunk, int maxDistance) {
+        return this.hasKeepCentre &&
+            Math.max(Math.abs(chunk.x - this.keepX), Math.abs(chunk.z - this.keepZ)) <= maxDistance;
     }
 
     @Unique
@@ -355,7 +378,8 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     /**
      * Evicts chunks further than the load distance (plus {@link #UNLOAD_MARGIN}) from the centre,
      * along either axis, once they have gone unused for {@link #SWEEP_MIN_AGE_TICKS}. Each tick it
-     * looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
+     * looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots. Chunks that far from the centre but
+     * within that distance of the keep centre ({@code ac$keepLoadedAround}) stay.
      * Queued tickets that far away are discarded at once, without that age: a render section
      * requests its chunks and reads them in the same frame, before any tick, so a ticket still
      * queued at the next tick was requested for nothing. An age would only keep loaded chunks
@@ -375,7 +399,9 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             if (chunk != null && chunk != this.emptyChunk) {
                 int distance = this.distanceToCenter(chunk);
                 int age = this.cacheTicks - ((ExChunk) chunk).ac$lastUsedTick();
-                if (distance > maxDistance && age >= SWEEP_MIN_AGE_TICKS) {
+                if (distance > maxDistance &&
+                    age >= SWEEP_MIN_AGE_TICKS &&
+                    !this.isNearKeepCentre(chunk, maxDistance)) {
                     this.evict(ci);
                     unloads++;
                 }

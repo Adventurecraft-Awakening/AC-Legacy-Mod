@@ -893,6 +893,18 @@ public abstract class MixinMinecraft implements ExMinecraft {
                 int chunkZ = Mth.floor(this.player.z) >> 4;
                 chunkCache.centerOn(chunkX, chunkZ);
             }
+            if (worldSource instanceof ExChunkCache cache) {
+                // A cutscene camera shows chunks that may be far from the player. The camera
+                // entity has the position of the last rendered frame.
+                if (this.cameraActive) {
+                    cache.ac$keepLoadedAround(
+                        Mth.floor(this.cutsceneCameraEntity.x) >> 4,
+                        Mth.floor(this.cutsceneCameraEntity.z) >> 4);
+                }
+                else {
+                    cache.ac$stopKeepingLoadedAround();
+                }
+            }
             // Bed safety leave
             if (this.player.isSleeping() && this.player.getSleepTimer() >= 100) {
                 if (((ExWorldProperties) this.level.levelData).getTimeRate() == 0) {

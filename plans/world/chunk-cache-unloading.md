@@ -56,7 +56,9 @@ Related bugs found on the way:
    that was loaded or fetched with `getChunk` less than 10 s (200 cache ticks) ago (stamped
    when `getChunk` switches chunks, not in `hasChunk`), so a chunk that something far from the
    player keeps reading (a cutscene camera, entities there) isn't evicted and reloaded every
-   tick; queued tickets are still discarded at once. After flying around
+   tick. While a cutscene camera is active, `MixinMinecraft.tick` also gives the cache a
+   keep centre at the camera's chunk, and the sweep leaves chunks within the same distance of
+   it alone. Queued tickets are still discarded at once. After flying around
    (2026-12-19): `W: 16507/65536, X: 0, Q: 1187, R: 1187, 1386MB`; `W:` is now about the
    load-distance square.
 3. **Cancel tickets outside the radius.** Drop `loadQueue` entries further than the margin.
