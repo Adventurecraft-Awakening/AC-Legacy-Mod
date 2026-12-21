@@ -1,10 +1,15 @@
 # Automatically build the project and run any configured tests for every push
-# and submitted pull request. This can help catch issues that only occur on
+# to main and every pull request. This can help catch issues that only occur on
 # certain platforms or Java versions, and provides a first line of defence
-# against bad commits.
+# against bad commits. Pushes to other branches build through their pull
+# request, so a branch with an open one is not built twice.
 
 name: build
-on: [pull_request, push, workflow_dispatch]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
