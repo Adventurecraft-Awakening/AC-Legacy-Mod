@@ -3,37 +3,37 @@
 ## Status (written end of 2026-12-16, updated 2026-12-17)
 
 **Committed 2026-12-16**, not yet tested in game as a whole:
-- 5d2d0e9c step 1 (defer `lightGap` until load; worked smoothly in game), 91fb2765 clone fix in
-  `ac$clone`. Step 1's `lightGap` replay was replaced on 2026-12-17 by dcc40af1 (chunk light is
+- Step 1 (defer `lightGap` until load; worked smoothly in game) and the clone fix in
+  `ac$clone`. Step 1's `lightGap` replay was replaced on 2026-12-17 (chunk light is
   flood-filled at generation and finished once decoration is done; see
   [../lighting/README.md](../lighting/README.md)).
-- 86e1f8a3 step 2: async source back on (ran under JFR for 241 s, no thread-check errors).
-- e0a1cd2d terrain types (AC Island / AC Infinite / Vanilla) on Create a Map. Vanilla saves a fresh
+- Step 2: async source back on (ran under JFR for 241 s, no thread-check errors).
+- Terrain types (AC Island / AC Infinite / Vanilla) on Create a Map. Vanilla saves a fresh
   `WorldGenProperties` (neutral noise factors) instead of the slider values, so `getHeights` needs
   no special case; `MixinDimension` is a plain `copyTo` again.
-- 2f20ee99 bedrock option for AC terrain (button right of the seed box).
-- 17d150f5 HUD `W: loaded/slots, Q: queued, R: ready, MB` line under `C:`.
-- 800bf49e no scheduled ticks during decoration (`ACMod.chunkIsDecorating` around `postProcess`,
+- Bedrock option for AC terrain (button right of the seed box).
+- HUD `W: loaded/slots, Q: queued, R: ready, MB` line under `C:`.
+- No scheduled ticks during decoration (`ACMod.chunkIsDecorating` around `postProcess`,
   checked in `ac$addToTickNextTick` after the `instaTick` branch). Like modern world generation:
   sand and gravel over caves stay floating. Nothing relies on tick scheduling during generation.
-  52c79547 (2026-12-17) then let `instaTick` run only liquid ticks: fire next to a lava spring
+  On 2026-12-17 `instaTick` was limited to liquid ticks: fire next to a lava spring
   recursed until the stack overflowed.
-- 63c57148 `TickNextTickData.hashCode` mixed with `HashCommon.mix` + `scripts/TickHashCheck.java`.
+- `TickNextTickData.hashCode` mixed with `HashCommon.mix` + `scripts/TickHashCheck.java`.
   Synthetic: 92.9 vs 598 ns/entry at 4M (HashSet add+remove), same at ≤100k. **Not measured in game
-  since 800bf49e**; it may not be worth keeping: measure first.
+  since ticks stopped being scheduled during decoration**; it may not be worth keeping: measure first.
 
 **Next, in this order:**
 1. In-game check under JFR (`-PrunJvmArgs` below): new Vanilla map looks like b1.7.3; AC Island /
    Infinite unchanged; bedrock toggle; springs and lakes still flow; floating sand/gravel over caves
    expected; "Generating level" faster. From the recording: does `addToTickNextTick` still show up?
-   If not, decide whether to keep 63c57148.
+   If not, decide whether to keep the mixing hash.
 2. Tick sets: linked sets are not wanted; the idea is per-region array-based sets. Bench (TickHashCheck):
    with the new hash, `HashSet` beats `ObjectOpenHashSet` at ≥100k (load 0.5 nearly closes it);
    `LongOpenHashSet` of packed keys wins at 1k–10k (11.6 vs 16.1, 17.3 vs 19.6 ns), loses at ≥1M
    (fastutil shrinks on remove: guess, untested; pre-size to check). Bench adds then removes in one
    order (favours HashSet node locality) and uses uniform positions (no chunk clustering). Per-region
-   only pays if the time-ordered `TreeSet` moves per region too. After 800bf49e the sets may be small
-   anyway: count them first (HUD line, ~3 lines).
+   only pays if the time-ordered `TreeSet` moves per region too. Now that ticks aren't scheduled during
+   decoration the sets may be small anyway: count them first (HUD line, ~3 lines).
 3. Spawn search fix (~25 lines): pass Create a Map's `WorldGenProperties` through `getWorld` →
    `ExWorld.createWorld` → `initWorld`, copy before `createLevelSource` when the world is new; drop
    the GUI's field copying and `updateChunkProvider` (only caller). Today the spawn is found with
@@ -69,7 +69,7 @@ radius of 12 is populated. A race would show as whole wrong 16×16 chunks. Two o
 Not proven: no chunk was regenerated and compared. A direct test would be a command that generates
 nearby chunks on the main thread and several times at once on the workers, then compares the raw
 blocks (~60 lines). The debug screen showed an older commit for that run only because
-`processResources` never rewrote `fabric.mod.json`; 79fb3464 fixed it.
+`processResources` never rewrote `fabric.mod.json` (the build now resolves the git info lazily).
 
 **Other open items:** `getTopSolidBlock` overwrite skips solid blocks from y=127 first (guess: roofed
 maps); `MixinDimension` casts `createRandomLevelSource`'s return value safely only because the HEAD inject cancels first;
@@ -116,8 +116,8 @@ Decorating chunk (x, z) writes into chunks x..x+1 × z..z+1, which is why FINAL 
 
 ## Steps, one commit each, cheapest first
 
-1. **Keep terrain generation away from the level** (~30 lines). **Done: 5d2d0e9c**; the light
-   part below was replaced by dcc40af1.
+1. **Keep terrain generation away from the level** (~30 lines). **Done**; the light
+   part below was replaced by the commit "Light new chunks once world generation is done with them".
    `hasChunk` became an `@Overwrite` so the check allocates no callback; flag is
    `--checkChunkThreads`, on in `runClient`.
    - Inject at the head of `LevelChunk.lightGap` (cancellable). While `!loaded`, record

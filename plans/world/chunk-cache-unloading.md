@@ -94,7 +94,7 @@ Related bugs found on the way:
   loads again; borders are reconciled on load. Check that unloading in the middle of the
   3×3 `finishLightAround` neighbourhood doesn't leave chunks pending forever at the edge.
 - **Saving:** every unload goes through the async save queue; `flush()` on exit must still
-  wait for all of them (fixed in a0a23f38).
+  wait for all of them (the save queue deadlock in `AsyncMcRegionChunkStorage` is fixed).
 - **Rendering:** render chunks only read through `level.getChunk` while meshing; make sure
   nothing keeps a reference to an unloaded `LevelChunk`.
 
