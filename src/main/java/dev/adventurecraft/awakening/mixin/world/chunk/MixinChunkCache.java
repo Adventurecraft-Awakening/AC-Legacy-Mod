@@ -69,9 +69,9 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     /** Chunks the unload sweep evicts per tick at most, to spread out a backlog of saves. */
     @Unique private static final int SWEEP_UNLOADS_PER_TICK = 256;
     /**
-     * Ticks a chunk stays loaded before the sweep may evict it: 10 s at 20 ticks per second.
-     * Chunks that something far from the player still reads (a cutscene camera) are not
-     * evicted and reloaded on the very next tick.
+     * Ticks a chunk must go unused before the sweep may evict it: 10 s at 20 ticks per second.
+     * Chunks that something far from the player still reads (a cutscene camera, entities
+     * there) are not evicted and reloaded on the very next tick.
      */
     @Unique private static final int SWEEP_MIN_AGE_TICKS = 10 * 20;
 
@@ -280,8 +280,12 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         int ci = cx + cz * this.chunksWide;
         this.xLast = x;
         this.zLast = z;
-        this.last = this.chunks[ci];
-        return this.chunks[ci];
+        LevelChunk chunk = this.chunks[ci];
+        // Only here, where `last` missed: a chunk read again and again through the fast path above
+        // is the one the caller is busy with, and the next switch to another chunk stamps it.
+        ((ExChunk) chunk).ac$setLastUsedTick(this.cacheTicks);
+        this.last = chunk;
+        return chunk;
     }
 
     @Unique
@@ -303,7 +307,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         }
         LevelChunk newChunk = chunkTask.get();
         this.chunks[ci] = newChunk;
-        ((ExChunk) newChunk).ac$setLoadedAtTick(this.cacheTicks);
+        ((ExChunk) newChunk).ac$setLastUsedTick(this.cacheTicks);
         newChunk.lightLava();
         newChunk.load();
 
@@ -350,7 +354,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
     /**
      * Evicts chunks further than the load distance (plus {@link #UNLOAD_MARGIN}) from the centre,
-     * along either axis, once they have been loaded for {@link #SWEEP_MIN_AGE_TICKS}. Each tick it
+     * along either axis, once they have gone unused for {@link #SWEEP_MIN_AGE_TICKS}. Each tick it
      * looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
      * Queued tickets that far away are discarded at once, without that age: a render section
      * requests its chunks and reads them in the same frame, before any tick, so a ticket still
@@ -370,7 +374,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             LevelChunk chunk = chunks[ci];
             if (chunk != null && chunk != this.emptyChunk) {
                 int distance = this.distanceToCenter(chunk);
-                int age = this.cacheTicks - ((ExChunk) chunk).ac$loadedAtTick();
+                int age = this.cacheTicks - ((ExChunk) chunk).ac$lastUsedTick();
                 if (distance > maxDistance && age >= SWEEP_MIN_AGE_TICKS) {
                     this.evict(ci);
                     unloads++;

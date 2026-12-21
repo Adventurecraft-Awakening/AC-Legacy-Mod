@@ -53,9 +53,10 @@ Related bugs found on the way:
    *Done:* `sweepFarChunks` runs at the start of `ChunkCache.tick()`, looks at 4096 slots
    per tick and evicts at most 256, beyond load distance + 2. `putChunk` and the sweep share
    `evict`, which also clears `last` (the second related bug below). The sweep skips a chunk
-   loaded less than 10 s (200 cache ticks) ago, so a chunk that something far from the player
-   keeps reading (a cutscene camera) isn't evicted and reloaded every tick; queued tickets
-   are still discarded at once. After flying around
+   that was loaded or fetched with `getChunk` less than 10 s (200 cache ticks) ago (stamped
+   when `getChunk` switches chunks, not in `hasChunk`), so a chunk that something far from the
+   player keeps reading (a cutscene camera, entities there) isn't evicted and reloaded every
+   tick; queued tickets are still discarded at once. After flying around
    (2026-12-19): `W: 16507/65536, X: 0, Q: 1187, R: 1187, 1386MB`; `W:` is now about the
    load-distance square.
 3. **Cancel tickets outside the radius.** Drop `loadQueue` entries further than the margin.
