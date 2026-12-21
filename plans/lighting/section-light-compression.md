@@ -8,11 +8,13 @@ the block metadata layer, which is all 0 in 85% of sections.
 
 ## Status
 
-Steps 1, 2, 2b (meta) and 3 are done: `f30ec183` (census checks), `0d7eef38` (accessors),
-`7eb5cabd` (light in sections), `a51c25de` (meta in sections), `4723832a` and `b8827282` (mesh
-copy). Memory came out as the census predicted: chunk arrays went from 82,176 to 40,909 bytes per
-chunk, and the heap after a full GC from 1,228 to 698 MiB at 13,616 loaded chunks. Light reads
-(`DataLayer.get`) cost the same.
+Steps 1, 2, 2b (meta) and 3 are done (census checks, accessors, light in sections, meta in
+sections, mesh copy). Memory came out as the census predicted: chunk arrays went from 82,176 to
+40,909 bytes per chunk, and the heap after a full GC from 1,228 to 698 MiB at 13,616 loaded
+chunks. Light reads (`DataLayer.get`) cost the same.
+
+The census (`ChunkCensus`, `/chunkcensus`, `scripts/chunkcensus.sh`) and the light bench
+(`/lightbench`) behind the numbers below are temporary tools that are not part of these PRs.
 
 The mesh copy got slower with sections (2.3% → 13.0% of the main thread in a flight, details
 under step 2), which the plan did not expect. Step 3 made it as cheap as with flat arrays again
@@ -54,7 +56,7 @@ under step 2), which the plan did not expect. Step 3 made it as cheap as with fl
   - `MixinGameOptions.updateWaterOpacity` (clear water option): `Arrays.fill(chunk.skyLight.data, 0)`
     on every loaded chunk, then vanilla `recalcHeightmap`.
   - `AsyncMcRegionChunkStorage.save` clones the tag's `Data`, `SkyLight` and `BlockLight` arrays
-    (`LIVE_ARRAY_KEYS`, since `b6439046`), because `OldChunkStorage.save` put them in by
+    (`LIVE_ARRAY_KEYS`), because `OldChunkStorage.save` put them in by
     reference.
   - `ChunkCensus` reads all three arrays.
   - `ChunkLight` writes through its own scratch: it unpacks into a byte per block, spreads, and
@@ -66,7 +68,7 @@ under step 2), which the plan did not expect. Step 3 made it as cheap as with fl
 
 ## Census
 
-`scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64` (`ChunkCensus`, `ddd7abf3`). Render
+`scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64` (`ChunkCensus`). Render
 distance 124 (the dev option), flying along +x at 20 blocks/s, censuses over the loaded chunks
 within 64 chunks. Light counts skip light-pending chunks (4–5%).
 
@@ -199,12 +201,12 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
   (`java scripts/JfrProfile.java --from=20 --to=120 <jfr> main`), which leaves out world load
   and the census at the end. About 18k main samples each.
 
-0. **Done, `f30ec183`: census checks.** The census also logs the loaded chunks' array bytes
+0. **Done: census checks.** The census also logs the loaded chunks' array bytes
    per chunk (the `W:` count) and the heap after a full GC, times `LevelChunk.getBrightness`
    over every block (both layers, best of 3), and with `ac.chunkcensus.roundTrip` saves each
    censused chunk to NBT bytes through `OldChunkStorage.save`, loads it back through
    `OldChunkStorage.load` and compares meta and light block by block.
-1. **Done, `0d7eef38`: accessors, flat arrays kept.** As planned, with these differences:
+1. **Done: accessors, flat arrays kept.** As planned, with these differences:
    - `ChunkLight.flatScratch()` holds the two per-thread flat arrays. A static field in
      `MixinChunk` broke the game: with a static initializer in the mixin, Mixin stopped merging
      `MixinChunk`'s instance field initializers into `LevelChunk`'s constructor, so
@@ -217,7 +219,7 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      `MixinWorldManager` names the field). `/lightbench` 0 mismatching. No-flight census rows,
      both maps, the same as before; sky and block bytes per chunk within 1. Round trip 0
      mismatching of 13.5k chunks on both maps.
-2. **Done, `7eb5cabd`: light in sections.** `NibbleSections` (a plain class) does the
+2. **Done: light in sections.** `NibbleSections` (a plain class) does the
    flat-to-section conversions, one `long` per column of a section; `MixinDataLayer` holds
    `byte[][] sections` and `int uniform`. Meta stayed fully expanded in this commit, to measure
    light alone. `isValid` returns true. A layer built from a byte array of the wrong length
@@ -240,7 +242,7 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      one `System.arraycopy` of 10 bytes per column; the extra cost is the calls, and
      `ac$copyColumn` itself is 45% self time. The design's assumption that repeating uniform runs
      would make this cheaper was wrong.
-2b. **Done, `a51c25de`: meta in sections** (the user's decision): no forced expansion.
+2b. **Done: meta in sections** (the user's decision): no forced expansion.
    - **Checks:** no-flight census meta rows unchanged on both maps; round trip 0 mismatching.
    - **Memory:** 54,857 → 40,909 bytes per chunk (meta 16,384 → 2,436; the census predicted
      2,441); heap after a full GC 874 → 698 MiB (World 1 884 → 696 MiB).
@@ -249,20 +251,21 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      writes outside decoration expanded 92. Most writes put 0 into an all-0 section.
    - **Time:** `LevelChunk.getData` 0.0 → 0.1%, `DataLayer.get` 0.3 → 0.4%. `getDataColumn`
      10.8 → 13.0%, now mostly `NibbleBuffer.repeat` (2.2 → 4.8%) for the uniform meta runs.
-3. **Done, `4723832a` and `b8827282`: the mesh copy is as cheap as with flat arrays again.**
-   Shares of main-thread samples (20 to 120 s) in the flight described above, each build flown
-   once:
+3. **Done: the mesh copy is as cheap as with flat arrays again.** Two commits, "Copy mesh light
+   and meta section by section" and "Write the mesh copy's section runs as whole bytes". Shares
+   of main-thread samples (20 to 120 s) in the flight described above, each build flown once:
 
    | build | light and meta copy | `LevelRegion.read` |
    |---|---|---|
    | flat arrays (before step 2) | 2.3% | 19.6% |
    | sections, per column (step 2b) | 12.9% | 28.7% |
-   | per section, `repeat`/`put` per column (`4723832a`) | 7.2% | 24.5% |
-   | per section, whole bytes (`b8827282`) | 2.4% | 18.2% |
+   | per section, `repeat`/`put` per column (first commit) | 7.2% | 24.5% |
+   | per section, whole bytes (second commit) | 2.4% | 18.2% |
 
    The copy is `getDataColumn` in the first two rows and `LevelRegion.readLayer` in the others.
    The flat-array row is from the flights of step 2; the others were flown for this step. The
-   last build also has `239ffd3d` (generation sky light, on the worker thread).
+   last build also has "Skip vanilla's column sky light for chunks not loaded yet" (generation
+   sky light, on the worker thread).
    `LevelRegion.read` is mostly `Level.getChunk` (generation and decoration on the spot), which
    varies between flights by a few points.
    - **Where the time went** (by line, step 2b): in `ac$copyColumn`, 59% self, 33% in
@@ -272,15 +275,15 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      call with its own section lookup, buffer position checks and an `Arrays.fill` or
      `System.arraycopy` of 1 or 8 bytes. After the first fix each run cost about as much as a
      whole flat column did.
-   - **`4723832a`: per section.** `LevelRegion.read` copies each layer of a chunk slice through
+   - **Per section.** `LevelRegion.read` copies each layer of a chunk slice through
      `ExDataLayer.ac$copyColumns`, which looks each section up once and then fills or copies
      every column's part of it; heights outside 0–127 are filled per column in `readLayer`.
-   - **`b8827282`: whole bytes.** Where every run is whole bytes of the buffer (always, for the
+   - **Whole bytes.** Where every run is whole bytes of the buffer (always, for the
      mesh copy), `NibbleSections.copyColumns` writes into the buffer's array directly: a uniform
      run is one byte or one `long` of its value, an expanded one a byte or a `long` copied from the
      section's column. Other alignments keep the `NibbleBuffer` path.
    - **Not kept:** a short-run path in `HeapNibbleBuffer.repeat` (a byte loop instead of
-     `Arrays.fill`, without `position()`), tried after `4723832a`: 7.2 → 7.7%, no gain.
+     `Arrays.fill`, without `position()`), tried after the per-section commit: 7.2 → 7.7%, no gain.
    - **Not needed:** reading meshes from an aligned height. The reads are already byte-aligned,
      and 20 heights cross three sections from any start.
    - **Checks:** a temporary check read every region a second time and compared each block id,
@@ -290,9 +293,9 @@ Measurements below use `scripts/chunkcensus.sh` with `-Dac.chunkcensus.radius=64
      chunk, and decoration writes into neighbours whose columns that read already copied, so a
      region can hold slightly stale blocks and light (as before this plan; a guess, not checked:
      those writes mark the section dirty, so its next rebuild picks them up). After
-     `b8827282`: no-flight census round trip 0 mismatching of 13,546 chunks (both censuses),
-     `/lightbench` 0 mismatching in 3 runs.
-   - **Found on the way, done in `25cc750e`:** with the debug screen open, the `W:` line's
+     the whole-bytes commit: no-flight census round trip 0 mismatching of 13,546 chunks (both
+     censuses), `/lightbench` 0 mismatching in 3 runs.
+   - **Found on the way, fixed:** with the debug screen open, the `W:` line's
      `chunkArrayBytes` walked every loaded chunk's sections four times a second (it read
      `data.length` before step 2): 3.0% of main in the step 2b flight. Each layer now counts its
      expanded sections where they change; the line is 0.1% of main. A temporary check compared
@@ -362,12 +365,14 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
 
 ## Possible follow-ups
 
-- **Done, `a7855602`: recompress after the clear water toggle.** The toggle's relight is not
+- **Done: recompress after the clear water toggle** (since removed; see below). The clear water
+  steps in this list landed as one commit, "Relight every loaded chunk with ChunkLight when
+  clear water is toggled". The toggle's relight is not
   done in one call: `recalcHeightmap` writes each column's sky light at once, through `set`, and
   `lightGap` queues light updates for the spread, which `Level.updateLights` works through over
   the next frames. So the toggle hands its chunks to the level, and `updateLights` does an
   `ac$copyFlat`/`ac$setFlat` round trip on each once it finds the queue empty. Before it, the
-  toggle relit only chunk coordinates -512 to 511 (`f49052b9`: now every loaded chunk). The
+  toggle relit only chunk coordinates -512 to 511 (now every loaded chunk). The
   census can toggle clear water between runs (`-Dac.chunkcensus.toggleClearWater=true`).
   - **Checks**, no-flight censuses on a copy of the new-world save, toggling on after the first
     and off after the second (1 min apart): the round trip has 0 mismatching in all three, and
@@ -377,7 +382,7 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
     recompress 40,898 → 45,947 → 46,228. The recompress takes 50–68 ms on the main thread for
     12–14k chunks, once per toggle, and takes the relit chunks' sky light from about 9,200 to
     3,400 bytes per chunk.
-  - **Finding, fixed in `6cabbd2f`:** the toggle's relight (vanilla's column walk and light gaps)
+  - **Finding, fixed:** the toggle's relight (vanilla's column walk and light gaps)
     didn't give a fresh load's light: after toggling on and off, 7,060 of 13,050 chunks had other
     sky light than before (6,866 of 12,404 without the recompress, so not the storage), sky light
     stayed below `ChunkLight.finish` in 2.7M blocks of 6,374 chunks, and block light through
@@ -406,8 +411,8 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
       light too dark), 555–574 + 357 ms now.
     - **The recompress is now nearly a no-op**: the relit layers come compressed from
       `ac$setFlat`, and the light updates across borders take sky light from 3,435 to 3,434
-      bytes per chunk. It cost 19–30 ms per toggle and was removed in `0ebf407d`.
-- **Done, `239ffd3d`: skip vanilla's column walk during generation.** A `@Redirect` of
+      bytes per chunk. It cost 19–30 ms per toggle and was removed again.
+- **Done: skip vanilla's column walk during generation.** A `@Redirect` of
   `recalcHeightmap`'s `hasCeiling` read skips it while the chunk is not loaded;
   `spreadSkyLightBeforeLoad` replaces the whole layer right after, and `ChunkLight.sky` never
   reads the layer.
