@@ -176,7 +176,8 @@ format. Changing the saved format is a later, separate step.
      main-thread ms per second for `LevelRegion.read`, `LevelChunk.getTile`, `Level.getTile`,
      `OreFeature.place` and `ac$finishLight`: the baseline for step 4.
    - **Decides:** open questions 1 and 5, and how much of the copy step 4 can remove.
-   - **Results** (census `ddd7abf3`, run with `scripts/chunkcensus.sh` on a new world: render
+   - **Results** (the census is a temporary tool that is not part of these PRs; run with
+     `scripts/chunkcensus.sh` on a new world: render
      distance 124, chunks within 64 counted, 9,526 chunks after 4 min; a second map with
      Vanilla terrain agreed within a point). Light results are in
      [section-light-compression.md](../lighting/section-light-compression.md).
