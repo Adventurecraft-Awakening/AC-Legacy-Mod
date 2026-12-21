@@ -7,6 +7,7 @@ import org.lwjgl.system.jni.JNINativeInterface;
 
 import javax.annotation.WillNotClose;
 import java.io.IOException;
+import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.channels.WritableByteChannel;
 
@@ -89,6 +90,8 @@ public final class ImageWriter {
         }
         finally {
             JNINativeInterface.DeleteGlobalRef(user);
+            // stb reads the pixels through a raw address: keep their buffer from being freed meanwhile.
+            Reference.reachabilityFence(pixels);
         }
     }
 
