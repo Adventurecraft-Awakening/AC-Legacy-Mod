@@ -52,7 +52,10 @@ queue is mostly the border updates (a guess; step 1 checks it).
   queues up to six one-block boxes, including the one its light came from; each changed block
   marks render chunks dirty on its own.
 - **Overflow.** A big enough change drops all pending light.
-- **Edits and new chunks disagree** on light through non-air blocks (the `min` above).
+- **Edits and new chunks disagreed** on light through non-air blocks while
+  `updateLightIfOtherThan` took the min. Fixed by "Take the larger of light and emission in
+  updateLightIfOtherThan". Open: AC maps' stored light near water, glass and leaves may differ
+  from what edits now produce; untested in game.
 
 ## Plan, cheapest first
 
@@ -114,8 +117,9 @@ queue is mostly the border updates (a guess; step 1 checks it).
      with the queue today.
    - With all changes inside the centre chunk and light consistent, nothing reaches past the
      3×3 window. Count entries that would leave it (debug counter on the `L:` line); expected 0.
-   - The engine follows vanilla's rule, so light now passes into water, glass and leaves on
-     edits too (the `min` above). Ask before this step whether AC maps rely on today's behaviour.
+   - The engine follows vanilla's rule, as `updateLightIfOtherThan` already does (done in "Take
+     the larger of light and emission in updateLightIfOtherThan"), so edits light water, glass
+     and leaves as they do today.
    - Keep `Level.updateLight` working for the remaining callers.
 4. **Retire `LightUpdate` (~80 lines).** Remaining callers of `Level.updateLight`:
    `recalcHeight` and `lightGap` (now bypassed in `setTileAndData`), `doPostLoad`'s
