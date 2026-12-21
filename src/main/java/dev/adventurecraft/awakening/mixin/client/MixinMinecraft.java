@@ -768,8 +768,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         if (this.player != null) {
             ChunkSource worldSource = this.level.getChunkSource();
             if (worldSource instanceof ChunkCache chunkCache) {
-                int chunkX = Mth.floor((float) ((int) this.player.x)) >> 4;
-                int chunkZ = Mth.floor((float) ((int) this.player.z)) >> 4;
+                int chunkX = Mth.floor(this.player.x) >> 4;
+                int chunkZ = Mth.floor(this.player.z) >> 4;
                 chunkCache.centerOn(chunkX, chunkZ);
             }
             // Bed safety leave
