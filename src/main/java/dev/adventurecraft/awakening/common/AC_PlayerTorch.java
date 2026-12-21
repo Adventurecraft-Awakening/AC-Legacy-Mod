@@ -16,6 +16,8 @@ public class AC_PlayerTorch {
     static int iX;
     static int iY;
     static int iZ;
+    /// Whether the cache for the current position holds any light.
+    static boolean cacheLit;
 
     final static float moveThreshold = 0.05F;
     final static int torchBrightness = 15;
@@ -48,6 +50,8 @@ public class AC_PlayerTorch {
         float dZ = Math.abs(z - posZ);
         if ((dX > moveThreshold || dY > moveThreshold || dZ > moveThreshold) &&
             (int) world.getTime() % updateRate == 0L) {
+            // Sections lit at the old position keep their bright mesh unless they are rebuilt.
+            markCachedAreaDirty(world);
             posX = x;
             posY = y;
             posZ = z;
@@ -75,11 +79,21 @@ public class AC_PlayerTorch {
         return 0.0F;
     }
 
+    private static void markCachedAreaDirty(Level world) {
+        if (!cacheLit) {
+            return;
+        }
+        world.setTilesDirty(
+            iX - torchBrightness, iY - torchBrightness, iZ - torchBrightness,
+            iX + torchBrightness, iY + torchBrightness, iZ + torchBrightness);
+    }
+
     private static void markBlocksDirty(Level world) {
         float baseX = (posX - (float) iX) - 0.5f;
         float baseY = (posY - (float) iY) - 0.5f;
         float baseZ = (posZ - (float) iZ) - 0.5f;
         int index = 0;
+        boolean anyLit = false;
 
         final int range = torchBrightness;
         final float emission = torchBrightness;
@@ -113,11 +127,13 @@ public class AC_PlayerTorch {
                                 world.sendTileUpdated(x, y, z);
                             }
                             result = emission - light;
+                            anyLit |= result > 0.0F;
                         }
                     }
                     cache[index++] = result;
                 }
             }
         }
+        cacheLit = anyLit;
     }
 }
