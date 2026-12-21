@@ -54,11 +54,12 @@ chunk loads. That part belongs to
 [the breadth-first light engine](breadth-first-light-engine.md) step 2, not this plan.
 
 Earlier: 220–240 µs per chunk on 2026-12-17 from a temporary timing line, before the emission
-table (`90e2056c`).
+table.
 
 ## Plan A: cheaper, on the main thread
 
 Each step's output must be bit-identical to the old code's; the bench in step 1 checks that.
+The bench is a temporary tool that is not part of these PRs.
 Steps 1–4 are done (2026-12-20). The numbers come from `scripts/lightbench.sh "New World"
 -Dac.lightbench.runs=3 -Dac.lightbench.radius=64`: a new Vanilla-terrain save, render distance
 124, 30 s of flight along +x, then three benches 20 s apart over the 9.5–12k finished chunks
@@ -79,10 +80,10 @@ positional light counts as 0. If `finish` was the other 90.8%, `ac$finishLight` 
 9.4% to about 5.6% of main (a guess; step 5's flight measures it).
 
 1. **Done: `ChunkLight.finish` and a bench.**
-   - **1a (kept), `c7e6e0fe`:** `ChunkLight.finish(blocks, heightMap, emission, positional,
-     sky, skyLight, blockLight)` with a nested `PositionalLight`. `59856e58` moved the emission
-     table to `ChunkLight.emissionTable()` as well, so the bench can build it.
-   - **1b (temporary), `f6f68a40` and `3e3e7116`:** `ChunkLightReference` (a copy of
+   - **1a (kept):** `ChunkLight.finish(blocks, heightMap, emission, positional,
+     sky, skyLight, blockLight)` with a nested `PositionalLight`. The emission
+     table moved to `ChunkLight.emissionTable()` as well, so the bench can build it.
+   - **1b (temporary, not part of these PRs):** `ChunkLightReference` (a copy of
      `ChunkLight` as of 1a), `ChunkLightBench`, `/lightbench [rounds]` in `ServerCommands`, a
      `ChunkLightBench.autoTick` call at the top of `MixinMinecraft.tick`, and
      `scripts/lightbench.sh`. The bench recomputes each chunk's heightmap as
@@ -92,18 +93,16 @@ positional light counts as 0. If `finish` was the other 90.8%, `ac$finishLight` 
      every edited chunk mismatch, so the check catches that case.
      `scripts/lightbench.sh <template map> [-D…]` runs it with nobody at the keyboard: it
      creates map and save `lightbench` (from the template's `level.dat`), flies, logs
-     `lightbench:` lines and stops the game. Revert `3e3e7116` and `f6f68a40` once step 5 is
-     measured (the map `maps/lightbench` and save `run/saves/lightbench` are leftovers to
-     delete then).
-2. **Done, `c4ef2c5a`: `ChunkLight.sky(blocks, heightMap, skyLight)`.** It replaces
+     `lightbench:` lines and stops the game. It goes away once step 5 is measured.
+2. **Done: `ChunkLight.sky(blocks, heightMap, skyLight)`.** It replaces
    `columnSky` and the sky `spread`. Per column, an `Arrays.fill` of 15 from `max(h, 1)` up,
    then the walk down from `h - 1`; a column with a non-clear block at y 127 walks from the
    top. Then seeds, fill and pack, without the unpack.
-3. **Done, `66dfe6c4`: seeds only where sky light can move** (`seedSky`; the reasoning is its
+3. **Done: seeds only where sky light can move** (`seedSky`; the reasoning is its
    comment). One correction to the plan: y 1 needs a seed when `h <= 1`, not only `h == 0`.
    The walk never lights y 0, so with `h == 1` and a block at y 0 that lets light through
    (leaves, say), y 1 is what raises it.
-4. **Done, `ad74ae3b`: `ChunkLight.block`.** Emitters go straight into the scratch and the
+4. **Done: `ChunkLight.block`.** Emitters go straight into the scratch and the
    queue; a chunk with no emitters zeroes its block light. `setNibble` had no callers left
    and is gone.
 5. **Measure, then decide on part B.** Bench numbers are above. Still to do: record a JFR
@@ -112,23 +111,23 @@ positional light counts as 0. If `finish` was the other 90.8%, `ac$finishLight` 
 
 Done alongside plan A:
 
-- **`6e991a11`:** `spreadSkyLightBeforeLoad` (generation, worker threads) uses
+- **Generation:** `spreadSkyLightBeforeLoad` (generation, worker threads) uses
   `ChunkLight.sky`. `recalcHeightmap` has just written the column light into an empty
   layer, so the result is the same: 11,000 generated chunks matched a temporary in-game
-  comparison against the old path. Not timed. `52657979` then dropped `ChunkLight.spread`,
-  which had no callers left.
-- **`2f01682e`:** `recalcHeightOnly` (light-pending `setTileAndData`) no longer keeps
+  comparison against the old path. Not timed. `ChunkLight.spread` then had no callers left
+  and was dropped.
+- **`recalcHeightOnly`** (light-pending `setTileAndData`) no longer keeps
   `minHeight`. Nothing reads `LevelChunk.minHeight` (vanilla or mod), and chunks loaded from
   disk never had it set. The full rescan was about a quarter of `setTileAndData`.
 - **Heightmap off-by-one at y 127 fixed, then `recalcHeightmapOnly` dropped from
   `ac$finishLight`.** `recalcHeightmapOnly` and `recalcHeightmap` scanned from y 127 and never
   looked at block 127, while `recalcHeight` gives such a column 128. In a first check, 30 of
-  17,000 pending chunks had a heightmap the call would change. `b92027bf` starts the scans at
+  17,000 pending chunks had a heightmap the call would change. The scans now start at
   128 (removing the dark band under a block at y 127; generation changes in those rare columns,
-  since decoration reads the heightmap). `78cbdc7d` first clamps `MapItem.update`'s heightmap
-  read, the one reader that indexed the chunk array at the height. After the fix, the check
-  found 0 of 14,000 differing, and `42f9fa9f` replaced the call with `markUnsaved()`.
-  `a4606fd0` then seeds the sky from the heightmap alone (no `skyTop`, no clip to the highest
+  since decoration reads the heightmap). `MapItem.update`'s heightmap read is clamped first,
+  the one reader that indexed the chunk array at the height. After the fix, the check
+  found 0 of 14,000 differing, and the call was replaced with `markUnsaved()`.
+  The sky is then seeded from the heightmap alone (no `skyTop`, no clip to the highest
   column). That clip also kept y 0 dark in a chunk open down to y 1 or 0 everywhere; that
   corner is now lit. The bench reference gets the fixed heightmap and still matches bit for
   bit: 0 mismatching, 68.0–69.1 vs 37.1–37.9 µs/chunk.
@@ -247,5 +246,6 @@ touched per column and `Arrays.fill` the rest; skip vanilla's own column walk in
   and summarized with `java scripts/JfrProfile.java --buckets=20 <jfr> main 'ac$finishLight'`.
   Sample counts are not milliseconds (JFR samples a few threads per period), so compare shares
   of main between flights of the same length over new terrain.
-- The 2026-12-17 per-chunk timing came from `0dd07a1f` (removed in `07ddaf67`); the bench
+- The 2026-12-17 per-chunk timing came from a temporary diagnostic that is not part of these
+  PRs; the bench
   replaces it.

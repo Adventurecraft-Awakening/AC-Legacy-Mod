@@ -27,14 +27,15 @@ finished chunks, which only ever add light and are most of the queue's work toda
   far side of the box (the loop reaches the others).
 - **`updateLightIfOtherThan`** (`MixinWorld`) queues a one-block box if the neighbour's stored
   light differs from the value given: 15 if it's sky-lit, and for block light
-  `max(value, getBlockLightValue)`, as in vanilla. AC took the min until `e082fcb6`, so a dark
+  `max(value, getBlockLightValue)`, as in vanilla. AC took the min until the commit "Take the
+  larger of light and emission in updateLightIfOtherThan", so a dark
   water, glass or leaves block next to a new light was never queued and light from edits
   didn't pass into it. Check in game: torch next to water in a dark cave.
 - **Overflow:** past 1,000,000 queued boxes the whole queue is dropped and counted (`LD:` on
   the debug screen), which leaves wrong light behind.
 - **Storage:** `DataLayer` nibble arrays (two 4-bit values per byte, `public final byte[]`).
   Mesh building copies them on the main thread (`LevelRegion.read`). Chunk saves build their tag
-  on the main thread and copy the arrays (`b6439046`); the worker only writes it.
+  on the main thread and copy the arrays; the worker only writes it.
 
 **Cost.** JFR 2026-12-19 (new world, render distance 64, flying): `LightUpdate.update` is
 6.5% of main-thread samples, 6–9% per 20 s. Its callees: `updateLightIfOtherThan` 28%,
@@ -59,9 +60,9 @@ queue is mostly the border updates (a guess; step 1 checks it).
 
 ## Plan, cheapest first
 
-1. **Count where queued light comes from (temporary, ~40 lines, reverted after).** Bring back
-   `LightUpdateStats` from `0dd07a1f` (`git show 0dd07a1f -- <path>`; a plain revert of
-   `07ddaf67` conflicts with later changes) with sources: finish borders, load borders,
+1. **Count where queued light comes from (temporary, ~40 lines, reverted after).** Write a
+   `LightUpdateStats` (the light update diagnostics tried earlier are not part of these PRs)
+   with sources: finish borders, load borders,
    `setTileAndData`, `lightGap`, other. Fly 2 minutes over new terrain at render distance 64
    and note boxes and volume per source per 10 s in this plan. If the borders are most of it,
    step 2 is worth doing on its own.
