@@ -1226,6 +1226,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                     box.inView = false;
                     for (Chunk viz : box.sections) {
                         viz.visible = false;
+                        viz.occlusion_querying = false;
                         viz.occlusion_visible = true;
                         ((ExClass_66) viz).ac$setInFrustumFully(false);
                     }
