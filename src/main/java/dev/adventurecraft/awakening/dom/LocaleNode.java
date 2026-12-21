@@ -121,7 +121,6 @@ public class LocaleNode implements Node {
         if (lang == this.decomposedWith) {
             return;
         }
-        this.decomposedWith = lang;
         var exLang = ((ExTranslationStorage) lang);
         String value = this.fallback != null ? exLang.getOr(this.key, this.fallback) : lang.get(this.key);
         try {
@@ -132,6 +131,8 @@ public class LocaleNode implements Node {
         catch (LocaleFormatException ex) {
             this.decomposedNodes = ImmutableList.of(Node.text(value));
         }
+        // Last, so a thread that sees the new language does not walk stale nodes (the fields are not volatile).
+        this.decomposedWith = lang;
     }
 
     private void decomposeTemplate(String template, Consumer<Node> consumer) {
