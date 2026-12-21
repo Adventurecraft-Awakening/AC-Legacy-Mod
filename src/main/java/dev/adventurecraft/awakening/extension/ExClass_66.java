@@ -22,6 +22,13 @@ public interface ExClass_66 {
      */
     boolean ac$acceptBuild(int build);
 
+    /**
+     * Returns whether a chunk whose build threw should be marked dirty to be built again. It should not if
+     * a newer build was already started, the chunk was reset (moved or deleted) after the build started, or
+     * the last few builds in a row failed too: that chunk stays as it is until a block change dirties it.
+     */
+    boolean ac$retryFailedBuild(int build);
+
     void ac$readWorldData(ChunkBuilder builder);
 
     void ac$generateMesh(ChunkBuilder builder);

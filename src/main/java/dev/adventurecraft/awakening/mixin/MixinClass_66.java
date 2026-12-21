@@ -79,6 +79,10 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Unique private int lastStartedBuild;
     /** Finished builds numbered below this are dropped. */
     @Unique private int oldestAcceptedBuild;
+    /** Builds in a row that threw, reset by an accepted build or by {@code reset}. */
+    @Unique private int failedBuilds;
+    /** Automatic rebuilds after failed builds, per run of failures; a build that fails every time must not retry forever. */
+    @Unique private static final int MAX_BUILD_RETRIES = 3;
 
     @Shadow
     public abstract void setDirty();
@@ -146,6 +150,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
         this.deleteBuffers();
         // Builds still in flight were made for the old position (or a deleted chunk).
         this.oldestAcceptedBuild = this.lastStartedBuild + 1;
+        this.failedBuilds = 0;
 
         if (!this.tileEntitySet.isEmpty()) {
             this.globalRenderableTileEntities.removeAll(this.tileEntitySet);
@@ -170,6 +175,22 @@ public abstract class MixinClass_66 implements ExClass_66 {
         }
         // An older build that finishes later must not replace this one.
         this.oldestAcceptedBuild = build + 1;
+        this.failedBuilds = 0;
+        return true;
+    }
+
+    @Override
+    public boolean ac$retryFailedBuild(int build) {
+        if (build != this.lastStartedBuild || build < this.oldestAcceptedBuild) {
+            return false;
+        }
+        if (this.failedBuilds >= MAX_BUILD_RETRIES) {
+            // The failure itself was logged on the worker; say that the chunk is not rebuilt automatically anymore.
+            ACMod.LOGGER.error("Giving up on rebuilding the mesh of chunk at {} {} {} after {} failed builds in a row",
+                this.x, this.y, this.z, this.failedBuilds + 1);
+            return false;
+        }
+        ++this.failedBuilds;
         return true;
     }
 

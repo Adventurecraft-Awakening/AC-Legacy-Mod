@@ -7,6 +7,7 @@ import dev.adventurecraft.awakening.client.gl.GLBufferTarget;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilder;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilderEntry;
+import dev.adventurecraft.awakening.client.renderer.FailedChunkBuild;
 import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.entity.AC_Particle;
@@ -133,6 +134,8 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Unique private final AtomicInteger meshTasks = new AtomicInteger();
     @Unique private static final int MAX_MESH_TASKS = 4 * Math.max(1, Runtime.getRuntime().availableProcessors());
     @Unique private final Queue<ChunkBuilderEntry> completionList = new ConcurrentLinkedQueue<>();
+    /** Builds that threw on a worker, for the main thread to mark their chunks dirty again. */
+    @Unique private final Queue<FailedChunkBuild> failedBuilds = new ConcurrentLinkedQueue<>();
 
     @Unique private final Queue<ChunkBuilder> builderPool = new ConcurrentLinkedQueue<>();
 
@@ -796,6 +799,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         // TODO: build+upload nearby chunks here (yes, on main thread)
 
+        this.requeueFailedBuilds();
         this.pendingChunks.addAll(this.dirtyChunks);
         this.dirtyChunks.clear();
         int freeTasks = MAX_MESH_TASKS - this.meshTasks.get();
@@ -852,6 +856,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                         e.addSuppressed(discardError);
                     }
                     this.meshTasks.decrementAndGet();
+                    this.failedBuilds.add(new FailedChunkBuild(viz, build));
                     throw e;
                 }
                 this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz, build));
@@ -930,6 +935,22 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             b = new ChunkBuilder();
         }
         return b;
+    }
+
+    /**
+     * Marks the chunks whose build threw dirty again, so they are rebuilt, unless a newer build or a
+     * block change already took over (see {@link ExClass_66#ac$retryFailedBuild}).
+     */
+    @Unique
+    private void requeueFailedBuilds() {
+        FailedChunkBuild failed;
+        while ((failed = this.failedBuilds.poll()) != null) {
+            var viz = failed.chunk();
+            if (((ExClass_66) viz).ac$retryFailedBuild(failed.build()) && !viz.dirty) {
+                viz.setDirty();
+                this.dirtyChunks.add(viz);
+            }
+        }
     }
 
     /** Time per frame spent uploading finished meshes, unless forced; the rest wait for the next frame. */
