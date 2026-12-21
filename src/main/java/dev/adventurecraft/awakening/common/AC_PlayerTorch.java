@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 
@@ -55,9 +56,9 @@ public class AC_PlayerTorch {
             posX = x;
             posY = y;
             posZ = z;
-            iX = (int) posX;
-            iY = (int) posY;
-            iZ = (int) posZ;
+            iX = Mth.floor(posX);
+            iY = Mth.floor(posY);
+            iZ = Mth.floor(posZ);
             markBlocksDirty(world);
         }
     }
