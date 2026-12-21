@@ -20,6 +20,11 @@ public interface ExChunk extends AC_LevelSource {
 
     void setLastUpdated(long value);
 
+    /** The chunk cache's tick count when the chunk was put into the cache. */
+    int ac$loadedAtTick();
+
+    void ac$setLoadedAtTick(int tick);
+
     int getLightUpdateHash(int x, int y, int z);
 
     void updateLightHash();

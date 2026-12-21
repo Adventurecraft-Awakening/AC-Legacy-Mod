@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.mixin.world.chunk;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
+import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import dev.adventurecraft.awakening.util.MathF;
@@ -67,8 +68,16 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     @Unique private static final int SWEEP_SLOTS_PER_TICK = 4096;
     /** Chunks the unload sweep evicts per tick at most, to spread out a backlog of saves. */
     @Unique private static final int SWEEP_UNLOADS_PER_TICK = 256;
+    /**
+     * Ticks a chunk stays loaded before the sweep may evict it: 10 s at 20 ticks per second.
+     * Chunks that something far from the player still reads (a cutscene camera) are not
+     * evicted and reloaded on the very next tick.
+     */
+    @Unique private static final int SWEEP_MIN_AGE_TICKS = 10 * 20;
 
     @Unique private int sweepCursor;
+    /** Counts {@code tick()} calls, so it stands still while the game is paused. */
+    @Unique private int cacheTicks;
 
     @Shadow
     public abstract boolean save(boolean bl, ProgressListener arg);
@@ -294,6 +303,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         }
         LevelChunk newChunk = chunkTask.get();
         this.chunks[ci] = newChunk;
+        ((ExChunk) newChunk).ac$setLoadedAtTick(this.cacheTicks);
         newChunk.lightLava();
         newChunk.load();
 
@@ -340,13 +350,17 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
 
     /**
      * Evicts chunks further than the load distance (plus {@link #UNLOAD_MARGIN}) from the centre,
-     * along either axis. Each tick it looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
-     * Queued tickets that far away are discarded too: the render chunks that asked for them
-     * have moved on, and nothing else takes them.
+     * along either axis, once they have been loaded for {@link #SWEEP_MIN_AGE_TICKS}. Each tick it
+     * looks at the next {@link #SWEEP_SLOTS_PER_TICK} slots.
+     * Queued tickets that far away are discarded at once, without that age: a render section
+     * requests its chunks and reads them in the same frame, before any tick, so a ticket still
+     * queued at the next tick was requested for nothing. An age would only keep loaded chunks
+     * nothing will take for longer.
      */
     @Inject(method = "tick", at = @At("HEAD"))
     private void sweepFarChunks(CallbackInfoReturnable<Boolean> cir) {
         checkMainThread();
+        this.cacheTicks++;
         LevelChunk[] chunks = this.chunks;
         int maxDistance = ((ExGameOptions) Minecraft.instance.options).ofChunkLoadDistance() + UNLOAD_MARGIN;
         int slots = Math.min(SWEEP_SLOTS_PER_TICK, chunks.length);
@@ -356,7 +370,8 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             LevelChunk chunk = chunks[ci];
             if (chunk != null && chunk != this.emptyChunk) {
                 int distance = this.distanceToCenter(chunk);
-                if (distance > maxDistance) {
+                int age = this.cacheTicks - ((ExChunk) chunk).ac$loadedAtTick();
+                if (distance > maxDistance && age >= SWEEP_MIN_AGE_TICKS) {
                     this.evict(ci);
                     unloads++;
                 }

@@ -56,6 +56,7 @@ public abstract class MixinChunk implements ExChunk {
 
     @Unique public short[] temperatures;
     @Unique public long lastUpdated;
+    @Unique private int loadedAtTick;
 
     @Unique private int lightHash;
     @Unique private int acVersion;
@@ -463,6 +464,16 @@ public abstract class MixinChunk implements ExChunk {
     @Override
     public void setLastUpdated(long value) {
         this.lastUpdated = value;
+    }
+
+    @Override
+    public int ac$loadedAtTick() {
+        return this.loadedAtTick;
+    }
+
+    @Override
+    public void ac$setLoadedAtTick(int tick) {
+        this.loadedAtTick = tick;
     }
 
     @Override
