@@ -39,6 +39,12 @@ import java.util.List;
 @Mixin(Options.class)
 public abstract class MixinGameOptions implements ExGameOptions {
 
+    /**
+     * Version of the options file; bump it when a saved value changes meaning, and convert the
+     * old value in {@link #upgradeOptions}. Files without a version are version 0.
+     */
+    @Unique private static final int OPTIONS_VERSION = 1;
+
     @Unique private static final int MIN_CHUNK_RENDER_DISTANCE = 2;
     @Unique private static final int MAX_CHUNK_RENDER_DISTANCE = 124;
     /** As far as vanilla's default, "Far": 256 blocks each way. */
@@ -70,6 +76,8 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Shadow protected Minecraft minecraft;
     @Shadow public int difficulty;
     @Shadow public int guiScale;
+
+    @Unique private int loadedOptionsVersion = 0;
 
     @Unique public boolean ofFogFancy = false;
     @Unique public float ofFogStart = 0.8F;
@@ -819,6 +827,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
         String value = parts[1];
 
         switch (name) {
+            case "optionsVersion" -> this.loadedOptionsVersion = Integer.parseInt(value);
             case "ofFogFancy" -> this.ofFogFancy = Boolean.parseBoolean(value);
             case "ofFogStart" -> {
                 this.ofFogStart = Float.parseFloat(value);
@@ -945,6 +954,15 @@ public abstract class MixinGameOptions implements ExGameOptions {
         }
     }
 
+    // Not reached when there is no options file: load() returns early then.
+    @Inject(method = "load", at = @At("TAIL"))
+    private void upgradeOptions(CallbackInfo ci) {
+        if (this.loadedOptionsVersion < 1 && this.viewDistance < 4) {
+            // Vanilla's Far, Normal, Short and Tiny (0 to 3), each half as far as the one before.
+            this.viewDistance = DEFAULT_CHUNK_RENDER_DISTANCE >> Math.max(0, this.viewDistance);
+        }
+    }
+
     @Inject(
         method = "save",
         at = @At(
@@ -954,6 +972,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
         )
     )
     private void saveOptionsOF(CallbackInfo ci, @Local PrintWriter writer) {
+        writer.println("optionsVersion:" + OPTIONS_VERSION);
         writer.println("ofFogFancy:" + this.ofFogFancy);
         writer.println("ofFogStart:" + this.ofFogStart);
         writer.println("ofMipmapLevel:" + this.ofMipmapLevel);
