@@ -84,8 +84,6 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public float ofFogStart = 0.8F;
     @Unique public int ofMipmapLevel = 0;
     @Unique public boolean ofMipmapLinear = false;
-    @Unique public boolean ofLoadFar = false;
-    @Unique public int ofPreloadedChunks = 0;
     @Unique public boolean ofOcclusionFancy = true;
     @Unique public float ofBrightness = 0.0F;
     @Unique public float ofAoLevel = 0.0F;
@@ -354,20 +352,6 @@ public abstract class MixinGameOptions implements ExGameOptions {
         if (option == OptionOF.MIPMAP_TYPE) {
             this.ofMipmapLinear = !this.ofMipmapLinear;
             this.minecraft.textures.reloadAll();
-        }
-
-        if (option == OptionOF.LOAD_FAR) {
-            this.ofLoadFar = !this.ofLoadFar;
-            this.minecraft.levelRenderer.allChanged();
-        }
-
-        if (option == OptionOF.PRELOADED_CHUNKS) {
-            this.ofPreloadedChunks += 2;
-            if (this.ofPreloadedChunks > 8) {
-                this.ofPreloadedChunks = 0;
-            }
-
-            this.minecraft.levelRenderer.allChanged();
         }
 
         if (option == OptionOF.CLOUDS) {
@@ -649,15 +633,6 @@ public abstract class MixinGameOptions implements ExGameOptions {
         else if (option == OptionOF.MIPMAP_TYPE) {
             return this.ofMipmapLinear ? prefix + "Linear" : prefix + "Nearest";
         }
-        else if (option == OptionOF.LOAD_FAR) {
-            return this.ofLoadFar ? prefix + "ON" : prefix + "OFF";
-        }
-        else if (option == OptionOF.PRELOADED_CHUNKS) {
-            if (this.ofPreloadedChunks == 0) {
-                return prefix + "OFF";
-            }
-            return prefix + this.ofPreloadedChunks;
-        }
         else if (option == OptionOF.CLOUDS) {
             return switch (this.ofClouds) {
                 case 1 -> prefix + "Fast";
@@ -865,16 +840,6 @@ public abstract class MixinGameOptions implements ExGameOptions {
                 }
             }
             case "ofMipmapLinear" -> this.ofMipmapLinear = Boolean.parseBoolean(value);
-            case "ofLoadFar" -> this.ofLoadFar = Boolean.parseBoolean(value);
-            case "ofPreloadedChunks" -> {
-                this.ofPreloadedChunks = Integer.parseInt(value);
-                if (this.ofPreloadedChunks < 0) {
-                    this.ofPreloadedChunks = 0;
-                }
-                if (this.ofPreloadedChunks > 8) {
-                    this.ofPreloadedChunks = 8;
-                }
-            }
             case "ofOcclusionFancy" -> this.ofOcclusionFancy = Boolean.parseBoolean(value);
             case "ofBrightness" -> {
                 this.ofBrightness = Float.parseFloat(value);
@@ -994,8 +959,6 @@ public abstract class MixinGameOptions implements ExGameOptions {
         writer.println("ofFogStart:" + this.ofFogStart);
         writer.println("ofMipmapLevel:" + this.ofMipmapLevel);
         writer.println("ofMipmapLinear:" + this.ofMipmapLinear);
-        writer.println("ofLoadFar:" + this.ofLoadFar);
-        writer.println("ofPreloadedChunks:" + this.ofPreloadedChunks);
         writer.println("ofOcclusionFancy:" + this.ofOcclusionFancy);
         writer.println("ofBrightness:" + this.ofBrightness);
         writer.println("ofAoLevel:" + this.ofAoLevel);
@@ -1052,33 +1015,18 @@ public abstract class MixinGameOptions implements ExGameOptions {
     }
 
     @Override
-    public boolean ofLoadFar() {
-        return ofLoadFar;
-    }
-
-    @Override
-    public int ofPreloadedChunks() {
-        return ofPreloadedChunks;
-    }
-
-    @Override
     public int ofChunkRenderDistance() {
-        return Math.max(1, this.viewDistance) + this.ofPreloadedChunks();
+        return Math.max(1, this.viewDistance);
     }
 
     @Override
     public int ofChunkSimulationDistance() {
-        if (this.ofLoadFar()) {
-            return MAX_CHUNK_SIMULATION_DISTANCE;
-        }
         return Math.min(this.ofChunkRenderDistance(), MAX_CHUNK_SIMULATION_DISTANCE);
     }
 
     @Override
     public int ofChunkLoadDistance() {
-        int render = this.ofChunkRenderDistance();
-        int sim = this.ofChunkSimulationDistance() + this.ofPreloadedChunks();
-        return Math.max(render, sim) + CHUNK_DISTANCE_BORDER;
+        return this.ofChunkRenderDistance() + CHUNK_DISTANCE_BORDER;
     }
 
     @Override

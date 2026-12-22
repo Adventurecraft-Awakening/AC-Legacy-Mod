@@ -28,8 +28,6 @@ public class EnumInitializer implements Runnable {
         addOptionEnum(type, "FOG_START", "options.of.detail.fogStart");
         addOptionEnum(type, "MIPMAP_LEVEL", "options.of.texture.mipLevel");
         addOptionEnum(type, "MIPMAP_TYPE", "options.of.texture.mipType");
-        addOptionEnum(type, "LOAD_FAR", "options.of.world.loadFar");
-        addOptionEnum(type, "PRELOADED_CHUNKS", "options.of.world.preloadedChunks");
         addOptionEnum(type, "BRIGHTNESS", "options.of.brightness", true, false);
         addOptionEnum(type, "CLOUDS", "options.of.detail.clouds");
         addOptionEnum(type, "CLOUD_HEIGHT", "options.of.detail.cloudHeight", true, false);

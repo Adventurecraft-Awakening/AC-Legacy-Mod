@@ -23,8 +23,6 @@ public class Config {
     public static final int DEF_MIPMAP_LEVEL = 0;
     public static final int DEF_MIPMAP_TYPE = GL11.GL_NEAREST_MIPMAP_NEAREST;
     public static final float DEF_ALPHA_FUNC_LEVEL = 0.1F;
-    public static final boolean DEF_LOAD_CHUNKS_FAR = false;
-    public static final int DEF_PRELOADED_CHUNKS = 0;
     public static final int DEF_CHUNKS_LIMIT = 25;
     public static final int DEF_UPDATES_PER_FRAME = 3;
     public static final boolean DEF_DYNAMIC_UPDATES = false;

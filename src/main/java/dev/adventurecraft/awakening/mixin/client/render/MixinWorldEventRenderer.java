@@ -299,7 +299,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Overwrite
     public int render(Mob entity, int renderPass, double deltaTime) {
         var options = (ExGameOptions) this.mc.options;
-        if (this.mc.options.viewDistance != this.lastViewDistance && !options.ofLoadFar()) {
+        if (this.mc.options.viewDistance != this.lastViewDistance) {
             // TODO: don't delete all meshes when only viewdist changes
             this.allChanged();
         }
