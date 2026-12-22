@@ -41,6 +41,8 @@ public abstract class MixinGameOptions implements ExGameOptions {
 
     @Unique private static final int MIN_CHUNK_RENDER_DISTANCE = 2;
     @Unique private static final int MAX_CHUNK_RENDER_DISTANCE = 124;
+    /** As far as vanilla's default, "Far": 256 blocks each way. */
+    @Unique private static final int DEFAULT_CHUNK_RENDER_DISTANCE = 32;
     @Unique private static final int MAX_CHUNK_SIMULATION_DISTANCE = 9;
 
     @Unique private static final int MAX_CHAT_BUFFER_LIMIT = 10000;
@@ -116,6 +118,20 @@ public abstract class MixinGameOptions implements ExGameOptions {
 
     @Shadow
     public abstract boolean getBooleanValue(Option option);
+
+    // Vanilla's default of 0 means "Far", but here the field is a width in chunks.
+    // This replaces the field initializer, so it runs before load() reads a saved value.
+    @Redirect(
+        method = "<init>*",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Options;viewDistance:I",
+            opcode = Opcodes.PUTFIELD
+        )
+    )
+    private void setDefaultViewDistance(Options instance, int value) {
+        instance.viewDistance = DEFAULT_CHUNK_RENDER_DISTANCE;
+    }
 
     @Inject(
         method = "<init>(Lnet/minecraft/client/Minecraft;Ljava/io/File;)V",
