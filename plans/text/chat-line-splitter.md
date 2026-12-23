@@ -43,11 +43,10 @@ becomes a node again.
   schema doesn't keep starts no span. Chat keeps `COLOR` and `SHADOW_COLOR`.
 - `RunStyle` implements `Style` over one decoded span, reused across spans. Spans keep values, not
   a snapshot of the `StyleStack`.
-- `§` codes are turned into spans here, in `accept`, and removed from the buffer. This is the
-  "do color-code conversion at higher levels" TODO in `AnsiFormatter`. After that, nothing reads
-  `§` codes after the layout is built. `accept` pushes a code's values with `Formatter.push` and
-  pops them at the end of the run or at `§r`. A lone `§` at the end of a run is dropped, as in
-  vanilla, so two merged runs can't form a code.
+- `§` codes are turned into styles before they get here, in `LegacyFormatter`, which `AnsiFormatter`
+  shares. After that, nothing reads `§` codes after the layout is built. It pushes a code's values
+  with `Formatter.push` and pops them at the end of the run or at `§r`. A lone `§` at the end of a
+  run is dropped, as in vanilla, so two merged runs can't form a code.
 - Result: `TextLayout(String text, int[] spanStarts, int[] styleOffsets, int[] styles)`.
 - **Size guess:** 80–100 lines.
 

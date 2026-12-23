@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.chat;
 
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.image.Rgba;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,18 +16,34 @@ class AnsiFormatterTest {
         return formatter.toString();
     }
 
+    static String colored(String text, ChatFormat format) {
+        int color = format.color();
+        return "\033[38;2;" + Rgba.red(color) + ";" + Rgba.green(color) + ";" + Rgba.blue(color) + "m" + text + RESET;
+    }
+
+    @Test
+    void plainTextHasNoEscapes() {
+        assertEquals("plain", format(Node.text("plain")));
+    }
+
+    @Test
+    void colorIsWrittenAsRgb() {
+        assertEquals("\033[38;2;255;170;0ma" + RESET, format(Node.text("a", ChatFormat.GOLD.toStyle())));
+    }
+
     @Test
     void codesBecomeEscapes() {
-        assertEquals("a\033[0;91mb\033[0;97mc" + RESET, format(Node.text("a§cb§zc")));
+        assertEquals(
+            "a" + colored("b", ChatFormat.RED) + colored("c", ChatFormat.WHITE),
+            format(Node.text("a§cb§zc"))
+        );
     }
 
     @Test
     void resetReturnsToTheNodesColor() {
-        assertEquals("\033[0;91ma" + RESET + "b" + RESET, format(Node.text("§ca§rb")));
-
-        String green = "\033[38;2;85;255;85m";
+        assertEquals(colored("a", ChatFormat.RED) + "b", format(Node.text("§ca§rb")));
         assertEquals(
-            green + "a\033[0;91mb" + RESET + green + "c" + RESET,
+            colored("a", ChatFormat.GREEN) + colored("b", ChatFormat.RED) + colored("c", ChatFormat.GREEN),
             format(Node.text("a§cb§rc", ChatFormat.GREEN.toStyle()))
         );
     }
