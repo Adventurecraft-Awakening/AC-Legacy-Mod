@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.dom;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.net.URI;
 import java.text.NumberFormat;
 
 /**
@@ -22,6 +23,8 @@ public interface Style {
     BoolProperty UNDERLINED = StyleProperty.ofBoolean("underlined", false);
     BoolProperty STRIKETHROUGH = StyleProperty.ofBoolean("strikethrough", false);
     BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
+    /** What clicking the text opens. The chat log writes it; the chat itself ignores it for now. */
+    ObjectProperty<URI> LINK = StyleProperty.ofOptional("link");
     /**
      * Formats every {@link NumberNode}, ahead of {@link NumberNode#SIGNIFICANT_DIGITS}. A
      * {@code NumberFormat} is not thread-safe, so {@link #get(ObjectProperty)} hands out a clone:

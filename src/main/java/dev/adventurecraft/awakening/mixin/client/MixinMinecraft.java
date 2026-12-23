@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.ScreenshotSaver;
 import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.FilePathNode;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
@@ -622,7 +623,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Unique
     private void reportSavedScreenshot(Path path, Throwable error) {
         if (error == null) {
-            this.gui.addMessage("Saved screenshot as " + path.getFileName());
+            ((ExInGameHud) this.gui).addMessage(ListNode.of(
+                Node.text("Saved screenshot as "), new FilePathNode(path)));
             return;
         }
         Throwable cause = error;

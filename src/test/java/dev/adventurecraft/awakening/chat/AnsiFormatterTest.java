@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.chat;
 
+import dev.adventurecraft.awakening.dom.FilePathNode;
+import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.dom.StyleRule;
@@ -8,7 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.nio.file.Path;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnsiFormatterTest {
 
@@ -52,6 +57,24 @@ class AnsiFormatterTest {
         assertEquals(
             "\033[1ma" + RESET + "\033[38;2;255;85;85m\033[1m§cb" + RESET,
             format(Node.text("a§cb", ChatFormat.BOLD.toStyle()))
+        );
+    }
+
+    @Test
+    void filePathIsLinkedByItsName() {
+        Path path = Path.of("some dir", "é.png");
+        String uri = path.toUri().toASCIIString();
+        assertTrue(uri.endsWith("/some%20dir/%C3%A9.png"), uri);
+
+        String open = "\033]8;;" + uri + "\033\\";
+        String close = "\033]8;;\033\\";
+        assertEquals(
+            "at " + open + "é.png" + close + "!",
+            format(ListNode.of(Node.text("at "), new FilePathNode(path), Node.text("!")))
+        );
+        assertEquals(
+            open + "\033[1mé.png" + RESET + close,
+            format(new FilePathNode(path).withStyle(ChatFormat.BOLD.toStyle()))
         );
     }
 
