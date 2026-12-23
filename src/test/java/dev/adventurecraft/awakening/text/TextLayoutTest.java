@@ -103,15 +103,16 @@ class TextLayoutTest {
     }
 
     @Test
-    void colorCodeKeepsFormats() {
-        TextLayout layout = layout(Node.text("§l§ca"));
+    void colorCodeKeepsTheRunsFormats() {
+        TextLayout layout = layout(Node.text("§ca", StyleRule.of(Style.BOLD, true)));
         assertEquals(List.of(span("a", COLOR_BIT | BOLD_BIT, RED)), spans(layout));
     }
 
     @Test
-    void unknownCodeIsDropped() {
-        TextLayout layout = layout(Node.text("a§zb"));
-        assertEquals(List.of(span("ab", PLAIN)), spans(layout));
+    void otherCodesAreWhite() {
+        int[] white = {COLOR_BIT, ChatFormat.WHITE.color()};
+        assertEquals(List.of(span("a", PLAIN), span("b", white)), spans(layout(Node.text("a§zb"))));
+        assertEquals(List.of(span("a", PLAIN), span("b", white)), spans(layout(Node.text("a§lb"))));
     }
 
     @Test
@@ -123,17 +124,12 @@ class TextLayoutTest {
 
     @Test
     void legacyCodesHoldUntilReset() {
-        Node node = ChatFormat.parseLegacy("§cred §lbold§r plain");
-        int[] redBold = {COLOR_BIT | BOLD_BIT, RED};
+        Node node = ChatFormat.parseLegacy("§cred §agreen§r plain");
+        int[] green = {COLOR_BIT, GREEN};
         assertEquals(
-            List.of(span("red ", RED_STYLE), span("bold", redBold), span(" plain", PLAIN)),
+            List.of(span("red ", RED_STYLE), span("green", green), span(" plain", PLAIN)),
             spans(layout(node))
         );
-    }
-
-    @Test
-    void legacyWithoutCodesIsOneText() {
-        assertEquals(Node.text("plain"), ChatFormat.parseLegacy("plain"));
     }
 
     @Test

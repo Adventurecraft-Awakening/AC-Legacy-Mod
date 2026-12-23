@@ -1,10 +1,10 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.text.TextMeasurer;
-import dev.adventurecraft.awakening.util.HexConvert;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.NotNull;
@@ -96,18 +96,13 @@ public final class TextRendererState implements TextMeasurer {
         int xOff = 0;
 
         for (int i = start; i < end; ++i) {
-            char c = text.charAt(i);
-            if (end > i + 1 && c == '§') {
-                int formatCode = text.charAt(i + 1);
-                if (formatCode == 'r') {
+            if (ChatFormat.isLegacyCode(text, i, end)) {
+                ChatFormat format = ChatFormat.getByLegacyCode(text.charAt(i + 1));
+                if (format == ChatFormat.RESET) {
                     this.resetFormat();
                 }
                 else {
-                    int colorIndex = HexConvert.fromHexDigit(formatCode);
-                    if (colorIndex < 0 || colorIndex > 15) {
-                        colorIndex = 15;
-                    }
-
+                    int colorIndex = format.ordinal();
                     this.activeColor = Rgba.withRgb(this.activeColor, colorPalette[colorIndex]);
                     if (this.hasShadow()) {
                         this.activeShadow = Rgba.withRgb(this.activeShadow, colorPalette[colorIndex + 16]);
@@ -124,7 +119,7 @@ public final class TextRendererState implements TextMeasurer {
                 continue;
             }
 
-            int ch = font.getCharIndex(c);
+            int ch = font.getCharIndex(text.charAt(i));
             if (ch == -1) {
                 continue;
             }

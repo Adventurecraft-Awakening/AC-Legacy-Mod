@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.mixin.client.render;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.common.TextRect;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
@@ -253,12 +254,12 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
         int width = 0;
         int i;
         for (i = start; i < end; ++i) {
-            char c = text.charAt(i);
-            if (end > i + 1 && c == '§') {
+            if (ChatFormat.isLegacyCode(text, i, end)) {
                 i++; // skip the format code digit
                 continue;
             }
 
+            char c = text.charAt(i);
             int charIndex = this.getCharIndex(c);
             if (charIndex == -1) {
                 continue;

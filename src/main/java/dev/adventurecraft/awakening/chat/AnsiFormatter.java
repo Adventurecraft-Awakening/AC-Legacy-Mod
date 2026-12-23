@@ -1,15 +1,16 @@
 package dev.adventurecraft.awakening.chat;
 
-import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.dom.Node.Walk;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.image.Rgba;
-import dev.adventurecraft.awakening.util.HexConvert;
 
 /** Writes text with ANSI escapes for its colors, such as for the chat log on a terminal. */
 public final class AnsiFormatter extends Formatter {
 
+    private static final String RESET = "\033[0m";
+
+    /** By {@link ChatFormat#ordinal}, for the 16 colors. */
     private static final String[] CODE_TO_ANSI_SEQUENCE = new String[] {
         // Regular
         "\033[0;30m", // BLACK
@@ -35,6 +36,29 @@ public final class AnsiFormatter extends Formatter {
     private final StringBuilder builder = new StringBuilder();
 
     protected @Override Walk accept(CharSequence text) {
+        this.appendStyle();
+        // TODO: do color-code conversion at higher levels to avoid overhead here
+        int end = text.length();
+        for (int i = 0; i < end; i++) {
+            if (!ChatFormat.isLegacyCode(text, i, end)) {
+                this.builder.append(text.charAt(i));
+                continue;
+            }
+            i++;
+            ChatFormat format = ChatFormat.getByLegacyCode(text.charAt(i));
+            if (format == ChatFormat.RESET) {
+                this.builder.append(RESET);
+                this.appendStyle();
+            }
+            else {
+                this.builder.append(CODE_TO_ANSI_SEQUENCE[format.ordinal()]);
+            }
+        }
+        this.builder.append(RESET);
+        return Walk.CONTINUE;
+    }
+
+    private void appendStyle() {
         // TODO: apply remaining style options
         Style style = this.style();
         if (!style.isNull(Style.COLOR)) {
@@ -48,32 +72,9 @@ public final class AnsiFormatter extends Formatter {
                 .append(Rgba.blue(color))
                 .append('m');
         }
-        // TODO: do color-code conversion at higher levels to avoid overhead here
-        colorCodesToAnsi(text, 0, text.length(), this.builder);
-        this.builder.append("\033[0m");
-        return Walk.CONTINUE;
     }
 
     public @Override String toString() {
         return this.builder.toString();
-    }
-
-    private static void colorCodesToAnsi(CharSequence text, int start, int end, StringBuilder builder) {
-        TextRendererState.validateCharSequence(text, start, end);
-        for (int i = start; i < end; ++i) {
-            char c = text.charAt(i);
-            if (end > i + 1 && c == '§') {
-                int colorIndex = HexConvert.fromHexDigit(text.charAt(i + 1));
-                if (colorIndex < 0 || colorIndex > 15) {
-                    colorIndex = 15;
-                }
-
-                String sequence = CODE_TO_ANSI_SEQUENCE[colorIndex];
-                builder.append(sequence);
-                i++;
-                continue;
-            }
-            builder.append(c);
-        }
     }
 }
