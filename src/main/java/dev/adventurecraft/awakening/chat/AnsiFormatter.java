@@ -4,10 +4,17 @@ import dev.adventurecraft.awakening.dom.Node.Walk;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.image.Rgba;
 
-/** Writes text with ANSI escapes for its style, such as for the chat log on a terminal. */
+/**
+ * Writes text with ANSI escapes for its style, such as for the chat log on a terminal.
+ * Keeps {@code §} codes, so that the log holds the text as it was sent.
+ */
 public final class AnsiFormatter extends LegacyFormatter {
 
     private final StringBuilder builder = new StringBuilder();
+
+    public AnsiFormatter() {
+        super(true);
+    }
 
     protected @Override Walk accept(CharSequence text, int start, int end) {
         int before = this.builder.length();

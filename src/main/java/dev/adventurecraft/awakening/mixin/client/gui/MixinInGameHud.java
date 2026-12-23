@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.mixin.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.chat.AnsiFormatter;
-import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.common.*;
@@ -596,7 +595,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
     @Overwrite
     public void addMessage(String message) {
-        this.addMessage(ChatFormat.parseLegacy(message));
+        this.addMessage(Node.text(message));
     }
 
     @Override

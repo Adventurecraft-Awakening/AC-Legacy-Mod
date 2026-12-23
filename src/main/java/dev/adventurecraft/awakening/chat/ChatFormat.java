@@ -1,8 +1,6 @@
 package dev.adventurecraft.awakening.chat;
 
-import dev.adventurecraft.awakening.dom.ArrayListNode;
 import dev.adventurecraft.awakening.dom.Formatter;
-import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.dom.StyleRule;
 import org.jetbrains.annotations.Nullable;
@@ -121,33 +119,6 @@ public enum ChatFormat {
             default -> f.push(Style.COLOR, this.color());
         }
         return 1;
-    }
-
-    /**
-     * Splits text with {@code §} codes into styled text nodes, the way the old chat read it: a code
-     * holds until {@code §r} or the end of the text. See {@link #getByLegacyCode}.
-     */
-    public static Node parseLegacy(String text) {
-        int code = text.indexOf(CODE_PREFIX);
-        if (code < 0) {
-            return Node.text(text);
-        }
-        var nodes = new ArrayListNode();
-        StyleRule style = StyleRule.EMPTY;
-        int start = 0;
-        while (code >= 0 && code + 1 < text.length()) {
-            if (code > start) {
-                nodes.add(Node.text(text.substring(start, code), style));
-            }
-            style = getByLegacyCode(text.charAt(code + 1)).apply(style);
-            start = code + 2;
-            code = text.indexOf(CODE_PREFIX, start);
-        }
-        if (start < text.length()) {
-            // Keeps a lone § at the end; the layout drops it.
-            nodes.add(Node.text(text.substring(start), style));
-        }
-        return nodes;
     }
 
     /**

@@ -98,8 +98,8 @@ on an entity shows the NBT highlight colors.
 ## Decisions
 
 - **Scope of `§` codes.** Inside a node, a code holds until the end of its text run, as in modern
-  vanilla. `addMessage(String)` keeps the legacy rule: `ChatFormat.parseLegacy` turns the string
-  into styled text nodes, and each code holds until `§r` or the end of the string. Both rules use
+  vanilla. `addMessage(String)` makes one text node of the string, so a code holds until `§r` or the
+  end of the string, and the chat log can keep the codes in its text. Codes are read with
   `ChatFormat.getByLegacyCode`, as do the text renderer and the chat log: as in vanilla b1.7.3 and
   AdventureCraft, a code that isn't one of the 16 colors turns the text white (`§k`–`§o` too), and
   `§r` (lowercase only) is our addition. Bold and the like come from node styles only.

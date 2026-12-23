@@ -123,8 +123,8 @@ class TextLayoutTest {
     }
 
     @Test
-    void legacyCodesHoldUntilReset() {
-        Node node = ChatFormat.parseLegacy("§cred §agreen§r plain");
+    void codesHoldUntilTheNextOrReset() {
+        Node node = Node.text("§cred §agreen§r plain");
         int[] green = {COLOR_BIT, GREEN};
         assertEquals(
             List.of(span("red ", RED_STYLE), span("green", green), span(" plain", PLAIN)),

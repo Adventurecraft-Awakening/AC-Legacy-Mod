@@ -4,13 +4,21 @@ import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.dom.Node.Walk;
 
 /**
- * Turns {@code §} codes in text into styles, so that subclasses only see text without codes.
+ * Turns {@code §} codes in text into styles, so that subclasses don't have to read them.
  * <p>
  * A code holds until {@code §r} or the end of its run (see {@link ChatFormat#getByLegacyCode}).
- * A lone {@code §} at the end of a run is dropped, as in vanilla, so that it can't form a code with
- * the next run.
+ * <p>
+ * The codes are cut from the text, unless the subclass keeps them. A lone {@code §} at the end of a
+ * run is cut as well, as in vanilla, so that it can't form a code with the next run.
  */
 public abstract class LegacyFormatter extends Formatter {
+
+    private final boolean keepCodes;
+
+    /** @param keepCodes leaves each code in the text, at the start of the piece that it styles. */
+    protected LegacyFormatter(boolean keepCodes) {
+        this.keepCodes = keepCodes;
+    }
 
     /**
      * Receives each piece of text between codes, in the current {@link #style()}. It is never empty.
@@ -32,6 +40,7 @@ public abstract class LegacyFormatter extends Formatter {
             if (start < i) {
                 walk = this.accept(run, start, i);
             }
+            start = i;
             if (ChatFormat.isLegacyCode(run, i, length)) {
                 i++;
                 ChatFormat format = ChatFormat.getByLegacyCode(run.charAt(i));
@@ -43,7 +52,9 @@ public abstract class LegacyFormatter extends Formatter {
                     pushed += format.push(this);
                 }
             }
-            start = i + 1;
+            if (!this.keepCodes) {
+                start = i + 1;
+            }
         }
         if (start < length && walk != Walk.STOP) {
             walk = this.accept(run, start, length);

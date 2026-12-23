@@ -50,7 +50,7 @@ class AnsiFormatterTest {
     @Test
     void codesKeepTheNodesFormats() {
         assertEquals(
-            "\033[1ma" + RESET + "\033[38;2;255;85;85m\033[1mb" + RESET,
+            "\033[1ma" + RESET + "\033[38;2;255;85;85m\033[1m§cb" + RESET,
             format(Node.text("a§cb", ChatFormat.BOLD.toStyle()))
         );
     }
@@ -61,18 +61,18 @@ class AnsiFormatterTest {
     }
 
     @Test
-    void codesBecomeEscapes() {
+    void codesBecomeEscapesAndStay() {
         assertEquals(
-            "a" + colored("b", ChatFormat.RED) + colored("c", ChatFormat.WHITE),
+            "a" + colored("§cb", ChatFormat.RED) + colored("§zc", ChatFormat.WHITE),
             format(Node.text("a§cb§zc"))
         );
     }
 
     @Test
     void resetReturnsToTheNodesColor() {
-        assertEquals(colored("a", ChatFormat.RED) + "b", format(Node.text("§ca§rb")));
+        assertEquals(colored("§ca", ChatFormat.RED) + "§rb", format(Node.text("§ca§rb")));
         assertEquals(
-            colored("a", ChatFormat.GREEN) + colored("b", ChatFormat.RED) + colored("c", ChatFormat.GREEN),
+            colored("a", ChatFormat.GREEN) + colored("§cb", ChatFormat.RED) + colored("§rc", ChatFormat.GREEN),
             format(Node.text("a§cb§rc", ChatFormat.GREEN.toStyle()))
         );
     }

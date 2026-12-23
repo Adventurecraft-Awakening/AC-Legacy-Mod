@@ -23,6 +23,7 @@ final class LayoutFormatter extends LegacyFormatter {
     private final IntArrayList styles = new IntArrayList();
 
     LayoutFormatter(RunStyleSchema schema) {
+        super(false);
         this.schema = schema;
     }
 
