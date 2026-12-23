@@ -1806,7 +1806,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
         return this.chunkBlockAllocator;
     }
 
-    public @Override Executor getMainThreadExecutor() {
+    public @Override Executor getMainExecutor() {
         return this.mainThreadExecutor;
     }
 }

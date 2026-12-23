@@ -54,5 +54,5 @@ public interface ExMinecraft {
     /**
      * Runs tasks on the main thread: at once when called there, otherwise in the next frame.
      */
-    Executor getMainThreadExecutor();
+    Executor getMainExecutor();
 }
