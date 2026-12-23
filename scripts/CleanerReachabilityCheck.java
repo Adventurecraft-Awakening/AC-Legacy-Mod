@@ -9,7 +9,8 @@ import java.util.function.Function;
 /**
  * Checks that views of a buffer LWJGL made from a raw address (as stb_image's results are) keep that
  * buffer reachable, so a Cleaner registered on it does not free memory a view still uses. ImageLoader
- * relies on this: it registers stb's buffer, and ImageBuffer hands out slices and asIntBuffer views.
+ * relies on this: it registers stb's buffer, and ImageBuffer hands out slices and asIntBuffer views,
+ * and keeps only a read-only view once frozen.
  * <p>
  * Usage: java -cp <lwjgl jars> scripts/CleanerReachabilityCheck.java
  */
@@ -24,6 +25,7 @@ public class CleanerReachabilityCheck {
         check("asIntBuffer", ByteBuffer::asIntBuffer);
         check("order + asIntBuffer", b -> b.order(ByteOrder.nativeOrder()).asIntBuffer());
         check("duplicate", ByteBuffer::duplicate);
+        check("asReadOnlyBuffer", ByteBuffer::asReadOnlyBuffer);
     }
 
     static void check(String name, Function<ByteBuffer, Object> makeView)

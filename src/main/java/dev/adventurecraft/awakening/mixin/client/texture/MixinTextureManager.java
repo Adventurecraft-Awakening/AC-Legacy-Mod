@@ -271,7 +271,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Override
     public int getTexture(ImageBuffer image) {
         int id = this.loadTexture(image);
-        this.loadedBuffers.put(id, image);
+        this.loadedBuffers.put(id, image.freeze());
         return id;
     }
 

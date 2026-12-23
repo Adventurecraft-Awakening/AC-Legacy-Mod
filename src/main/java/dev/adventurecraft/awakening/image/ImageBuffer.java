@@ -16,12 +16,14 @@ import java.nio.IntBuffer;
  * An image's pixels in a buffer, row by row with a byte stride.
  * <p>
  * An image may own native memory (see {@link ImageLoader}).
+ * Whoever keeps an image it was handed should {@link #freeze} it.
  */
 public final class ImageBuffer implements AutoCloseable {
 
     private static final ByteBuffer CLOSED = BufferUtils.createByteBuffer(0);
 
     private ByteBuffer buffer;
+    private boolean frozen;
     private final @Nullable Cleaner.Cleanable owner;
     private final int width;
     private final int height;
@@ -121,14 +123,34 @@ public final class ImageBuffer implements AutoCloseable {
     }
 
     /**
+     * Makes this image read-only for good: its buffer, and views taken from it from now on, throw on
+     * writes, and {@link #close} does nothing. Memory it owns is freed once the image and all its
+     * views are unreachable. Views taken before can still write.
+     *
+     * @return this image.
+     * @throws IllegalStateException if the image was closed.
+     */
+    public ImageBuffer freeze() {
+        if (this.buffer == CLOSED) {
+            throw new IllegalStateException("The image is closed.");
+        }
+        if (!this.frozen) {
+            // The view keeps the original buffer reachable, which ImageLoader's Cleaner watches.
+            this.buffer = this.buffer.asReadOnlyBuffer().order(this.buffer.order());
+            this.frozen = true;
+        }
+        return this;
+    }
+
+    /**
      * Frees the memory this image owns, if any; images from {@link #create}, {@link #wrap} and
-     * {@link #slice} own none, and closing them does nothing. After that, this image's buffer is
+     * {@link #slice} own none, and closing them or a frozen image does nothing. After that, this image's buffer is
      * empty, so using it fails, but slices and views taken from it before point at freed memory and
      * must not be used either. Not safe to call while another thread uses the image.
      */
     @Override
     public void close() {
-        if (this.owner != null) {
+        if (this.owner != null && !this.frozen) {
             this.buffer = CLOSED;
             this.owner.clean();
         }

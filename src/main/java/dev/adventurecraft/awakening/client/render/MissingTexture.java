@@ -15,7 +15,7 @@ import java.nio.IntBuffer;
  */
 public final class MissingTexture {
 
-    public static final ImageBuffer IMAGE = create();
+    public static final ImageBuffer IMAGE = create().freeze();
 
     private MissingTexture() {
     }
