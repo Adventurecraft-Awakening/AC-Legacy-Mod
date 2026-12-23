@@ -35,6 +35,19 @@ a chat component; `/seed` uses them (from memory; check in a mapped jar).
 
 **Size guess:** 150–250 lines, most of it in steps 2 and 3.
 
+## Copying a single tag
+
+Clicking one tag in the message could copy just that tag. `NodeBuilderTagVisitor` would put the
+action on each tag's node, with the text taken from the tag, not from what chat shows. So chat may
+round a number, fold an array or leave out `§` codes, and the click still gives the true text.
+
+Open: whether a string tag copies as SNBT (quoted and escaped) or as its bare contents.
+
+**Fix first:** `HexConvert.appendHex2` and `appendHex4` write their digits in reverse, so SNBT has
+`\u7a00` for `§` instead of `\u00a7`. `JsonEscape.escapeChar` compares with `'n'`, `'t'` and so on
+instead of `'\n'` and `'\t'`, so those chars also become (reversed) `\u` escapes. Copied text would
+be wrong for any string with such chars.
+
 ## Not before
 
 Step 2 waits for a second object property to want a place in the layout, or for this feature.
