@@ -4,7 +4,7 @@ import dev.adventurecraft.awakening.dom.Node.Walk;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.image.Rgba;
 
-/** Writes text with ANSI escapes for its colors, such as for the chat log on a terminal. */
+/** Writes text with ANSI escapes for its style, such as for the chat log on a terminal. */
 public final class AnsiFormatter extends LegacyFormatter {
 
     private final StringBuilder builder = new StringBuilder();
@@ -21,8 +21,8 @@ public final class AnsiFormatter extends LegacyFormatter {
         return Walk.CONTINUE;
     }
 
+    /** Writes an escape for each value that a terminal can show, which leaves out the shadow color. */
     private void appendStyle(Style style) {
-        // TODO: apply remaining style options
         if (!style.isNull(Style.COLOR)) {
             int color = style.get(Style.COLOR);
             this.builder
@@ -33,6 +33,22 @@ public final class AnsiFormatter extends LegacyFormatter {
                 .append(';')
                 .append(Rgba.blue(color))
                 .append('m');
+        }
+        if (style.get(Style.BOLD)) {
+            this.builder.append("\033[1m");
+        }
+        if (style.get(Style.ITALIC)) {
+            this.builder.append("\033[3m");
+        }
+        if (style.get(Style.UNDERLINED)) {
+            this.builder.append("\033[4m");
+        }
+        if (style.get(Style.OBFUSCATED)) {
+            // Blinks: terminals can't scramble text, and hiding it would make the log unreadable.
+            this.builder.append("\033[5m");
+        }
+        if (style.get(Style.STRIKETHROUGH)) {
+            this.builder.append("\033[9m");
         }
     }
 
