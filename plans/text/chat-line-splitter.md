@@ -91,9 +91,9 @@ on an entity shows the NBT highlight colors.
 
 ## Not planned
 
-- **Bidi and shaping.** The font covers only chars below 256 (`ExTextRenderer.getCharIndex`), so
-  there is no RTL script to reorder. If that changes, reordering goes per line at draw time; the
-  layout stays in logical order.
+- **Bidi and shaping.** The font has no letters of an RTL script
+  ([font-coverage.md](font-coverage.md)), so there is nothing to reorder. If that changes,
+  reordering goes per line at draw time; the layout stays in logical order.
 
 ## Decisions
 

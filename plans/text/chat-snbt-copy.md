@@ -39,10 +39,10 @@ a chat component; `/seed` uses them (from memory; check in a mapped jar).
 
 Clicking one tag in the message could copy just that tag. `NodeBuilderTagVisitor` would put the
 action on each tag's node, with the text taken from the tag, not from what chat shows. So chat may
-round a number, fold an array or leave out `§` codes, and the click still gives the true text.
+round a number, fold an array, leave out `§` codes or escape a char that the font lacks
+([font-coverage.md](font-coverage.md)), and the click still gives the true text.
 
-Open: whether a string tag copies as SNBT (quoted and escaped, so `§` is `\u00a7`) or as its bare
-contents.
+Open: whether a string tag copies as SNBT (quoted and escaped) or as its bare contents.
 
 ## Not before
 
