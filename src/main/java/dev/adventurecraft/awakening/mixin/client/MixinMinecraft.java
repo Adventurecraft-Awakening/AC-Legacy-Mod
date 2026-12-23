@@ -37,6 +37,7 @@ import net.fabricmc.loader.impl.util.Arguments;
 import net.minecraft.client.*;
 import net.minecraft.client.gamemode.CreativeMode;
 import net.minecraft.client.gamemode.GameMode;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -48,6 +49,9 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Textures;
 import net.minecraft.client.sounds.SoundEngine;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.stats.Stats;
 import net.minecraft.stats.StatsCounter;
 import net.minecraft.util.Mth;
@@ -88,6 +92,10 @@ import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 // TODO: clear RegionFileCache on world exit to not keep file handles alive
 
@@ -111,6 +119,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow public volatile boolean running;
     @Shadow public GameMode gameMode;
     @Shadow public Textures textures;
+    @Shadow public Font font;
     @Shadow public Screen screen;
 
     @Shadow
@@ -181,6 +190,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow
     protected abstract void renderLoadingScreen();
 
+    /** The most chunks out from the player that prepareLevel waits for. */
+    @Unique private static final int PREPARE_MAX_DISTANCE = 48;
     @Unique private long previousNanoTime;
     @Unique private double deltaTime;
     @Unique private final int[] lastClickTicks = new int[8];
@@ -195,6 +206,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Unique ScriptVec3 lastBlockHit;
     @Unique private GLDevice glDevice;
     @Unique private BlockAllocator chunkBlockAllocator;
+
+    @Unique private String loadingStep;
+    @Unique private long loadingStepStart;
+    /** The loading screen is redrawn for a new step at most this often. */
+    @Unique private static final long LOADING_REDRAW_INTERVAL_NANOS = 40_000_000L;
+    @Unique private boolean loadingScreenDrawn;
+    @Unique private long loadingScreenDrawnAt;
+    /** SoundEngine.init(options), running on its own thread while init() loads the rest. */
+    @Unique private FutureTask<Void> soundEngineInit;
 
     @Overwrite(remap = false)
     public static void main(String[] args) {
@@ -385,11 +405,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("TAIL")
     )
     private void postInit(CallbackInfo ci) {
+        this.setLoadingStep("Loading terrain textures");
         this.textures.loadTexture("/terrain.png");
         this.textures.loadTexture("/terrain2.png");
         this.textures.loadTexture("/terrain3.png");
 
+        this.setLoadingStep("Starting script engine");
         ContextFactory.initGlobal(new Script.CustomContextFactory());
+
+        this.setLoadingStep(null);
 
         if (WikiAssetExporter.isEnabled()) {
             String output = System.getProperty(WikiAssetExporter.OUTPUT_PROPERTY);
@@ -405,6 +429,136 @@ public abstract class MixinMinecraft implements ExMinecraft {
                 throw new UncheckedIOException("Failed to export wiki render assets", e);
             }
             this.running = false;
+        }
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;font:Lnet/minecraft/client/gui/Font;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_stepColorMaps(CallbackInfo ci) {
+        this.setLoadingStep("Loading color maps");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/GameRenderer")
+    )
+    private void init_stepRenderers(CallbackInfo ci) {
+        this.setLoadingStep("Creating renderers");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_stepSound(CallbackInfo ci) {
+        this.setLoadingStep("Waiting for sound engine");
+    }
+
+    /**
+     * Starts the sound engine as soon as options exist. Most of its startup is OpenAL opening
+     * the audio device (~130 ms, on paulscode's command thread), which can overlap with main thread.
+     */
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;options:Lnet/minecraft/client/Options;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_startSoundEngine(CallbackInfo ci) {
+        SoundEngine engine = this.soundEngine;
+        Options options = this.options;
+        this.soundEngineInit = new FutureTask<>(() -> engine.init(options), null);
+        var thread = new Thread(this.soundEngineInit, "Sound engine init");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /**
+     * Wait for the sound engine where init() used to start it,
+     * so everything after sees the same state as before, including static fields.
+     */
+    @Redirect(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_waitForSoundEngine(SoundEngine engine, Options options) {
+        try {
+            this.soundEngineInit.get(50, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while waiting for the sound engine", e);
+        } catch (ExecutionException e) {
+            throw new RuntimeException("Starting the sound engine failed", e.getCause());
+        }
+        catch (TimeoutException e) {
+            throw new RuntimeException("Sound engine timed out", e);
+        }
+        this.soundEngineInit = null;
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Textures;addDynamicTexture(Lnet/minecraft/client/renderer/ptexture/DynamicTexture;)V",
+            ordinal = 0
+        )
+    )
+    private void init_stepAnimatedTextures(CallbackInfo ci) {
+        this.setLoadingStep("Loading animated textures");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/LevelRenderer")
+    )
+    private void init_stepLevelRenderer(CallbackInfo ci) {
+        this.setLoadingStep("Creating level renderer");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/gui/Gui")
+    )
+    private void init_stepGui(CallbackInfo ci) {
+        // Ends the level renderer step, which would otherwise also time the rest of init().
+        this.setLoadingStep("Creating GUI and title screen");
+    }
+
+    /**
+     * Logs how long the previous step took, then shows the logo screen with the new step.
+     * The redraw also lets the display handle window events while init() runs.
+     */
+    @Unique
+    private void setLoadingStep(String step) {
+        long now = System.nanoTime();
+        if (this.loadingStep != null) {
+            ACMod.LOGGER.info("{} took {} ms", this.loadingStep, (now - this.loadingStepStart) / 1_000_000);
+        }
+        this.loadingStep = step;
+        this.loadingStepStart = now;
+        // Each redraw swaps buffers, which waits for the display's refresh when VSync is on, so a
+        // step that starts soon after the last redraw keeps the previous label on screen.
+        if (step != null && (!this.loadingScreenDrawn || now - this.loadingScreenDrawnAt >= LOADING_REDRAW_INTERVAL_NANOS)) {
+            this.renderLoadingScreen();
+            this.loadingScreenDrawn = true;
+            this.loadingScreenDrawnAt = System.nanoTime();
         }
     }
 
@@ -592,7 +746,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void addEarlierLoadingScreen(CallbackInfo ci) {
-        this.renderLoadingScreen();
+        // No text yet: the font is the first thing loaded.
+        this.setLoadingStep("Loading font");
     }
 
     @Redirect(
@@ -605,6 +760,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
     )
     private void updateDisplayAfterLoad()
         throws LWJGLException {
+        if (this.loadingStep != null && this.font != null) {
+            var size = new ScreenSizeCalculator(this.options, this.width, this.height);
+            int x = (size.getWidth() - this.font.width(this.loadingStep)) / 2;
+            this.font.draw(this.loadingStep, x, size.getHeight() - 16, 0x404040);
+        }
         Display.update(false);
     }
 
@@ -625,8 +785,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         if (this.player != null) {
             ChunkSource worldSource = this.level.getChunkSource();
             if (worldSource instanceof ChunkCache chunkCache) {
-                int chunkX = Mth.floor((float) ((int) this.player.x)) >> 4;
-                int chunkZ = Mth.floor((float) ((int) this.player.z)) >> 4;
+                int chunkX = Mth.floor(this.player.x) >> 4;
+                int chunkZ = Mth.floor(this.player.z) >> 4;
                 chunkCache.centerOn(chunkX, chunkZ);
             }
             // Bed safety leave
@@ -1267,17 +1427,35 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.progressRenderer.progressStage("Building terrain");
 
         ChunkSource chunkSource = this.level.getChunkSource();
-        Vec3i pos = this.level.getSpawnPos();
+        Vec3i spawn = this.level.getSpawnPos();
+        double px = spawn.x;
+        double pz = spawn.z;
         if (this.player != null) {
-            pos.x = (int) this.player.x;
-            pos.z = (int) this.player.z;
+            px = this.player.x;
+            pz = this.player.z;
         }
-        int cx = pos.x >> 4;
-        int cz = pos.z >> 4;
+        else {
+            // Opening a saved world, setLevel loads the player only after preparing; prepared
+            // around the spawn instead, the chunks would be unloaded as soon as the player is in.
+            CompoundTag saved = this.level.levelData.getPlayer();
+            if (saved != null && saved.hasKey("Pos")) {
+                ListTag savedPos = saved.getList("Pos");
+                px = ((DoubleTag) savedPos.get(0)).data;
+                pz = ((DoubleTag) savedPos.get(2)).data;
+            }
+        }
+        // Floor, not truncate: they differ for negative coordinates.
+        int cx = Mth.floor(px) >> 4;
+        int cz = Mth.floor(pz) >> 4;
         int n = 2;
         if (chunkSource instanceof ChunkCache chunkCache) {
             chunkCache.centerOn(cx, cz);
-            n = ((ExGameOptions) this.options).ofChunkLoadDistance();
+            // Wait for at most 75% of the load distance, and 48 chunks; the rest loads in play.
+            // But at least the simulation distance, which the first tick reads synchronously.
+            var options = (ExGameOptions) this.options;
+            int loadDistance = options.ofChunkLoadDistance();
+            n = Math.max(1, Math.min(loadDistance * 3 / 4, PREPARE_MAX_DISTANCE));
+            n = Math.max(n, options.ofChunkSimulationDistance());
         }
 
         int count = 0;

@@ -41,6 +41,21 @@ loom {
         runConfigs.configureEach {
             jvmArguments.add("-XstartOnFirstThread")
         }
+
+        // Log4j's hostname lookup at startup takes 5 s on macOS; hostname-resolver answers it locally.
+        // Java finds the resolver through ServiceLoader, so it goes on the startup classpath of dev runs.
+        dependencies {
+            localRuntime project(":hostname-resolver")
+        }
+        // Log4j starts before Fabric Loader exposes ordinary classpath jars to the game's class loader,
+        // so the resolver class would not be found; system libraries are exposed from the start.
+        // Lazy, because this project is configured before hostname-resolver.
+        runConfigs.configureEach {
+            jvmArguments.add(providers.provider {
+                def jar = project(":hostname-resolver").tasks.named("jar", Jar).get().archiveFile.get().asFile
+                "-Dfabric.systemLibraries=" + jar.absolutePath
+            })
+        }
     }
 
     runs {

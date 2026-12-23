@@ -10,6 +10,8 @@ public class ACPreLaunchFix implements PreLaunchEntrypoint {
 
     @Override
     public void onPreLaunch() {
+        StartupDiagnostics.run();
+
         Field entrypointField;
         try {
             entrypointField = MinecraftGameProvider.class.getDeclaredField("entrypoint");
