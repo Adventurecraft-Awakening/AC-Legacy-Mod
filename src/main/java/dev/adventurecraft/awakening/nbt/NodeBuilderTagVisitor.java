@@ -2,8 +2,11 @@ package dev.adventurecraft.awakening.nbt;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.dom.*;
+import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.nbt.ExListTag;
+import dev.adventurecraft.awakening.text.SnbtEscape;
+import dev.adventurecraft.awakening.text.TextBuffer;
 import dev.adventurecraft.awakening.util.TagUtil;
 import net.minecraft.nbt.*;
 
@@ -275,7 +278,14 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     }
 
     protected void escapeString(String value, StyleRule style, ListNode target) {
-        Node body = Node.text(SnbtGrammar.escapeString(value), style);
+        var builder = new StringBuilder(value.length());
+        SnbtEscape.escape(value, TextBuffer.of(builder), NodeBuilderTagVisitor::isReadable);
+        Node body = Node.text(builder.toString(), style);
         target.append(QUOTE).append(body).append(QUOTE);
+    }
+
+    /** Chat reads {@code §} as a color code, so it needs no glyph. */
+    private static boolean isReadable(int codePoint) {
+        return codePoint == ChatFormat.CODE_PREFIX || ExTextRenderer.hasGlyph(codePoint);
     }
 }
