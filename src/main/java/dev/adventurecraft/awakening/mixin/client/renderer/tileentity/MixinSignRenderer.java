@@ -70,6 +70,7 @@ public abstract class MixinSignRenderer extends TileEntityRenderer {
                 string = "> " + string + " <";
             }
             int tx = -state.measureText(string).width() / 2;
+            state.resetFormat(); // as in vanilla, a color ends with its line
             state.drawText(string, tx, i * 10 - messages.length * 5);
         }
         state.end();
