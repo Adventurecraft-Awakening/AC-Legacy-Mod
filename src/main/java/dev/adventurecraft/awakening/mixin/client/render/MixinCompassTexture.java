@@ -65,12 +65,8 @@ public class MixinCompassTexture extends MixinTextureBinder {
         at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getRGB(IIII[III)[I", remap = false)
     )
     private int[] getImagePixels(BufferedImage image, int x, int y, int w, int h, int[] pixels, int offset, int scan) {
+        this.loadedImage.getRgb(new IntRect(x, y, w, h), pixels, offset, scan);
         // Each image is read once, so let it go right away.
-        // Vanilla always reads whole rows into the start of the array.
-        if (offset != 0 || scan != w) {
-            throw new IllegalArgumentException("getRGB with offset " + offset + " and scan " + scan + " for width " + w);
-        }
-        this.loadedImage.slice(new IntRect(x, y, w, h)).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
         this.loadedImage = null;
         return pixels;
     }

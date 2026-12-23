@@ -25,7 +25,6 @@ import java.awt.image.BufferedImage;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.IntBuffer;
 
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
@@ -116,12 +115,7 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
     private int[] getFontImagePixels(
         BufferedImage image, int x, int y, int w, int h, int[] pixels, int offset, int scan
     ) {
-        // Vanilla always reads whole rows into the start of the array.
-        if (offset != 0 || scan != w) {
-            throw new IllegalArgumentException("getRGB with offset " + offset + " and scan " + scan + " for width " + w);
-        }
-        this.fontImage.slice(new IntRect(x, y, w, h)).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
-        return pixels;
+        return this.fontImage.getRgb(new IntRect(x, y, w, h), pixels, offset, scan);
     }
 
     @Redirect(

@@ -218,6 +218,22 @@ public final class ImageBuffer implements AutoCloseable {
         this.copyTo(dst, IntPoint.zero, IntPoint.zero, this.getSize(), format);
     }
 
+    /**
+     * Copies a region as ARGB, in place of {@code BufferedImage.getRGB} in vanilla code.
+     *
+     * @param offset must be 0: vanilla always reads into the start of the array.
+     * @param scan   must be the region's width: vanilla always reads whole rows.
+     * @return the given array.
+     */
+    public int[] getRgb(IntRect rect, int[] pixels, int offset, int scan) {
+        if (offset != 0 || scan != rect.w) {
+            throw new IllegalArgumentException(String.format(
+                "Cannot read with offset %d and scan %d for width %d.", offset, scan, rect.w));
+        }
+        this.slice(rect).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        return pixels;
+    }
+
     public static ImageBuffer create(int width, int height, int stride, ImageFormat format) {
         int capacity = stride * height;
         var buffer = BufferUtils.createByteBuffer(capacity).limit(capacity);
