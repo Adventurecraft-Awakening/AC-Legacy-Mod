@@ -65,16 +65,16 @@ public final class ScreenshotSaver {
      * {@code <name>.png}, {@code <name>_2.png}, and so on. A save killed halfway leaves its
      * {@code .tmp} file behind, which nothing reads and which is safe to delete.
      */
-    private static Path save(Path dir, String name, ImageBuffer bottomUp)
+    private static Path save(Path dir, String name, ImageBuffer image)
         throws IOException {
         Files.createDirectories(dir);
-        ImageBuffer image = flipRows(bottomUp);
         Path temp = dir.resolve(name + ".png.tmp");
         // Opened before the try, so a failure to create the file does not delete one we don't own.
         FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         try {
             try (channel) {
-                ImageWriter.writePng(image, channel);
+                // OpenGL reads rows from the bottom up.
+                ImageWriter.writePng(image, channel, true);
             }
             return moveToFreeName(temp, dir, name);
         }
@@ -105,15 +105,5 @@ public final class ScreenshotSaver {
                 // Taken by an earlier screenshot or another process: try the next name.
             }
         }
-    }
-
-    /** OpenGL reads rows from the bottom up; PNG stores them from the top down. */
-    private static ImageBuffer flipRows(ImageBuffer image) {
-        int height = image.getHeight();
-        var flipped = ImageBuffer.create(image.getWidth(), height, image.getFormat());
-        for (int y = 0; y < height; y++) {
-            flipped.getRowSlice(y).put(image.getRowSlice(height - 1 - y));
-        }
-        return flipped;
     }
 }

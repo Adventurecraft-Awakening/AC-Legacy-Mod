@@ -19,7 +19,7 @@ import java.util.concurrent.Future;
 /**
  * Encodes images with ImageWriter, decodes them with ImageLoader and compares the pixels. Covers
  * RGB and RGBA, slices whose stride is wider than their rows (their buffer ends right after the
- * last row's pixels), a channel that fails, and several threads writing at once (they share one
+ * last row's pixels), images stored bottom row first, a channel that fails, and several threads writing at once (they share one
  * stb callback).
  * <p>
  * Usage: java -cp <mod classes>:<lwjgl jars> scripts/ImageWriterRoundTrip.java
@@ -32,6 +32,11 @@ public class ImageWriterRoundTrip {
         roundTrip("RGB 37x23", pattern(37, 23, ImageFormat.RGB_U8));
         roundTrip("RGBA slice 20x10 of 37x23", pattern(37, 23, ImageFormat.RGBA_U8).slice(new IntRect(5, 7, 20, 10)));
         roundTrip("RGB slice 1x1 at the last pixel", pattern(37, 23, ImageFormat.RGB_U8).slice(new IntRect(36, 22, 1, 1)));
+
+        roundTrip("RGB 37x23 bottom-up", pattern(37, 23, ImageFormat.RGB_U8), true);
+        roundTrip("RGBA slice 20x10 of 37x23 bottom-up",
+            pattern(37, 23, ImageFormat.RGBA_U8).slice(new IntRect(5, 7, 20, 10)), true);
+        roundTrip("RGB 37x1 bottom-up", pattern(37, 1, ImageFormat.RGB_U8), true);
 
         // stb encodes the whole file in memory and calls back once, so fail on the first write.
         // The IOException must come back as the cause.
@@ -91,8 +96,13 @@ public class ImageWriterRoundTrip {
 
     static void roundTrip(String name, ImageBuffer image)
         throws IOException {
+        roundTrip(name, image, false);
+    }
+
+    static void roundTrip(String name, ImageBuffer image, boolean bottomUp)
+        throws IOException {
         var out = new ByteArrayOutputStream();
-        ImageWriter.writePng(image, Channels.newChannel(out));
+        ImageWriter.writePng(image, Channels.newChannel(out), bottomUp);
         ImageBuffer back = ImageLoader.load(
             new ByteArrayInputStream(out.toByteArray()), ImageLoadOptions.withFormat(image.getFormat()));
 
@@ -101,7 +111,8 @@ public class ImageWriterRoundTrip {
         }
         int rowBytes = image.getFormat().getByteStride(image.getWidth());
         for (int y = 0; y < image.getHeight(); y++) {
-            if (image.getRowSlice(y).slice(0, rowBytes).mismatch(back.getRowSlice(y).slice(0, rowBytes)) != -1) {
+            int srcY = bottomUp ? image.getHeight() - 1 - y : y;
+            if (image.getRowSlice(srcY).slice(0, rowBytes).mismatch(back.getRowSlice(y).slice(0, rowBytes)) != -1) {
                 throw new AssertionError(name + ": row " + y + " differs");
             }
         }

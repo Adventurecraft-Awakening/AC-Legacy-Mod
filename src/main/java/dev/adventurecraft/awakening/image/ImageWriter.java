@@ -44,14 +44,21 @@ public final class ImageWriter {
     private ImageWriter() {
     }
 
+    /** Encodes an image as PNG, with its first row at the top. */
+    public static void writePng(ImageBuffer image, @WillNotClose WritableByteChannel channel)
+        throws IOException {
+        writePng(image, channel, false);
+    }
+
     /**
      * Encodes an image as PNG with stb_image_write.
      *
+     * @param bottomUp the image's first row is the bottom one, as OpenGL reads pixels.
      * @throws IllegalArgumentException given {@link ImageFormat} is not supported, or the image's
      *                                  buffer is not direct.
      * @throws IOException if writing to channel fails, or the image cannot be encoded.
      */
-    public static void writePng(ImageBuffer image, @WillNotClose WritableByteChannel channel)
+    public static void writePng(ImageBuffer image, @WillNotClose WritableByteChannel channel, boolean bottomUp)
         throws IOException {
         ImageFormat format = image.getFormat();
         int components;
@@ -72,6 +79,15 @@ public final class ImageWriter {
             throw new IllegalArgumentException("Cannot write an image whose buffer is not direct.");
         }
 
+        long firstRow = MemoryUtil.memAddress(pixels);
+        int stride = image.getByteStride();
+        if (bottomUp) {
+            // Start at the last row and step back. stbi_flip_vertically_on_write does the same, but
+            // is one flag for the whole process, so it would affect writes on other threads.
+            firstRow += (long) stride * (image.getHeight() - 1);
+            stride = -stride;
+        }
+
         var context = new ChannelContext(channel);
         long user = JNINativeInterface.NewGlobalRef(context);
         try {
@@ -81,8 +97,8 @@ public final class ImageWriter {
                 image.getWidth(),
                 image.getHeight(),
                 components,
-                MemoryUtil.memAddress(pixels),
-                image.getByteStride()
+                firstRow,
+                stride
             ) != 0;
             if (context.ioe != null || !encoded) {
                 throw new IOException("stb_image_write failed to encode the PNG.", context.ioe);
