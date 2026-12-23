@@ -126,7 +126,7 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
         )
     )
     private int uploadFontImage(Textures textures, BufferedImage image) {
-        int id = ((ExTextureManager) textures).getTexture(this.fontImage);
+        int id = ((ExTextureManager) textures).registerTexture(this.fontImage);
         this.fontImage = null;
         return id;
     }

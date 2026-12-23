@@ -26,7 +26,7 @@ public interface ExTextureManager {
      * mipmaps and anaglyph colors are made on upload, so changing those options needs the pixels.
      * The image is {@linkplain ImageBuffer#freeze frozen}.
      */
-    int getTexture(ImageBuffer image);
+    int registerTexture(ImageBuffer image);
 
     void releaseTexture(int id);
 

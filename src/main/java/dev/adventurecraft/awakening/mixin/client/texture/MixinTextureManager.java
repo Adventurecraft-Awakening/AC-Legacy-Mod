@@ -74,7 +74,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Unique private boolean strip;
     @Unique private HashMap<String, String> replacedTextures = new HashMap<>();
     @Unique private HashMap<String, AC_TextureAnimated> textureAnimations = new HashMap<>();
-    /** Images uploaded by {@link #getTexture(ImageBuffer)}, in place of vanilla's loadedImages. */
+    /** Images uploaded by {@link #registerTexture(ImageBuffer)}, in place of vanilla's loadedImages. */
     @Unique private final HashMap<Integer, ImageBuffer> loadedBuffers = new HashMap<>();
 
     // The constructor draws vanilla's missingTex with Java2D. Skip every step of it; missingTex stays null.
@@ -124,7 +124,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
 
     @Overwrite
     public int getTexture(BufferedImage image) {
-        throw new UnsupportedOperationException("BufferedImage textures are not supported; use ExTextureManager.getTexture(ImageBuffer).");
+        throw new UnsupportedOperationException("BufferedImage textures are not supported; use ExTextureManager.registerTexture(ImageBuffer).");
     }
 
     @Overwrite
@@ -269,7 +269,7 @@ public abstract class MixinTextureManager implements ExTextureManager {
     }
 
     @Override
-    public int getTexture(ImageBuffer image) {
+    public int registerTexture(ImageBuffer image) {
         int id = this.loadTexture(image);
         this.loadedBuffers.put(id, image.freeze());
         return id;

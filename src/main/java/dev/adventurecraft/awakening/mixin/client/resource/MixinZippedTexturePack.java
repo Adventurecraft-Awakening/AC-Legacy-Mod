@@ -67,7 +67,7 @@ public abstract class MixinZippedTexturePack extends TexturePack {
     @Overwrite
     public void bindTexture(Minecraft minecraft) {
         if (this.iconImage != null && this.texture < 0) {
-            this.texture = ((ExTextureManager) minecraft.textures).getTexture(this.iconImage);
+            this.texture = ((ExTextureManager) minecraft.textures).registerTexture(this.iconImage);
         }
 
         if (this.iconImage != null) {

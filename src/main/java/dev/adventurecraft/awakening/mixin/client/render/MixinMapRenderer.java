@@ -30,6 +30,6 @@ public abstract class MixinMapRenderer {
         value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/Textures;getTexture(Ljava/awt/image/BufferedImage;)I"))
     private int createBlankTexture(Textures textures, BufferedImage image) {
-        return ((ExTextureManager) textures).getTexture(ImageBuffer.create(128, 128, ImageFormat.RGBA_U8));
+        return ((ExTextureManager) textures).registerTexture(ImageBuffer.create(128, 128, ImageFormat.RGBA_U8));
     }
 }
