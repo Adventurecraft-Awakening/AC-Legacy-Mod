@@ -470,7 +470,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void fix_resize(CallbackInfo ci) {
-        if (!this.fullscreen && (Display.getWidth() != this.width || Display.getHeight() != this.height)) {
+        // In fullscreen too: on a MacBook with a notch it is shorter than the display mode,
+        // which toggleFullScreen takes the size from.
+        if (Display.getWidth() != this.width || Display.getHeight() != this.height) {
             this.width = Display.getWidth();
             this.height = Display.getHeight();
             if (this.width <= 0) {
