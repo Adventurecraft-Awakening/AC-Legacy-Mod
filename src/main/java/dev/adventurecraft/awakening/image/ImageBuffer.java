@@ -109,8 +109,7 @@ public final class ImageBuffer implements AutoCloseable {
      * A view of a region of this image, sharing its buffer and stride.
      */
     public ImageBuffer slice(IntRect rect) {
-        if (rect.x < 0 || rect.y < 0 || rect.w < 0 || rect.h < 0 ||
-            rect.x + rect.w > this.width || rect.y + rect.h > this.height) {
+        if (!this.getBounds().contains(rect)) {
             throw new IndexOutOfBoundsException(String.format(
                 "Region (%d, %d, %d, %d) is outside the image (%d x %d).",
                 rect.x, rect.y, rect.w, rect.h, this.width, this.height
