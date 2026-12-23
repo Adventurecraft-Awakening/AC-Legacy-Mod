@@ -268,7 +268,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("HEAD")
     )
     private void init_makeResizable(CallbackInfo ci) {
-        this.orgWidth = this.width;
+        // Display modes are in pixels; the starting size is in points, so that the window
+        // is as large on a high-density display as on any other.
+        float scale = Display.getPixelScaleFactor();
+        this.orgWidth = this.width = Math.round(this.width * scale);
+        this.orgHeight = this.height = Math.round(this.height * scale);
         Display.setResizable(true);
     }
 
