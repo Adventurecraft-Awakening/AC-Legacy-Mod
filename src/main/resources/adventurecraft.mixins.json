@@ -18,6 +18,7 @@
     "client.gui.screen.container.MixinContainerScreen",
     "client.gui.screen.container.MixinPlayerInventoryScreen",
     "client.gui.screen.ingame.MixinDeathScreen",
+    "client.gui.screen.ingame.MixinSignEditScreen",
     "client.gui.screen.ingame.MixinStatsScreen",
     "client.gui.screen.menu.MixinTitleScreen",
     "client.gui.screen.menu.MixinVideoSettingsScreen",
