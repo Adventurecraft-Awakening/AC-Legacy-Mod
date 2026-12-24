@@ -107,9 +107,10 @@ public final class TextRendererState implements TextMeasurer {
                     if (this.hasShadow()) {
                         this.activeShadow = Rgba.withRgb(this.activeShadow, colorPalette[colorIndex + 16]);
                     }
-                    else {
-                        exTs.ac$color8(this.activeColor);
-                    }
+                }
+                if (!this.hasShadow()) {
+                    // With a shadow, each char sets its colors.
+                    exTs.ac$color8(this.activeColor);
                 }
                 i++; // skip the format code digit
                 continue;
