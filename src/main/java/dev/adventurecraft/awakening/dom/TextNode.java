@@ -3,8 +3,6 @@ package dev.adventurecraft.awakening.dom;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Optional;
-
 public interface TextNode extends Node {
 
     TextNode EMPTY = new TextNode() {
@@ -23,7 +21,7 @@ public interface TextNode extends Node {
         return value.isEmpty() ? EMPTY : new Text(value);
     }
 
-    static TextNode of(String value, Style style) {
+    static TextNode of(String value, StyleRule style) {
         return value.isEmpty() ? EMPTY : new StyledText(value, style);
     }
 
@@ -36,12 +34,8 @@ public interface TextNode extends Node {
 
     record Text(String text) implements TextNode {
 
-        public @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-            return consumer.accept(this.text);
-        }
-
-        public @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
-            return consumer.accept(this.text, style);
+        public @Override Walk display(Formatter f) {
+            return f.write(this.text);
         }
 
         public @Override @NotNull String toString() {
@@ -49,14 +43,10 @@ public interface TextNode extends Node {
         }
     }
 
-    record StyledText(String text, Style style) implements TextNode, StyleSource {
+    record StyledText(String text, StyleRule style) implements TextNode, StyleSource {
 
-        public @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-            return consumer.accept(this.text);
-        }
-
-        public @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style visitStyle) {
-            return consumer.accept(this.text, this.style.applyTo(visitStyle));
+        public @Override Walk display(Formatter f) {
+            return f.write(this.text, this.style);
         }
 
         public @Override @NotNull String toString() {

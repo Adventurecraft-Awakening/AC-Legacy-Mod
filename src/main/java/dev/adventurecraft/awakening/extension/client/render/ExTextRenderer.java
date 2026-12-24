@@ -44,6 +44,17 @@ public interface ExTextRenderer extends TextMeasurer {
 
     @NotNull TextRendererState createState();
 
+    /**
+     * Whether the font draws the char as itself. {@link #getCharIndex} finds a cell for every char
+     * below 256, but most of those from 127 up show another glyph, such as a theta for {@code é}.
+     * This describes AdventureCraft's font; a texture pack's may differ.
+     */
+    static boolean hasGlyph(int ch) {
+        // ASCII, the letters of font.txt that getCharIndex looks up, and the umlauts that
+        // AdventureCraft's font has at their own codes.
+        return (ch >= ' ' && ch <= '~') || "¡£ª«¬®ÄÖÜßäöü".indexOf(ch) >= 0;
+    }
+
     default int getCharIndex(int ch) {
         int index = SharedConstants.acceptableLetters.indexOf(ch);
         if (index >= 0 && ch < 176) {

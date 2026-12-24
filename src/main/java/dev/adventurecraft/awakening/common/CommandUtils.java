@@ -6,6 +6,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.adventurecraft.awakening.commands.NbtPathArgument;
+import dev.adventurecraft.awakening.nbt.NbtPath;
 
 public final class CommandUtils {
 
@@ -25,6 +27,7 @@ public final class CommandUtils {
             case LongArgumentType ignored -> Long.class;
             case BoolArgumentType ignored -> Boolean.class;
             case StringArgumentType ignored -> String.class;
+            case NbtPathArgument ignored -> NbtPath.class;
             default -> throw new IllegalArgumentException();
         };
         //noinspection unchecked
@@ -49,6 +52,9 @@ public final class CommandUtils {
         }
         else if (cls.equals(String.class)) {
             return "str";
+        }
+        else if (cls.equals(NbtPath.class)) {
+            return "path";
         }
         return cls.getSimpleName();
     }

@@ -2,8 +2,11 @@ package dev.adventurecraft.awakening.nbt;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.dom.*;
+import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.nbt.ExListTag;
+import dev.adventurecraft.awakening.text.SnbtEscape;
+import dev.adventurecraft.awakening.text.TextBuffer;
 import dev.adventurecraft.awakening.util.TagUtil;
 import net.minecraft.nbt.*;
 
@@ -17,10 +20,10 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     private static final int MAX_DEPTH = 64;
     private static final int MAX_LENGTH = 128;
 
-    private static final Style HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
-    private static final Style HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
-    private static final Style HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle(); // TODO: use NumberFormat?
-    private static final Style HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
+    private static final StyleRule HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
+    private static final StyleRule HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
+    private static final StyleRule HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle();
+    private static final StyleRule HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
 
     private static final Node ITEM_SPACE = Node.text(SnbtGrammar.ITEM_SPACE);
     private static final Node NEWLINE = Node.text(SnbtGrammar.NEWLINE);
@@ -274,8 +277,15 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         }
     }
 
-    protected void escapeString(String value, Style style, ListNode target) {
-        Node body = Node.text(SnbtGrammar.escapeString(value), style);
+    protected void escapeString(String value, StyleRule style, ListNode target) {
+        var builder = new StringBuilder(value.length());
+        SnbtEscape.escape(value, TextBuffer.of(builder), NodeBuilderTagVisitor::isReadable);
+        Node body = Node.text(builder.toString(), style);
         target.append(QUOTE).append(body).append(QUOTE);
+    }
+
+    /** Chat reads {@code §} as a color code, so it needs no glyph. */
+    private static boolean isReadable(int codePoint) {
+        return codePoint == ChatFormat.CODE_PREFIX || ExTextRenderer.hasGlyph(codePoint);
     }
 }

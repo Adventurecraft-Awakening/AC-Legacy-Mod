@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.common.AC_CutsceneCamera;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStore;
 
 import java.net.URL;
+import java.util.concurrent.Executor;
 
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
@@ -49,4 +50,9 @@ public interface ExMinecraft {
     GLDevice getGlDevice();
 
     BlockAllocator getChunkBlockAllocator();
+
+    /**
+     * Runs tasks on the main thread: at once when called there, otherwise in the next frame.
+     */
+    Executor getMainExecutor();
 }

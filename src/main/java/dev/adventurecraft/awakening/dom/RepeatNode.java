@@ -29,6 +29,11 @@ public final class RepeatNode extends AbstractObjectList<Node> implements ListNo
         return this.content;
     }
 
+    /** Visits the content once, not once per repeat. */
+    public @Override Walk visitChildren(Visitor visitor) {
+        return this.content.visit(visitor);
+    }
+
     public @Override @NotNull String toString() {
         return "repeat*" + this.size + "{" + this.content + "}";
     }

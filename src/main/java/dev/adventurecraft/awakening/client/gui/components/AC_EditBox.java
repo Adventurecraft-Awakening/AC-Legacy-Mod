@@ -7,12 +7,12 @@ import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.TextInput;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.util.ReverseMatcher;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.Tesselator;
@@ -188,7 +188,7 @@ public class AC_EditBox extends GuiComponent {
                 this.setSelection(new EditSelection(0, this.value.length()));
             }
         }
-        else if (SharedConstants.acceptableLetters.indexOf(codePoint) >= 0) {
+        else if (TextInput.isAllowed(codePoint)) {
             this.append(codePoint);
         }
     }

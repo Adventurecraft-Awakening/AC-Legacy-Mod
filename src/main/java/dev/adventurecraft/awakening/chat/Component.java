@@ -1,15 +1,14 @@
 package dev.adventurecraft.awakening.chat;
 
 import com.mojang.brigadier.Message;
+import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.NumberNode;
-import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.dom.TextNode;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public interface Component extends Node, Message {
 
@@ -17,7 +16,7 @@ public interface Component extends Node, Message {
 
     List<Component> siblings();
 
-    Style style();
+    StyleRule style();
 
     default MutComponent copy() {
         List<Component> siblings = this.siblings();
@@ -28,33 +27,30 @@ public interface Component extends Node, Message {
         return Node.super.getString();
     }
 
-    default <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        Optional<T> o1 = this.contents().visit(consumer);
-        if (o1.isPresent()) {
-            return o1;
+    default @Override Walk visitChildren(Visitor visitor) {
+        if (this.contents().visit(visitor) == Walk.STOP) {
+            return Walk.STOP;
         }
         for (Component sibling : this.siblings()) {
-            Optional<T> o2 = sibling.visit(consumer);
-            if (o2.isPresent()) {
-                return o2;
+            if (sibling.visit(visitor) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
-    default <T> Optional<T> visit(StyledConsumer<T> consumer, @Nullable Style style) {
-        Style appliedStyle = this.style().applyTo(style);
-        Optional<T> o1 = this.contents().visit(consumer, appliedStyle);
-        if (o1.isPresent()) {
-            return o1;
+    /** The style applies to the contents and to each sibling. */
+    default @Override Walk display(Formatter f) {
+        StyleRule style = this.style();
+        if (f.display(this.contents(), style) == Walk.STOP) {
+            return Walk.STOP;
         }
         for (Component sibling : this.siblings()) {
-            Optional<T> o2 = sibling.visit(consumer, appliedStyle);
-            if (o2.isPresent()) {
-                return o2;
+            if (f.display(sibling, style) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
     static MutComponent empty() {
@@ -62,7 +58,7 @@ public interface Component extends Node, Message {
     }
 
     static MutComponent of(Node content) {
-        return new MutComponent(content, new ArrayList<>(), Style.EMPTY);
+        return new MutComponent(content, new ArrayList<>(), StyleRule.EMPTY);
     }
 
     static MutComponent number(Number value) {

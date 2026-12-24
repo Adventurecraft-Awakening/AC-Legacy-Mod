@@ -65,6 +65,7 @@ public abstract class MixinSignRenderer extends TileEntityRenderer {
         state.setColor(Rgba.BLACK);
         state.begin(Tesselator.instance);
         for (int i = 0; i < messages.length; ++i) {
+            state.resetFormat(); // as in vanilla, a color ends with its line
             String string = messages[i];
             if (i == signTileEntity.selectedLine) {
                 string = "> " + string + " <";
