@@ -22,8 +22,7 @@
       "dev.adventurecraft.awakening.ACMod"
     ],
     "mm:early_risers": [
-      "dev.adventurecraft.awakening.earlyrisers.EnumInitializer",
-      "dev.adventurecraft.awakening.earlyrisers.AppContextSetup"
+      "dev.adventurecraft.awakening.earlyrisers.EnumInitializer"
     ],
     "preLaunch": [
       "dev.adventurecraft.awakening.ACPreLaunchFix"

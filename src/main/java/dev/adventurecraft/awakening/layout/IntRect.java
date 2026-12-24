@@ -132,6 +132,16 @@ public final class IntRect implements RectType {
         return this.containsX(point.x) && this.containsY(point.y);
     }
 
+    /**
+     * Whether the other rect lies inside this one, where shared edges count as inside.
+     * A rect with a negative size does not.
+     */
+    public boolean contains(IntRect other) {
+        // Compares sizes against the space left, as other.right() and other.bot() may overflow.
+        return other.x >= this.x && other.w >= 0 && other.w <= this.right() - other.x
+            && other.y >= this.y && other.h >= 0 && other.h <= this.bot() - other.y;
+    }
+
     public boolean containsX(int x) {
         return x >= this.left() && x <= this.right();
     }

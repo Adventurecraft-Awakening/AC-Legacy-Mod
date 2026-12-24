@@ -4,6 +4,10 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.ScreenshotSaver;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.client.gui.AC_InBedChatScreen;
@@ -91,11 +95,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.*;
 
 // TODO: clear RegionFileCache on world exit to not keep file handles alive
 
@@ -105,6 +107,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow private int orgWidth;
     @Shadow private int orgHeight;
     @Shadow private boolean fullscreen;
+    @Shadow public static File workDir;
+    @Shadow boolean wasDown;
     @Shadow public int width;
     @Shadow public int height;
 
@@ -589,6 +593,68 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
         else {
             instance.update(f, v);
+        }
+    }
+
+    /** Screenshots still saving, oldest first; the saver thread finishes them in that order. */
+    @Unique private final ArrayDeque<CompletableFuture<Path>> savingScreenshots = new ArrayDeque<>();
+
+    /**
+     * Takes a screenshot on F2 like vanilla, but saves it on a background thread, and says in
+     * chat how the save went once it is done.
+     */
+    @Overwrite
+    private void checkScreenshot() {
+        this.reportSavedScreenshots();
+
+        if (!Keyboard.isKeyDown(Keyboard.KEY_F2)) {
+            this.wasDown = false;
+            return;
+        }
+        if (this.wasDown) {
+            return;
+        }
+        this.wasDown = true;
+        this.savingScreenshots.add(ScreenshotSaver.grab(workDir.toPath(), this.width, this.height));
+    }
+
+    /** Reports finished saves here, on the main thread, since the chat is not thread-safe. */
+    @Unique
+    private void reportSavedScreenshots() {
+        CompletableFuture<Path> save;
+        while ((save = this.savingScreenshots.peek()) != null && save.isDone()) {
+            this.savingScreenshots.poll();
+            if (save.state() == Future.State.SUCCESS) {
+                this.gui.addMessage("Saved screenshot as " + save.resultNow().getFileName());
+            } else {
+                Throwable cause = save.state() == Future.State.FAILED ? save.exceptionNow() : new CancellationException();
+                if (cause instanceof UncheckedIOException wrapper) {
+                    cause = wrapper.getCause();
+                }
+                ACMod.LOGGER.error("Failed to save screenshot.", cause);
+                ((ExInGameHud) this.gui).addMessage(ListNode.of(
+                    Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
+            }
+        }
+    }
+
+    /**
+     * Waits for screenshots before the game exits, which would stop the saver thread. The window is
+     * closed by then; reporting them still writes the results to the log.
+     */
+    @Inject(
+        method = "destroy",
+        at = @At(
+            value = "INVOKE",
+            target = "Lorg/lwjgl/opengl/Display;destroy()V",
+            remap = false,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void destroy_finishScreenshots(CallbackInfo ci) {
+        if (!this.savingScreenshots.isEmpty()) {
+            ScreenshotSaver.finish();
+            this.reportSavedScreenshots();
         }
     }
 

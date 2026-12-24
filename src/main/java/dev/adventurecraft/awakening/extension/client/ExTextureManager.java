@@ -20,6 +20,14 @@ public interface ExTextureManager {
 
     int loadTexture(ImageBuffer image);
 
+    /**
+     * Uploads the image to a new texture, like {@link #loadTexture(ImageBuffer)}, and keeps the
+     * image so {@code reloadAll} uploads it again, like vanilla's {@code getTexture(BufferedImage)}:
+     * mipmaps and anaglyph colors are made on upload, so changing those options needs the pixels.
+     * The image is {@linkplain ImageBuffer#freeze frozen}.
+     */
+    int registerTexture(ImageBuffer image);
+
     void releaseTexture(int id);
 
     void clearTextureAnimations();

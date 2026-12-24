@@ -6,20 +6,39 @@ import dev.adventurecraft.awakening.layout.Size;
 import org.apache.commons.lang3.NotImplementedException;
 import org.lwjgl.BufferUtils;
 
-import java.awt.image.BufferedImage;
+import javax.annotation.Nullable;
+import java.lang.ref.Cleaner;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 
-public final class ImageBuffer {
+/**
+ * An image's pixels in a buffer, row by row with a byte stride.
+ * <p>
+ * An image may own native memory (see {@link ImageLoader}).
+ * Whoever keeps an image it was handed should {@link #freeze} it.
+ */
+public final class ImageBuffer implements AutoCloseable {
 
-    private final ByteBuffer buffer;
+    private static final ByteBuffer CLOSED = BufferUtils.createByteBuffer(0);
+
+    private ByteBuffer buffer;
+    private boolean frozen;
+    private final @Nullable Cleaner.Cleanable owner;
     private final int width;
     private final int height;
     private final int stride;
     private final ImageFormat format;
 
     ImageBuffer(ByteBuffer buffer, int width, int height, int stride, ImageFormat format) {
+        this(buffer, width, height, stride, format, null);
+    }
+
+    /**
+     * @param owner frees the buffer's memory, if this image owns it.
+     */
+    ImageBuffer(
+        ByteBuffer buffer, int width, int height, int stride, ImageFormat format, @Nullable Cleaner.Cleanable owner) {
         if (format == null) {
             throw new IllegalArgumentException("'format' is null.");
         }
@@ -33,18 +52,21 @@ public final class ImageBuffer {
             ));
         }
 
-        final int size = stride * height;
+        // The last row only needs room for its pixels, so a view of a region (see slice) fits.
+        final int size = height == 0 ? 0 : stride * (height - 1) + minStride;
         if (buffer.remaining() < size) {
             throw new IllegalArgumentException(String.format(
-                "'buffer' size (%d) is less than bounds (%d * %d = %d).",
+                "'buffer' size (%d) is less than bounds (%d * (%d - 1) + %d = %d).",
                 buffer.remaining(),
                 stride,
                 height,
+                minStride,
                 size
             ));
         }
 
         this.buffer = buffer;
+        this.owner = owner;
         this.width = width;
         this.height = height;
         this.stride = stride;
@@ -79,8 +101,59 @@ public final class ImageBuffer {
         return this.buffer;
     }
 
+    /** The pixels of one row, without the padding up to the stride. */
     public ByteBuffer getRowSlice(int y) {
-        return this.buffer.slice(y * this.stride, this.stride).order(ByteOrder.nativeOrder());
+        int rowSize = this.format.getByteStride(this.width);
+        return this.buffer.slice(y * this.stride, rowSize).order(ByteOrder.nativeOrder());
+    }
+
+    /**
+     * A view of a region of this image, sharing its buffer and stride.
+     */
+    public ImageBuffer slice(IntRect rect) {
+        if (!this.getBounds().contains(rect)) {
+            throw new IndexOutOfBoundsException(String.format(
+                "Region (%d, %d, %d, %d) is outside the image (%d x %d).",
+                rect.x, rect.y, rect.w, rect.h, this.width, this.height
+            ));
+        }
+        int start = rect.y * this.stride + this.format.getByteStride(rect.x);
+        int size = rect.h == 0 ? 0 : this.stride * (rect.h - 1) + this.format.getByteStride(rect.w);
+        return new ImageBuffer(this.buffer.slice(start, size), rect.w, rect.h, this.stride, this.format);
+    }
+
+    /**
+     * Makes this image read-only for good: its buffer, and views taken from it from now on, throw on
+     * writes, and {@link #close} does nothing. Memory it owns is freed once the image and all its
+     * views are unreachable. Views taken before can still write.
+     *
+     * @return this image.
+     * @throws IllegalStateException if the image was closed.
+     */
+    public ImageBuffer freeze() {
+        if (this.buffer == CLOSED) {
+            throw new IllegalStateException("The image is closed.");
+        }
+        if (!this.frozen) {
+            // The view keeps the original buffer reachable, which ImageLoader's Cleaner watches.
+            this.buffer = this.buffer.asReadOnlyBuffer().order(this.buffer.order());
+            this.frozen = true;
+        }
+        return this;
+    }
+
+    /**
+     * Frees the memory this image owns, if any; images from {@link #create}, {@link #wrap} and
+     * {@link #slice} own none, and closing them or a frozen image does nothing. After that, this image's buffer is
+     * empty, so using it fails, but slices and views taken from it before point at freed memory and
+     * must not be used either. Not safe to call while another thread uses the image.
+     */
+    @Override
+    public void close() {
+        if (this.owner != null && !this.frozen) {
+            this.buffer = CLOSED;
+            this.owner.clean();
+        }
     }
 
     public void copyTo(ImageBuffer dst, IntPoint dstPoint, IntPoint srcPoint, Size size) {
@@ -167,6 +240,22 @@ public final class ImageBuffer {
         this.copyTo(dst, IntPoint.zero, IntPoint.zero, this.getSize(), format);
     }
 
+    /**
+     * Copies a region as ARGB, in place of {@code BufferedImage.getRGB} in vanilla code.
+     *
+     * @param offset must be 0: vanilla always reads into the start of the array.
+     * @param scan   must be the region's width: vanilla always reads whole rows.
+     * @return the given array.
+     */
+    public int[] getRgb(IntRect rect, int[] pixels, int offset, int scan) {
+        if (offset != 0 || scan != rect.w) {
+            throw new IllegalArgumentException(String.format(
+                "Cannot read with offset %d and scan %d for width %d.", offset, scan, rect.w));
+        }
+        this.slice(rect).copyTo(IntBuffer.wrap(pixels), ImageFormat.BGRA_U8);
+        return pixels;
+    }
+
     public static ImageBuffer create(int width, int height, int stride, ImageFormat format) {
         int capacity = stride * height;
         var buffer = BufferUtils.createByteBuffer(capacity).limit(capacity);
@@ -176,36 +265,6 @@ public final class ImageBuffer {
     public static ImageBuffer create(int width, int height, ImageFormat format) {
         int stride = format.getByteStride(width);
         return create(width, height, stride, format);
-    }
-
-    public static ImageBuffer from(BufferedImage image) {
-        int width = image.getWidth();
-        int height = image.getHeight();
-
-        var format = ImageFormat.fromAwt(image.getColorModel());
-        if (format != null) {
-            int stride = format.getByteStride(width);
-            var raster = image.getRaster();
-            //var rasterBuf = raster.getDataBuffer();
-            //if (rasterBuf instanceof DataBufferByte byteBuffer) {
-            //    var nioBuffer = ByteBuffer.wrap(byteBuffer.getData());
-            //    if (nioBuffer.capacity() != stride * height) {
-            //        throw new RuntimeException("Unexpected byte buffer size.");
-            //    }
-            //    return new ImageBuffer(nioBuffer, width, height, stride, format);
-            //}
-        }
-
-        var result = ImageBuffer.create(width, height, ImageFormat.RGBA_U8);
-        var rgbBuf = new int[width];
-        for (int y = 0; y < height; y++) {
-            image.getRGB(0, y, width, 1, rgbBuf, 0, width);
-            for (int x = 0; x < width; x++) {
-                rgbBuf[x] = Rgba.fromBgra(rgbBuf[x]);
-            }
-            result.getRowSlice(y).asIntBuffer().put(rgbBuf);
-        }
-        return result;
     }
 
     public static ImageBuffer wrap(ByteBuffer buffer, int width, int height, int stride, ImageFormat format) {

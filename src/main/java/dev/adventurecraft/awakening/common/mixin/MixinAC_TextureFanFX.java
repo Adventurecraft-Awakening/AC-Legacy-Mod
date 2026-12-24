@@ -31,6 +31,13 @@ public abstract class MixinAC_TextureFanFX extends MixinTextureBinder {
             Minecraft.instance.gui.addMessage(String.format("Unable to load texture '%s': %s", name, ex));
         }
 
-        super.loadImage(name, image);
+        try {
+            super.loadImage(name, image);
+        }
+        finally {
+            if (image != null) {
+                image.close();
+            }
+        }
     }
 }
