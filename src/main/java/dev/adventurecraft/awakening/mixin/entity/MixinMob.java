@@ -324,11 +324,15 @@ public abstract class MixinMob extends MixinEntity implements ExMob {
             double flySpeed = this.getFlightSpeed() * 0.1;
 
             double yVel = (double) (-0.1F * zInput) * Math.sin(xRot) * Math.min(speed, 1.0D);
-            if (this.isSneaking()) {
-                yVel = -flySpeed;
-            }
-            else if (this.jumping) {
-                yVel = flySpeed;
+            // For other mobs jumping comes from the AI, which also sets it at random in liquids.
+            //noinspection ConstantValue
+            if ((Object) this instanceof Player) {
+                if (this.isSneaking()) {
+                    yVel = -flySpeed;
+                }
+                else if (this.jumping) {
+                    yVel = flySpeed;
+                }
             }
             this.yd += yVel;
 
