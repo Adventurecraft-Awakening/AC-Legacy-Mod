@@ -127,50 +127,29 @@ dependencies {
 
     implementation platform(libs.lwjgl.bom)
 
-    implementation libs.lwjgl.glfw
-    implementation libs.lwjgl.stb
-    implementation libs.lwjgl.opengl
+    implementation libs.bundles.lwjgl
 
     def lwjglNatives = Stream.of(getLwjglNativesPrefix(), getOsArchSuffix())
         .filter(part -> !part.isBlank())
         .collect(Collectors.joining("-"))
 
-    runtimeOnly classified(libs.lwjgl.core, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.glfw, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.openal, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.opengl, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.stb, lwjglNatives)
+    libs.bundles.lwjgl.get().each { library ->
+        runtimeOnly classified(provider { library }, lwjglNatives)
+    }
 
-    // Rhino is the JS engine: https://github.com/mozilla/rhino/releases
-    // Archived versions: https://www-archive.mozilla.org/rhino/rhino16r2
-    implementation libs.rhino
+    implementation libs.bundles.babric
+    implementation libs.bundles.adventurecraft
 
     minecraft libs.minecraft
     mappings classified(libs.nostalgia.mappings, "v2")
     modImplementation libs.fabric.loader
 
     // Override ASM to support Java 25
-    implementation libs.asm.core
-    implementation libs.asm.analysis
-    implementation libs.asm.commons
-    implementation libs.asm.tree
-    implementation libs.asm.util
+    implementation libs.bundles.asm
 
     // Fabric-ASM allows us to extend enums.
     modImplementation "com.github.Chocohead:Fabric-ASM:v2.3"
     include "com.github.Chocohead:Fabric-ASM:v2.3"
-
-    // FastUtil provides specialized collection types.
-    implementation "it.unimi.dsi:fastutil-core:8.5.15"
-
-    // Brigadier provides modern command parsing.
-    modImplementation "com.mojang:brigadier:1.3.10"
-
-    implementation "org.slf4j:slf4j-api:1.8.0-beta4"
-    implementation "org.apache.logging.log4j:log4j-slf4j18-impl:2.18.0"
-
-    implementation "com.google.guava:guava:33.4.0-jre"
-    implementation "org.apache.commons:commons-lang3:3.19.0"
 
     // Optional dependencies for filesystem icon rendering.
     implementation "net.java.dev.jna:jna:5.17.0"

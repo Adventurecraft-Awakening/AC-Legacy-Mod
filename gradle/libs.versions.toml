@@ -7,11 +7,18 @@ asm = "9.10.1"
 lwjgl = "3.3.6"
 lwjgl_injector = "0.2.5.0"
 rhino = "1.9.1"
+fastutil = "8.5.15"
+brigadier = "1.3.10"
+slf4j = "1.8.0-beta4"
+log4j = "2.18.0"
+guava = "33.4.0-jre"
+commons_lang3 = "3.19.0"
 
 
 [libraries]
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
 nostalgia-mappings = { module = "me.alphamode:nostalgia", version.ref = "nostalgia_mappings" }
+fabric-mixin = { module = "net.fabricmc:sponge-mixin" } # The version comes with Fabric Loader.
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric_loader" }
 
 asm-core = { module = "org.ow2.asm:asm", version.ref = "asm" }
@@ -29,4 +36,25 @@ lwjgl-stb = { module = "org.lwjgl:lwjgl-stb", version.ref = "lwjgl" }
 lwjgl-openal = { module = "org.lwjgl:lwjgl-openal", version.ref = "lwjgl" }
 lwjgl-opengl = { module = "org.lwjgl:lwjgl-opengl", version.ref = "lwjgl" }
 
+# Rhino is the JS engine: https://github.com/mozilla/rhino/releases
+# Archived versions: https://www-archive.mozilla.org/rhino/rhino16r2
 rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
+# FastUtil provides specialized collection types.
+fastutil = { module = "it.unimi.dsi:fastutil-core", version.ref = "fastutil" }
+# Brigadier provides modern command parsing.
+brigadier = { module = "com.mojang:brigadier", version.ref = "brigadier" }
+
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+log4j-slf4j = { module = "org.apache.logging.log4j:log4j-slf4j18-impl", version.ref = "log4j" }
+log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
+log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
+
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons_lang3" }
+
+# The library lists of the build, and of the components of the launcher instance.
+[bundles]
+asm = ["asm-core", "asm-analysis", "asm-commons", "asm-tree", "asm-util"]
+lwjgl = ["lwjgl-core", "lwjgl-glfw", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb"]
+babric = ["slf4j-api", "log4j-slf4j", "log4j-api", "log4j-core", "guava", "commons-lang3"]
+adventurecraft = ["fastutil", "rhino", "brigadier"]
