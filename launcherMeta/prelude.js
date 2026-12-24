@@ -50,8 +50,19 @@ function JsonSource(value) {
     DataSource.call(this);
     this.value = value;
 
-    this.toString = () => this.value.toString();
-    this.toJSON = () => this.value;
+    this.render = () => JSON.stringify(this.value, null, 2);
+}
+
+/**
+ *
+ * @param {string} text
+ * @constructor
+ */
+function TextSource(text) {
+    DataSource.call(this);
+    this.text = text;
+
+    this.render = () => this.text;
 }
 
 /**
@@ -120,18 +131,42 @@ function RequireAny(uid) {
  */
 
 /**
+ * @param {string} module "group:module"
+ * @returns {string} The version that the game is built with.
+ */
+function buildVersion(module) {
+    const version = BUILD.libraryVersions[module];
+    if (!version) {
+        throw new Error(`${module} is not on the runtime classpath of the build`);
+    }
+    return version;
+}
+
+/**
  *
- * @param {string} name
+ * @param {string} name "group:module[:version[:classifier]]"; a missing or empty version is taken from the build.
  * @param {string | URL} url
  * @param {[AllowRule]} [rules]
  * @constructor
  */
 function Library(name, url, rules) {
-    this.name = name;
+    const parts = name.split(":");
+    parts[2] = parts[2] || buildVersion(`${parts[0]}:${parts[1]}`);
+    this.name = parts.join(":");
     this.url = new URL(url);
     if (rules) {
         this.rules = rules;
     }
+}
+
+/**
+ * A library that the pack brings along, as libraries/<module>-<version>.jar.
+ * @param {string} name "group:module:version"
+ * @constructor
+ */
+function BundledLibrary(name) {
+    this.name = name;
+    this["MMC-hint"] = "local";
 }
 
 /**
@@ -191,10 +226,3 @@ const repos = {
  * @type {Map<string | URL, DataSource>}
  */
 let files = new Map();
-
-/**
- @param {Object} descriptor
- */
-function exportPack(descriptor) {
-    throw ""
-}

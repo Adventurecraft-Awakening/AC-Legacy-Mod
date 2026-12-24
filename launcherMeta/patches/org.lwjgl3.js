@@ -23,56 +23,41 @@ const AllowWindowsArm64 = [
 ];
 
 /**
+ * @param {string} module
+ * @returns {[Library]} The module and its natives for every platform.
+ */
+function lwjgl(module) {
+    const lib = (classifier, rules) => repos.maven.lib(`org.lwjgl:${module}::${classifier}`, rules);
+    return [
+        repos.maven.lib(`org.lwjgl:${module}`),
+        lib("natives-linux", AllowLinux),
+        lib("natives-linux-arm64", AllowLinuxArm64),
+        lib("natives-macos", AllowOsx),
+        lib("natives-macos-arm64", AllowOsxArm64),
+        lib("natives-windows", AllowWindows),
+        lib("natives-windows-x86", AllowWindows),
+        lib("natives-windows-arm64", AllowWindowsArm64),
+    ];
+}
+
+/**
  * @type {Component}
  */
-const LWJGL3 = (() => {
-    const mvn = repos.maven;
-    return {
-        formatVersion: 1,
-        libraries: [
-            repos.jitpack.lib("com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector:0.2.5.0"),
-
-            mvn.lib("org.lwjgl:lwjgl:3.3.6"),
-            mvn.lib("org.lwjgl:lwjgl:3.3.6:natives-linux", AllowLinux),
-            mvn.lib("org.lwjgl:lwjgl:3.3.6:natives-macos-arm64", AllowOsxArm64),
-            mvn.lib("org.lwjgl:lwjgl:3.3.6:natives-macos", AllowOsx),
-            mvn.lib("org.lwjgl:lwjgl:3.3.6:natives-windows-x86", AllowWindows),
-            mvn.lib("org.lwjgl:lwjgl:3.3.6:natives-windows", AllowWindows),
-
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6"),
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6:natives-linux", AllowLinux),
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6:natives-macos-arm64", AllowOsxArm64),
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6:natives-macos", AllowOsx),
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6:natives-windows-x86", AllowWindows),
-            mvn.lib("org.lwjgl:lwjgl-glfw:3.3.6:natives-windows", AllowWindows),
-
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6"),
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6:natives-linux", AllowLinux),
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6:natives-macos-arm64", AllowOsxArm64),
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6:natives-macos", AllowOsx),
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6:natives-windows-x86", AllowWindows),
-            mvn.lib("org.lwjgl:lwjgl-openal:3.3.6:natives-windows", AllowWindows),
-
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6"),
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6:natives-linux", AllowLinux),
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6:natives-macos-arm64", AllowOsxArm64),
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6:natives-macos", AllowOsx),
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6:natives-windows-x86", AllowWindows),
-            mvn.lib("org.lwjgl:lwjgl-opengl:3.3.6:natives-windows", AllowWindows),
-
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6"),
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6:natives-linux", AllowLinux),
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6:natives-macos-arm64", AllowOsxArm64),
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6:natives-macos", AllowOsx),
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6:natives-windows-x86", AllowWindows),
-            mvn.lib("org.lwjgl:lwjgl-stb:3.3.6:natives-windows", AllowWindows),
-        ],
-        name: "LWJGL 3",
-        order: -1,
-        releaseTime: "2022-11-29T14:28:08+00:00",
-        type: "release",
-        uid: "org.lwjgl3",
-        version: new Version("3.3.6"),
-        volatile: true
-    };
-})();
+const LWJGL3 = {
+    formatVersion: 1,
+    libraries: [
+        repos.jitpack.lib("com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector"),
+        ...lwjgl("lwjgl"),
+        ...lwjgl("lwjgl-glfw"),
+        ...lwjgl("lwjgl-openal"),
+        ...lwjgl("lwjgl-opengl"),
+        ...lwjgl("lwjgl-stb"),
+    ],
+    name: "LWJGL 3",
+    order: -1,
+    releaseTime: "2022-11-29T14:28:08+00:00",
+    type: "release",
+    uid: "org.lwjgl3",
+    version: new Version(buildVersion("org.lwjgl:lwjgl")),
+    volatile: true
+};

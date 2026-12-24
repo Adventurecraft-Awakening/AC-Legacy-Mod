@@ -245,28 +245,44 @@ publishing {
     }
 }
 
-tasks.register("createLauncherPacks", LauncherPackTask) {
-    def dir = new File("launcherMeta")
-    rootDirectory.set(dir)
-    templateFiles.from(new File(dir, "mmc-pack.html"), new File(dir, "electron.html"))
+def createLauncherPacks = tasks.register("createLauncherPacks", LauncherPackTask) {
+    description = "Writes the launcher files that the templates in launcherMeta declare."
 
-    def runtimeClasspath = java.sourceSets.main.runtimeClasspath
+    def templates = layout.projectDirectory.dir("launcherMeta")
+    rootDirectory = templates
+    templateFiles.from(templates.file("mmc-pack.html"), templates.file("electron.html"))
+    outputDirectory = layout.buildDirectory.dir("launcher")
 
-    doFirst {
-        //def cx = JsContext.enter()
+    modVersion = project.version.toString()
+    libraryVersions = configurations.runtimeClasspath.incoming.artifactView {
+        componentFilter { it instanceof ModuleComponentIdentifier }
+    }.artifacts.resolvedArtifacts.map { artifacts ->
+        artifacts.collectEntries {
+            def id = it.id.componentIdentifier as ModuleComponentIdentifier
+            [("$id.group:$id.module".toString()): id.version]
+        }
+    }
+}
 
-        /*
-        def cx = Context.enter()
-        def scope = cx.initStandardObjects()
+// Log4j starts before Fabric Loader opens the mod jar, so its config has to be on the launcher's classpath.
+def log4jConfigJar = tasks.register("log4jConfigJar", Jar) {
+    description = "Packs the Log4j config of the launcher instance."
+    archiveBaseName = "log4j-config"
+    destinationDirectory = layout.buildDirectory.dir("launcherLibraries")
+    from("launcherMeta/log4j2.xml")
+}
 
-        def result = cx.evaluateString(scope, root.text, "<cmd>", 1, null)
+tasks.register("packLauncherInstance", Zip) {
+    group = "build"
+    description = "Packs an instance that MultiMC and Prism Launcher can import."
+    archiveBaseName = "AC"
 
-        // Convert the result to a string and print it.
-        println Context.toString(result)
-        */
-
-        //runtimeClasspath.forEach {
-        //    println it
-        //}
+    from(createLauncherPacks.flatMap { it.outputDirectory.dir("mmc-pack") })
+    from("launcherMeta/adventurecraft.png")
+    from(log4jConfigJar) {
+        into("libraries")
+    }
+    from(tasks.named("remapJar")) {
+        into(".minecraft/mods")
     }
 }
