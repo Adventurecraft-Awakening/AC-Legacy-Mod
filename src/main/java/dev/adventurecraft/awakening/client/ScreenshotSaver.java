@@ -27,9 +27,9 @@ public final class ScreenshotSaver {
     private static final DateTimeFormatter NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
 
     // One thread, so saves run in order and two of them cannot pick the same file name.
-    // A daemon thread does not keep the game running, so quitting right after a screenshot
-    // can cut its save short. The PNG is written to a temporary file and moved into place when
-    // complete, so a cut-short save leaves at most a "*.png.tmp" file, never a partial ".png".
+    // The game waits for it on quit, see finish(). Only a killed process cuts a save short, and
+    // since the PNG is written to a temporary file and moved into place when complete, that leaves
+    // at most a "*.png.tmp" file, never a partial ".png".
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(
         Thread.ofPlatform().name("Screenshot saver").daemon().factory());
 
@@ -58,6 +58,14 @@ public final class ScreenshotSaver {
                 throw new UncheckedIOException(ex);
             }
         }, EXECUTOR);
+    }
+
+    /**
+     * Waits until every save has finished or failed. Call when the game quits; no screenshots can
+     * be taken afterwards.
+     */
+    public static void finish() {
+        EXECUTOR.close();
     }
 
     /**

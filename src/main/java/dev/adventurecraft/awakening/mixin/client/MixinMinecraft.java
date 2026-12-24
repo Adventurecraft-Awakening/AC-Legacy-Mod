@@ -638,6 +638,26 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
     }
 
+    /**
+     * Waits for screenshots before the game exits, which would stop the saver thread. The window is
+     * closed by then; reporting them still writes the results to the log.
+     */
+    @Inject(
+        method = "destroy",
+        at = @At(
+            value = "INVOKE",
+            target = "Lorg/lwjgl/opengl/Display;destroy()V",
+            remap = false,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void destroy_finishScreenshots(CallbackInfo ci) {
+        if (!this.savingScreenshots.isEmpty()) {
+            ScreenshotSaver.finish();
+            this.reportSavedScreenshots();
+        }
+    }
+
     @Inject(
         method = "run",
         at = @At(
