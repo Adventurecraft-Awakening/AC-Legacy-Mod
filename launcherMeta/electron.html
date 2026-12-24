@@ -9,6 +9,7 @@
     <!-- Written by the createLauncherPacks task; run it once before opening this page. -->
     <script src="../build/launcher/versions.js"></script>
     <script src="prelude.js"></script>
+    <script src="patches/adventurecraft.js"></script>
     <script src="patches/babric.js"></script>
     <script src="patches/babric.intermediary.js"></script>
     <script src="patches/net.fabricmc.fabric-loader.js"></script>
@@ -23,6 +24,7 @@
                 new CachedComponent(Babric),
                 new CachedComponent(Intermediary, {dependencyOnly: true}),
                 new CachedComponent(FabricLoader),
+                new CachedComponent(Adventurecraft),
             ],
         };
     </script>
