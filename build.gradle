@@ -89,6 +89,13 @@ repositories {
         url = "https://libraries.minecraft.net"
     }
 
+    // The launcher instance downloads each library from where Gradle found it.
+    // Mojang's maven also has LWJGL, but without the natives for Linux on ARM.
+    exclusiveContent {
+        forRepository { mavenCentral() }
+        filter { includeGroup "org.lwjgl" }
+    }
+
     // Used for projects without a maven, but on GitHub repos with working build scripts.
     maven {
         name = "Jitpack"
@@ -224,44 +231,4 @@ publishing {
     }
 }
 
-def createLauncherPacks = tasks.register("createLauncherPacks", LauncherPackTask) {
-    description = "Writes the launcher files that the templates in launcherMeta declare."
-
-    def templates = layout.projectDirectory.dir("launcherMeta")
-    rootDirectory = templates
-    templateFiles.from(templates.file("mmc-pack.html"), templates.file("electron.html"))
-    outputDirectory = layout.buildDirectory.dir("launcher")
-
-    modVersion = project.version.toString()
-    libraryVersions = configurations.runtimeClasspath.incoming.artifactView {
-        componentFilter { it instanceof ModuleComponentIdentifier }
-    }.artifacts.resolvedArtifacts.map { artifacts ->
-        artifacts.collectEntries {
-            def id = it.id.componentIdentifier as ModuleComponentIdentifier
-            [("$id.group:$id.module".toString()): id.version]
-        }
-    }
-}
-
-// Log4j starts before Fabric Loader opens the mod jar, so its config has to be on the launcher's classpath.
-def log4jConfigJar = tasks.register("log4jConfigJar", Jar) {
-    description = "Packs the Log4j config of the launcher instance."
-    archiveBaseName = "log4j-config"
-    destinationDirectory = layout.buildDirectory.dir("launcherLibraries")
-    from("launcherMeta/log4j2.xml")
-}
-
-tasks.register("packLauncherInstance", Zip) {
-    group = "build"
-    description = "Packs an instance that MultiMC and Prism Launcher can import."
-    archiveBaseName = "AC"
-
-    from(createLauncherPacks.flatMap { it.outputDirectory.dir("mmc-pack") })
-    from("launcherMeta/adventurecraft.png")
-    from(log4jConfigJar) {
-        into("libraries")
-    }
-    from(tasks.named("remapJar")) {
-        into(".minecraft/mods")
-    }
-}
+apply from: "gradle/launcher.gradle"
