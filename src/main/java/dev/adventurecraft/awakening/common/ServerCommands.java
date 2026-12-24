@@ -56,6 +56,11 @@ public class ServerCommands {
             "Sets all mobs except the player as dead"
         )));
 
+        dispatcher.register(literal("resetblocks").executes(descs.attach(
+            ServerCommands::cmdResetBlocks,
+            "Resets all blocks in loaded chunks"
+        )));
+
         dispatcher.register(literal("cameraclear").executes(ServerCommands::cmdCameraClear));
 
         dispatcher.register(literal("fullbright").executes(ServerCommands::cmdFullBright));
@@ -284,6 +289,18 @@ public class ServerCommands {
 
         source.getClient().gui.addMessage(String.format("Removed %d out of %d mobs", count, mobCount));
         return count;
+    }
+
+    public static int cmdResetBlocks(CommandContext<ServerCommandSource> context) {
+        var source = context.getSource();
+        if (source.getLevel() != null) {
+            var client = source.getClient();
+            ((ExWorldEventRenderer) client.levelRenderer).resetAll();
+
+            client.gui.addMessage("Reset all blocks in loaded chunks");
+            return Command.SINGLE_SUCCESS;
+        }
+        return 0;
     }
 
     public static int cmdCameraClear(CommandContext<ServerCommandSource> context) {

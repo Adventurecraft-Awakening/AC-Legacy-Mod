@@ -27,6 +27,14 @@ public interface ExMinecraft {
 
     void updateStoreGUI();
 
+    /**
+     * Runs the shortcut on F1 or F3 to F5, which work in the game and in menus. Without a world
+     * only F3 does anything.
+     *
+     * @return whether the key was one of them.
+     */
+    boolean ac$pressFunctionKey(int eventKey);
+
     boolean isCameraActive();
 
     void setCameraActive(boolean value);

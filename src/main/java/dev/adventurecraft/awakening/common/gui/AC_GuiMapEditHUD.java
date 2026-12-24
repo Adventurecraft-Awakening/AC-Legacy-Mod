@@ -36,15 +36,7 @@ public class AC_GuiMapEditHUD extends Screen {
 
     @Override
     public void keyboardEvent() {
-        if (Keyboard.getEventKeyState()) {
-            if (Keyboard.getEventKey() == Keyboard.KEY_F11) {
-                this.minecraft.toggleFullScreen();
-                return;
-            }
-
-            this.keyPressed(Keyboard.getEventCharacter(), Keyboard.getEventKey());
-        }
-
+        super.keyboardEvent();
         this.minecraft.player.setKey(Keyboard.getEventKey(), Keyboard.getEventKeyState());
     }
 

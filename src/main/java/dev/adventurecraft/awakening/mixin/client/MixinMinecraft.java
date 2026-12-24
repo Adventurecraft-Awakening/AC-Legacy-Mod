@@ -948,6 +948,38 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.lastTickTime = System.currentTimeMillis();
     }
 
+    @Override
+    public boolean ac$pressFunctionKey(int eventKey) {
+        if (eventKey == Keyboard.KEY_F3) {
+            this.options.renderDebug = !this.options.renderDebug;
+            return true;
+        }
+        if (this.level == null) {
+            return false;
+        }
+
+        if (eventKey == Keyboard.KEY_F1) {
+            this.options.hideGui = !this.options.hideGui;
+        }
+        else if (eventKey == Keyboard.KEY_F4) {
+            AC_DebugMode.active = !AC_DebugMode.active;
+            if (AC_DebugMode.active) {
+                this.gui.addMessage("Debug Mode Active");
+            }
+            else {
+                this.gui.addMessage("Debug Mode Deactivated");
+            }
+            ((ExWorldEventRenderer) this.levelRenderer).updateAllTheRenderers();
+        }
+        else if (eventKey == Keyboard.KEY_F5) {
+            this.options.thirdPersonView = !this.options.thirdPersonView;
+        }
+        else {
+            return false;
+        }
+        return true;
+    }
+
     @Unique
     private boolean processInput() {
         long clickDelta;
@@ -1005,30 +1037,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
                         else if (eventKey == Keyboard.KEY_S && Keyboard.isKeyDown(Keyboard.KEY_F3)) {
                             this.reloadSound();
                         }
-                        else if (eventKey == Keyboard.KEY_F1) {
-                            this.options.hideGui = !this.options.hideGui;
-                        }
-                        else if (eventKey == Keyboard.KEY_F3) {
-                            this.options.renderDebug = !this.options.renderDebug;
-                        }
-                        else if (eventKey == Keyboard.KEY_F4) {
-                            AC_DebugMode.active = !AC_DebugMode.active;
-                            if (AC_DebugMode.active) {
-                                this.gui.addMessage("Debug Mode Active");
-                            }
-                            else {
-                                this.gui.addMessage("Debug Mode Deactivated");
-                            }
-                            ((ExWorldEventRenderer) this.levelRenderer).updateAllTheRenderers();
-                        }
-                        else if (eventKey == Keyboard.KEY_F5) {
-                            this.options.thirdPersonView = !this.options.thirdPersonView;
-                        }
-                        else if (eventKey == Keyboard.KEY_F6) {
-                            if (AC_DebugMode.active) {
-                                ((ExWorldEventRenderer) this.levelRenderer).resetAll();
-                                this.gui.addMessage("Resetting all blocks in loaded chunks");
-                            }
+                        else if (this.ac$pressFunctionKey(eventKey)) {
+                            // Handled, also while a menu is open.
                         }
                         else if (eventKey == Keyboard.KEY_F7 ||
                             (AC_DebugMode.active && eventKey == this.options.keyInventory.key && isShiftPressed)) {

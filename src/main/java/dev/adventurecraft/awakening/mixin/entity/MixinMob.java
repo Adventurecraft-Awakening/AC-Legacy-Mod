@@ -319,13 +319,27 @@ public abstract class MixinMob extends MixinEntity implements ExMob {
     @Overwrite
     public void travel(float xInput, float zInput) {
         if (this.getIsFlying()) {
-            double speed = Math.sqrt(xInput * xInput + zInput * zInput);
-            double xRot = Math.toRadians(this.xRot);
-            double yVel = (double) (-0.1F * zInput) * Math.sin(xRot) * Math.min(speed, 1.0D);
-
-            this.yd += yVel;
             double flySpeed = this.getFlightSpeed() * 0.1;
-            float inputSpeed = (float) (flySpeed * (Math.abs(zInput * Math.cos(xRot)) + Math.abs(xInput)));
+            double forwardSpeed = Math.abs(zInput);
+
+            //noinspection ConstantValue
+            if ((Object) this instanceof Player) {
+                if (this.isSneaking()) {
+                    this.yd -= flySpeed;
+                }
+                else if (this.jumping) {
+                    this.yd += flySpeed;
+                }
+            }
+            else {
+                // Other mobs steer by pitch: their AI also sets jumping at random in liquids.
+                double speed = Math.sqrt(xInput * xInput + zInput * zInput);
+                double xRot = Math.toRadians(this.xRot);
+                this.yd += (double) (-0.1F * zInput) * Math.sin(xRot) * Math.min(speed, 1.0D);
+                forwardSpeed *= Math.abs(Math.cos(xRot));
+            }
+
+            float inputSpeed = (float) (flySpeed * (forwardSpeed + Math.abs(xInput)));
             this.moveRelative(xInput, zInput, inputSpeed);
             this.move(this.xd, this.yd, this.zd);
             this.fallDistance = 0.0F;
