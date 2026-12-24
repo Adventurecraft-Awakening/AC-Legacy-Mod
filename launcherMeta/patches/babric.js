@@ -6,7 +6,7 @@ const Babric = {
     formatVersion: 1,
     libraries: [
         repos.maven.lib("org.slf4j:slf4j-api"),
-        repos.maven.lib("org.apache.logging.log4j:log4j-slf4j18-impl"),
+        repos.maven.lib("org.apache.logging.log4j:log4j-slf4j2-impl"),
         repos.maven.lib("org.apache.logging.log4j:log4j-api"),
         repos.maven.lib("org.apache.logging.log4j:log4j-core"),
 

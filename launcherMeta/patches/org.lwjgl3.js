@@ -40,15 +40,25 @@ function lwjgl(module) {
     ];
 }
 
+const LWJGL3Injector = (() => {
+    const version = buildVersion("com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector");
+    const releases = "https://github.com/Adventurecraft-Awakening/AC-LWJGL3-Injector/releases/download";
+    return {
+        name: `com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector:${version}`,
+        // GitHub releases don't have the layout of a Maven repository.
+        "MMC-absoluteUrl": `${releases}/${version}/AC-LWJGL3-Injector-${version}.jar`,
+    };
+})();
+
 /**
  * @type {Component}
  */
 const LWJGL3 = {
     formatVersion: 1,
     libraries: [
-        repos.jitpack.lib("com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector"),
+        LWJGL3Injector,
         ...lwjgl("lwjgl"),
-        ...lwjgl("lwjgl-glfw"),
+        ...lwjgl("lwjgl-sdl"),
         ...lwjgl("lwjgl-openal"),
         ...lwjgl("lwjgl-opengl"),
         ...lwjgl("lwjgl-stb"),
