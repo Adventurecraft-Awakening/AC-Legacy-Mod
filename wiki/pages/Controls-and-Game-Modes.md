@@ -14,6 +14,8 @@ AdventureCraft has an adventure state for playing maps and a debug state for aut
 | `Ctrl+Y` | Redo while debug mode is active |
 | `F11` | Toggle fullscreen |
 
+`F1` and `F3` to `F6` also work while a menu is open, except while the Controls menu waits for a key to bind. Without a world only `F3` works.
+
 Use `/mapedit [true|false]` to control map-editing mode. The historical claim that F5 toggles map editing is false for this codebase: F5 toggles third-person view.
 
 The authoritative implementation is [`MixinMinecraft.java`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/src/main/java/dev/adventurecraft/awakening/mixin/client/MixinMinecraft.java); command registration is in [`ServerCommands.java`](https://github.com/Adventurecraft-Awakening/AC-Legacy-Mod/blob/main/src/main/java/dev/adventurecraft/awakening/common/ServerCommands.java).
