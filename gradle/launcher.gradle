@@ -17,11 +17,18 @@ def createLauncherInstance = tasks.register("createLauncherInstance") {
             throw new GradleException("$module is not on the runtime classpath of the build")
         }
         // Gradle's public API has no repositoryName; it's on the internal type of the component.
-        def url = repositories.getByName(component.repositoryName).url
+        def repository = repositories.getByName(component.repositoryName)
+        def url = repository.url
         if (url.scheme != "https") {
             throw new GradleException("Players can't download $module from $url")
         }
-        [name: "$module:$component.moduleVersion.version", url: url.toString()]
+        def version = component.moduleVersion.version
+        def name = "$module:$version"
+        // Our Ivy repositories are GitHub releases, which don't have the layout of a Maven repository.
+        if (repository instanceof IvyArtifactRepository) {
+            return [name: name, "MMC-absoluteUrl": "$url/$version/$module.name-${version}.jar"]
+        }
+        return [name: name, url: url.toString()]
     }
     def libraries = { Provider<ExternalModuleDependencyBundle> bundle ->
         bundle.get().collect { dependency -> library(provider { dependency }) }
