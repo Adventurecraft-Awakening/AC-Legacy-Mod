@@ -61,7 +61,7 @@ class AnsiFormatterTest {
     }
 
     @Test
-    void filePathIsLinkedByItsName() {
+    void filePathIsAnUnderlinedLinkWithItsName() {
         Path path = Path.of("some dir", "é.png");
         String uri = path.toUri().toASCIIString();
         assertTrue(uri.endsWith("/some%20dir/%C3%A9.png"), uri);
@@ -69,11 +69,11 @@ class AnsiFormatterTest {
         String open = "\033]8;;" + uri + "\033\\";
         String close = "\033]8;;\033\\";
         assertEquals(
-            "at " + open + "é.png" + close + "!",
+            "at " + open + "\033[4mé.png" + RESET + close + "!",
             format(ListNode.of(Node.text("at "), new FilePathNode(path), Node.text("!")))
         );
         assertEquals(
-            open + "\033[1mé.png" + RESET + close,
+            open + "\033[1m\033[4mé.png" + RESET + close,
             format(new FilePathNode(path).withStyle(ChatFormat.BOLD.toStyle()))
         );
     }
