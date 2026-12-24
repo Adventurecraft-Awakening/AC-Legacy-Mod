@@ -1,4 +1,4 @@
-package dev.adventurecraft.awakening.client.gui;
+package dev.adventurecraft.awakening.text;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
 import net.minecraft.SharedConstants;

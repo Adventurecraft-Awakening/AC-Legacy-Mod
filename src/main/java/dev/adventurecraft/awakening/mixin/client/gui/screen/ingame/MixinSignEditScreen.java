@@ -1,7 +1,7 @@
 package dev.adventurecraft.awakening.mixin.client.gui.screen.ingame;
 
-import dev.adventurecraft.awakening.client.gui.TextInput;
 import dev.adventurecraft.awakening.common.ClipboardHandler;
+import dev.adventurecraft.awakening.text.TextInput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
