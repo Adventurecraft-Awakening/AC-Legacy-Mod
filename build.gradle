@@ -125,6 +125,22 @@ repositories {
         filter { includeModule "me.alphamode", "nostalgia" }
     }
 
+    // Used for our LWJGL3 injector, from GitHub Releases.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "LWJGL3 Injector"
+                url = "https://github.com/Adventurecraft-Awakening/AC-LWJGL3-Injector/releases/download"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                    ivy "[revision]/ivy-[revision].xml"
+                }
+                metadataSources { ivyDescriptor() }
+            }
+        }
+        filter { includeModule "com.github.Adventurecraft-Awakening", "AC-LWJGL3-Injector" }
+    }
+
     // Used for Brigadier.
     maven {
         name = "Mojang"
@@ -173,7 +189,7 @@ dependencies {
 
     implementation platform(libs.lwjgl.bom)
 
-    implementation libs.lwjgl.glfw
+    implementation libs.lwjgl.sdl
     implementation libs.lwjgl.stb
     implementation libs.lwjgl.opengl
 
@@ -182,7 +198,7 @@ dependencies {
         .collect(Collectors.joining("-"))
 
     runtimeOnly classified(libs.lwjgl.core, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.glfw, lwjglNatives)
+    runtimeOnly classified(libs.lwjgl.sdl, lwjglNatives)
     runtimeOnly classified(libs.lwjgl.openal, lwjglNatives)
     runtimeOnly classified(libs.lwjgl.opengl, lwjglNatives)
     runtimeOnly classified(libs.lwjgl.stb, lwjglNatives)

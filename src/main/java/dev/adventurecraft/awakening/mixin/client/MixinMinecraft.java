@@ -77,11 +77,11 @@ import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.HitType;
 import org.lwjgl.LWJGLException;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.*;
+import org.lwjgl.sdl.SDLError;
+import org.lwjgl.sdl.SDLVideo;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.Scriptable;
@@ -294,7 +294,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("HEAD")
     )
     private void init_makeResizable(CallbackInfo ci) {
-        this.orgWidth = this.width;
+        // Display modes are in pixels; the starting size is in points, so that the window
+        // is as large on a high-density display as on any other.
+        float scale = Display.getPixelScaleFactor();
+        this.orgWidth = this.width = Math.round(this.width * scale);
+        this.orgHeight = this.height = Math.round(this.height * scale);
         Display.setResizable(true);
     }
 
@@ -324,18 +328,27 @@ public abstract class MixinMinecraft implements ExMinecraft {
         int sampleCount = ((ExGameOptions) options).ofAaLevel();
         ACMod.LOGGER.info("MSAA Samples: {}x", sampleCount);
 
-        GLFW.glfwSetErrorCallback(GLFWErrorCallback.createPrint());
+        // SDL has no error callback: failures come back through SDL_GetError,
+        // which the injector puts into the exceptions it throws.
+
+        // The video subsystem these attributes need is already up: Minecraft.init
+        // calls Display.setTitle before this, which runs the injector's SDL_Init.
 
         // TODO: could come in handy for GL3 core experiment
-        //GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 2);
-        //GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 1);
-        //GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
-        //GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_COMPAT_PROFILE);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_MINOR_VERSION, 1);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_PROFILE_MASK, SDLVideo.SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+        // Forward compatibility is a context flag in SDL; OR it with the debug flag below:
+        //contextFlags |= SDLVideo.SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG;
 
+        int contextFlags = 0;
         if (ACMainThread.glDebugContext) {
-            GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_DEBUG_CONTEXT, GLFW.GLFW_TRUE);
+            contextFlags |= SDLVideo.SDL_GL_CONTEXT_DEBUG_FLAG;
         }
-        GLFW.glfwWindowHint(GLFW.GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW.GLFW_FALSE);
+        setGLAttribute(SDLVideo.SDL_GL_CONTEXT_FLAGS, contextFlags);
+
+        // Display.create asks for a high-density framebuffer (Retina) unless
+        // -Dorg.lwjgl.opengl.Display.enableHighDPI=false.
 
         var pixelFormat = new PixelFormat();
         try {
@@ -346,6 +359,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
             this.createDisplay(pixelFormat, false);
         }
 
+        // The loading screens draw at width x height before the first resize check; with a
+        // high-density framebuffer the display is larger than the size Minecraft started with.
+        this.width = Display.getWidth();
+        this.height = Display.getHeight();
+
         var caps = GLContext.getCapabilities();
         Config.logOpenGlCaps(caps);
 
@@ -353,6 +371,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.chunkBlockAllocator = new PoolingBlockAllocator(1024 * 64 * 4, 4);
     }
 
+    @Unique
+    private static void setGLAttribute(int attribute, int value)
+        throws LWJGLException {
+        if (!SDLVideo.SDL_GL_SetAttribute(attribute, value)) {
+            throw new LWJGLException("SDL_GL_SetAttribute(" + attribute + ", " + value + "): " + SDLError.SDL_GetError());
+        }
+    }
+
+    @Unique
     private void createDisplay(PixelFormat pixelFormat, boolean rethrowLast)
         throws LWJGLException {
         try {
@@ -675,7 +702,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void fix_resize(CallbackInfo ci) {
-        if (!this.fullscreen && (Display.getWidth() != this.width || Display.getHeight() != this.height)) {
+        // In fullscreen too: on a MacBook with a notch it is shorter than the display mode,
+        // which toggleFullScreen takes the size from.
+        if (Display.getWidth() != this.width || Display.getHeight() != this.height) {
             this.width = Display.getWidth();
             this.height = Display.getHeight();
             if (this.width <= 0) {
