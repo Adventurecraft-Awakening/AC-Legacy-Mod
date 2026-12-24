@@ -86,12 +86,6 @@ public abstract class MixinPlayerEntity extends MixinMob implements ExPlayerEnti
         this.updateContainer();
     }
 
-    // Vanilla points every player's cloak at the long-dead S3 bucket and queues a download of it.
-    @Inject(method = "prepareCustomTextures", at = @At("HEAD"), cancellable = true)
-    private void skipS3Cloak(CallbackInfo ci) {
-        ci.cancel();
-    }
-
     @ModifyConstant(method = "resetPos", constant = @Constant(intValue = 20))
     private int useMaxHealth0(int constant) {
         return this.maxHealth;
