@@ -147,6 +147,13 @@ repositories {
         url = "https://libraries.minecraft.net"
     }
 
+    // The launcher instance downloads each library from where Gradle found it.
+    // Mojang's maven also has LWJGL, but without the natives for Linux on ARM.
+    exclusiveContent {
+        forRepository { mavenCentral() }
+        filter { includeGroup "org.lwjgl" }
+    }
+
     // Used for projects without a maven, but on GitHub repos with working build scripts.
     maven {
         name = "Jitpack"
@@ -189,50 +196,29 @@ dependencies {
 
     implementation platform(libs.lwjgl.bom)
 
-    implementation libs.lwjgl.sdl
-    implementation libs.lwjgl.stb
-    implementation libs.lwjgl.opengl
+    implementation libs.bundles.lwjgl
 
     def lwjglNatives = Stream.of(getLwjglNativesPrefix(), getOsArchSuffix())
         .filter(part -> !part.isBlank())
         .collect(Collectors.joining("-"))
 
-    runtimeOnly classified(libs.lwjgl.core, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.sdl, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.openal, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.opengl, lwjglNatives)
-    runtimeOnly classified(libs.lwjgl.stb, lwjglNatives)
+    libs.bundles.lwjgl.get().each { library ->
+        runtimeOnly classified(provider { library }, lwjglNatives)
+    }
 
-    // Rhino is the JS engine: https://github.com/mozilla/rhino/releases
-    // Archived versions: https://www-archive.mozilla.org/rhino/rhino16r2
-    implementation libs.rhino
+    implementation libs.bundles.babric
+    implementation libs.bundles.adventurecraft
 
     minecraft libs.minecraft
     mappings classified(libs.nostalgia.mappings, "v2")
     modImplementation libs.fabric.loader
 
     // Override ASM to support Java 25
-    implementation libs.asm.core
-    implementation libs.asm.analysis
-    implementation libs.asm.commons
-    implementation libs.asm.tree
-    implementation libs.asm.util
+    implementation libs.bundles.asm
 
     // Fabric-ASM allows us to extend enums.
     modImplementation "com.github.Chocohead:Fabric-ASM:v2.3"
     include "com.github.Chocohead:Fabric-ASM:v2.3"
-
-    // FastUtil provides specialized collection types.
-    implementation "it.unimi.dsi:fastutil-core:8.5.15"
-
-    // Brigadier provides modern command parsing.
-    modImplementation "com.mojang:brigadier:1.3.10"
-
-    implementation "org.slf4j:slf4j-api:2.0.20"
-    implementation "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"
-
-    implementation "com.google.guava:guava:33.4.0-jre"
-    implementation "org.apache.commons:commons-lang3:3.19.0"
 
     // Optional dependencies for filesystem icon rendering.
     implementation "net.java.dev.jna:jna:5.17.0"
@@ -315,28 +301,4 @@ publishing {
     }
 }
 
-tasks.register("createLauncherPacks", LauncherPackTask) {
-    def dir = new File("launcherMeta")
-    rootDirectory.set(dir)
-    templateFiles.from(new File(dir, "mmc-pack.html"), new File(dir, "electron.html"))
-
-    def runtimeClasspath = java.sourceSets.main.runtimeClasspath
-
-    doFirst {
-        //def cx = JsContext.enter()
-
-        /*
-        def cx = Context.enter()
-        def scope = cx.initStandardObjects()
-
-        def result = cx.evaluateString(scope, root.text, "<cmd>", 1, null)
-
-        // Convert the result to a string and print it.
-        println Context.toString(result)
-        */
-
-        //runtimeClasspath.forEach {
-        //    println it
-        //}
-    }
-}
+apply from: "gradle/launcher.gradle"
