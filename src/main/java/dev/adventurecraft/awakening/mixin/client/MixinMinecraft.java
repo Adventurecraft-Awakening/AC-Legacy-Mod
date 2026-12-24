@@ -711,12 +711,6 @@ public abstract class MixinMinecraft implements ExMinecraft {
         else if (eventKey == Keyboard.KEY_F5) {
             this.options.thirdPersonView = !this.options.thirdPersonView;
         }
-        else if (eventKey == Keyboard.KEY_F6) {
-            if (AC_DebugMode.active) {
-                ((ExWorldEventRenderer) this.levelRenderer).resetAll();
-                this.gui.addMessage("Resetting all blocks in loaded chunks");
-            }
-        }
         else {
             return false;
         }
