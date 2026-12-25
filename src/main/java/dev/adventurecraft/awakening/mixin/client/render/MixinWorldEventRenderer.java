@@ -829,7 +829,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             catch (RuntimeException | Error e) {
                 // The read began the builder's tesselators and took no slot. Hand the build back through the
                 // retry queue, which needs the chunk not to be dirty and rebuilds it a limited number of times.
-                this.recycleFailedBuilder(threadBuilder, e);
+                this.discardFailedBuilder(threadBuilder, e);
                 viz.dirty = false;
                 this.failedBuilds.add(new FailedChunkBuild(viz, build));
                 throw e;
@@ -844,7 +844,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
                 catch (RuntimeException | Error e) {
                     // Nothing reads this task's Future, so log the failure here.
                     ACMod.LOGGER.error("Failed to build mesh for chunk at {} {} {}", viz.x, viz.y, viz.z, e);
-                    this.recycleFailedBuilder(threadBuilder, e);
+                    this.discardFailedBuilder(threadBuilder, e);
                     this.meshTasks.decrementAndGet();
                     this.failedBuilds.add(new FailedChunkBuild(viz, build));
                     throw e;
@@ -865,7 +865,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     /**
      * Moves the {@code limit} best chunks of {@link #pendingChunks} into {@link #rebuildBuffer}, best first:
-     * visible chunks before invisible ones, then nearest to the camera, using the current camera position.
+     * visible and empty chunks before invisible ones, then nearest to the camera, using the current camera position.
      */
     @Unique
     private void selectChunksToRebuild(Mob camera, int limit) {
@@ -882,7 +882,8 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             double dy = camera.y - viz.ym;
             double dz = camera.z - viz.zm;
             long priority = Math.min((long) (dx * dx + dy * dy + dz * dz), REBUILD_MAX_DIST_SQR);
-            if (!viz.visible) {
+            // cull() skips empty chunks, so their visible flag may be out of date.
+            if (!viz.visible && !viz.isEmpty()) {
                 priority |= REBUILD_MAX_DIST_SQR + 1;
             }
             long key = (priority << REBUILD_INDEX_BITS) | i;
@@ -969,7 +970,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             catch (RuntimeException | Error e) {
                 // The submit or discard stopped halfway: return what the builder still holds, free its slot and
                 // let the failure go on. Entries not yet polled stay in the list for the next frame.
-                this.recycleFailedBuilder(builder, e);
+                this.discardFailedBuilder(builder, e);
                 this.meshTasks.decrementAndGet();
                 throw e;
             }
@@ -979,14 +980,14 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     }
 
     /**
-     * Returns the blocks of a builder whose build failed and pools it. A failure of the discard itself is
-     * added to {@code failure} as suppressed, and the builder is dropped instead of pooled.
+     * Returns the blocks of a builder whose build failed. The builder must not be pooled: its renderers may
+     * hold state of the block that threw, such as a fixed texture. A failure of the discard itself is added
+     * to {@code failure} as suppressed.
      */
     @Unique
-    private void recycleFailedBuilder(ChunkBuilder builder, Throwable failure) {
+    private void discardFailedBuilder(ChunkBuilder builder, Throwable failure) {
         try {
             builder.discard();
-            this.builderPool.add(builder);
         }
         catch (RuntimeException | Error discardError) {
             failure.addSuppressed(discardError);
