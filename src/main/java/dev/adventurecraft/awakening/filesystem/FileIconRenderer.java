@@ -21,7 +21,19 @@ public abstract class FileIconRenderer implements AutoCloseable {
         return executor.submit(() -> this.getIcon(path, options));
     }
 
-    public static @Nullable FileIconRenderer create() {
+    private static class Shared {
+        static final @Nullable FileIconRenderer INSTANCE = create();
+    }
+
+    /**
+     * Returns the renderer for this system, or null if it has none. Created on first use and never closed:
+     * creating one per frame would log a missing library each time, and take a new device context on Windows.
+     */
+    public static @Nullable FileIconRenderer getShared() {
+        return Shared.INSTANCE;
+    }
+
+    private static @Nullable FileIconRenderer create() {
         String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
         try {
             if (os.contains("win")) {
