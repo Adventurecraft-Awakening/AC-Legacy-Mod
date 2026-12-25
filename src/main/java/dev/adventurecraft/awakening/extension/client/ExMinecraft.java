@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.common.AC_CutsceneCamera;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStore;
 
 import java.net.URL;
+import java.util.concurrent.Executor;
 
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
@@ -25,6 +26,14 @@ public interface ExMinecraft {
     double getFrameTime();
 
     void updateStoreGUI();
+
+    /**
+     * Runs the shortcut on F1 or F3 to F5, which work in the game and in menus. Without a world
+     * only F3 does anything.
+     *
+     * @return whether the key was one of them.
+     */
+    boolean ac$pressFunctionKey(int eventKey);
 
     boolean isCameraActive();
 
@@ -49,4 +58,9 @@ public interface ExMinecraft {
     GLDevice getGlDevice();
 
     BlockAllocator getChunkBlockAllocator();
+
+    /**
+     * Runs tasks on the main thread: at once when called there, otherwise in the next frame.
+     */
+    Executor getMainExecutor();
 }

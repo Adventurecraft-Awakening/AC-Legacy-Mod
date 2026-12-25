@@ -8,10 +8,12 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.system.jni.JNINativeInterface;
 
+import javax.annotation.WillNotClose;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.Cleaner;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -21,58 +23,68 @@ import java.nio.channels.SeekableByteChannel;
 
 public class ImageLoader {
 
-    public static ImageBuffer load(ReadableByteChannel channel, ImageLoadOptions options)
-        throws IOException {
-        var callbacks = STBIIOCallbacks.create().set(
-            (user, data, size) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                if (ctx.eof) {
-                    return 0;
-                }
-                try {
-                    int n = ctx.channel.read(STBIReadCallback.getData(data, size));
-                    if (n >= 0) {
-                        return n;
-                    }
-                } catch (IOException e) {
-                    ctx.ioe = e;
-                }
-                ctx.eof = true;
+    // Frees stb's pixel buffers once nothing refers to them any more.
+    private static final Cleaner CLEANER = Cleaner.create();
+
+    // Created once: each callback becomes a native upcall stub that is never freed, and the
+    // lambdas capture nothing (every load passes its ChannelContext as the user pointer).
+    private static final STBIIOCallbacks CALLBACKS = STBIIOCallbacks.create().set(
+        (user, data, size) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            if (ctx.eof) {
                 return 0;
-            },
-            (user, size) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                if (ctx.eof) {
+            }
+            try {
+                int n = ctx.channel.read(STBIReadCallback.getData(data, size));
+                if (n >= 0) {
+                    return n;
+                }
+            } catch (IOException e) {
+                ctx.ioe = e;
+            }
+            ctx.eof = true;
+            return 0;
+        },
+        (user, size) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            if (ctx.eof) {
+                return;
+            }
+            try (var stack = MemoryStack.stackPush()) {
+                if (ctx.channel instanceof SeekableByteChannel seekable) {
+                    seekable.position(seekable.position() + size);
                     return;
                 }
-                try (var stack = MemoryStack.stackPush()) {
-                    if (ctx.channel instanceof SeekableByteChannel seekable) {
-                        seekable.position(seekable.position() + size);
-                        return;
-                    }
 
-                    ByteBuffer buffer = stack.malloc(1024);
-                    while (size > 0) {
-                        int toSkip = Math.min(size, buffer.capacity());
-                        int n = ctx.channel.read(buffer.slice(0, toSkip));
-                        if (n <= 0) {
-                            if (n < 0) {
-                                ctx.eof = true;
-                            }
-                            break;
+                ByteBuffer buffer = stack.malloc(1024);
+                while (size > 0) {
+                    int toSkip = Math.min(size, buffer.capacity());
+                    int n = ctx.channel.read(buffer.slice(0, toSkip));
+                    if (n <= 0) {
+                        if (n < 0) {
+                            ctx.eof = true;
                         }
-                        size -= n;
+                        break;
                     }
-                } catch (IOException e) {
-                    ctx.ioe = e;
-                    ctx.eof = true;
+                    size -= n;
                 }
-            },
-            (user) -> {
-                ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
-                return ctx.eof ? 1 : 0;
-            });
+            } catch (IOException e) {
+                ctx.ioe = e;
+                ctx.eof = true;
+            }
+        },
+        (user) -> {
+            ChannelContext ctx = MemoryUtil.memGlobalRefToObject(user);
+            return ctx.eof ? 1 : 0;
+        });
 
+    /**
+     * Decodes an image. The channel is left open: closing it is up to the caller.
+     *
+     * @throws IOException if reading from channel fails, or the data cannot be decoded.
+     */
+    public static ImageBuffer load(@WillNotClose ReadableByteChannel channel, ImageLoadOptions options)
+        throws IOException {
         var metaBuffer = BufferUtils.createIntBuffer(3);
         var context = new ChannelContext(channel);
         var user = JNINativeInterface.NewGlobalRef(context);
@@ -81,16 +93,34 @@ public class ImageLoader {
             int targetBitDepth = options.getTargetBitDepth();
 
             var pixelBuffer = STBImage.stbi_load_from_callbacks(
-                callbacks,
+                CALLBACKS,
                 user,
                 metaBuffer.slice(0, 1),
                 metaBuffer.slice(1, 1),
                 metaBuffer.slice(2, 1),
                 targetChannels);
-            if (pixelBuffer == null && context.ioe != null) {
+            if (context.ioe != null) {
+                // stb may decode a partial image from data cut short by a read error.
+                if (pixelBuffer != null) {
+                    STBImage.stbi_image_free(pixelBuffer);
+                }
                 throw context.ioe;
             }
-            return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth);
+            if (pixelBuffer == null) {
+                throw new IOException("Failed to decode image: " + STBImage.stbi_failure_reason());
+            }
+            // The ImageBuffer uses stb's memory as is, and frees it when closed. Otherwise, views of a
+            // direct buffer (slice, asIntBuffer) keep it reachable, so register on stb's buffer
+            // itself, not on the ImageBuffer.
+            long pixelAddress = MemoryUtil.memAddress(pixelBuffer);
+            Cleaner.Cleanable cleanable = CLEANER.register(pixelBuffer, () -> STBImage.nstbi_image_free(pixelAddress));
+            try {
+                return fromMeta(metaBuffer, pixelBuffer, targetChannels, targetBitDepth, cleanable);
+            }
+            catch (RuntimeException ex) {
+                cleanable.clean();
+                throw ex;
+            }
         } finally {
             JNINativeInterface.DeleteGlobalRef(user);
         }
@@ -98,10 +128,12 @@ public class ImageLoader {
 
     public static ImageBuffer load(URL url, ImageLoadOptions options)
         throws IOException {
-        return load(Channels.newChannel(url.openStream()), options);
+        try (var stream = url.openStream()) {
+            return load(stream, options);
+        }
     }
 
-    public static ImageBuffer load(InputStream stream, ImageLoadOptions options)
+    public static ImageBuffer load(@WillNotClose InputStream stream, ImageLoadOptions options)
         throws IOException {
         return load(Channels.newChannel(stream), options);
     }
@@ -114,10 +146,7 @@ public class ImageLoader {
     }
 
     private static ImageBuffer fromMeta(
-        IntBuffer metaData, ByteBuffer pixelData, int desiredChannels, int bitDepth) {
-        if (pixelData == null) {
-            return null;
-        }
+        IntBuffer metaData, ByteBuffer pixelData, int desiredChannels, int bitDepth, Cleaner.Cleanable owner) {
         int width = metaData.get(0);
         int height = metaData.get(1);
         int channels = desiredChannels != 0 ? desiredChannels : metaData.get(2);
@@ -128,11 +157,13 @@ public class ImageLoader {
         }
 
         int stride = format.getByteStride(width);
-        if (stride * height != pixelData.limit()) {
+        // The last row only needs room for its pixels, as in ImageBuffer.
+        int size = height == 0 ? 0 : (stride * (height - 1) + format.getByteStride(width));
+        if (pixelData.limit() < size) {
             throw new RuntimeException("Unexpected pixel buffer size.");
         }
 
-        return new ImageBuffer(pixelData, width, height, stride, format);
+        return new ImageBuffer(pixelData, width, height, stride, format, owner);
     }
 
     static class ChannelContext {

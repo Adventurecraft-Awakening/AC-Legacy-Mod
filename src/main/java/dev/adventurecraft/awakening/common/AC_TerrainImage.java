@@ -119,9 +119,10 @@ public class AC_TerrainImage {
         if (image == null) {
             return false;
         }
-        checkMapSize(image.getSize(), file);
-
-        image.copyTo(IntBuffer.wrap(biomeInfo), ImageFormat.BGRA_U8);
+        try (image) {
+            checkMapSize(image.getSize(), file);
+            image.copyTo(IntBuffer.wrap(biomeInfo), ImageFormat.BGRA_U8);
+        }
         return true;
     }
 
@@ -131,10 +132,11 @@ public class AC_TerrainImage {
             waterInfo = null;
             return false;
         }
-        checkMapSize(image.getSize(), file);
-
-        waterInfo = new int[imageWidth * imageHeight];
-        image.copyTo(IntBuffer.wrap(waterInfo), ImageFormat.BGRA_U8);
+        try (image) {
+            checkMapSize(image.getSize(), file);
+            waterInfo = new int[imageWidth * imageHeight];
+            image.copyTo(IntBuffer.wrap(waterInfo), ImageFormat.BGRA_U8);
+        }
         return true;
     }
 
@@ -162,6 +164,7 @@ public class AC_TerrainImage {
         biomeInfo = new int[imageWidth * imageHeight];
 
         terrainImage.copyTo(IntBuffer.wrap(terrainInfo), ImageFormat.BGRA_U8);
+        terrainImage.close();
 
         var biomeFile = new File(levelDir, "biomeMap.png");
         if (loadBiomeMap(biomeFile)) {

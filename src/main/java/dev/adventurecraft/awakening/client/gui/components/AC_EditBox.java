@@ -1,18 +1,19 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
 import dev.adventurecraft.awakening.client.gui.EditSelection;
+import dev.adventurecraft.awakening.client.gui.TextInputArea;
 import dev.adventurecraft.awakening.common.ClipboardHandler;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.TextInput;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.util.ReverseMatcher;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.Tesselator;
@@ -30,7 +31,9 @@ public class AC_EditBox extends GuiComponent {
     private IntRect rect;
     private StringBuilder value;
     private int maxLength;
+    /** The caret and selection. Kept while the box is inactive, so that focusing it again resumes where it left off. */
     private @Nullable EditSelection selection;
+    private boolean active;
 
     private int version;
     private int renderVersion;
@@ -74,6 +77,7 @@ public class AC_EditBox extends GuiComponent {
     public void setValue(String msg) {
         this.value.setLength(0);
         this.value.append(msg);
+        this.clampSelection();
         this.onValueChanged();
     }
 
@@ -188,7 +192,7 @@ public class AC_EditBox extends GuiComponent {
                 this.setSelection(new EditSelection(0, this.value.length()));
             }
         }
-        else if (SharedConstants.acceptableLetters.indexOf(codePoint) >= 0) {
+        else if (TextInput.isAllowed(codePoint)) {
             this.append(codePoint);
         }
     }
@@ -239,16 +243,29 @@ public class AC_EditBox extends GuiComponent {
 
     public void setActive(boolean active) {
         if (active) {
-            if (!this.isActive()) {
+            if (!this.active) {
+                this.active = true;
                 this.tickCount = 0;
-                this.setSelection(new EditSelection(this.value.length()));
+                if (this.selection == null) {
+                    this.setSelection(new EditSelection(this.value.length()));
+                }
             }
         }
         else {
-            if (this.selection != null) {
-                this.setSelection(null);
+            if (this.active) {
+                // The selection stays, so a box that is focused again resumes where it was.
+                this.active = false;
                 this.onSubmit();
             }
+        }
+    }
+
+    /** Keeps the selection inside the value after the value was replaced. */
+    private void clampSelection() {
+        EditSelection sel = this.selection;
+        if (sel != null) {
+            int length = this.value.length();
+            this.setSelection(new EditSelection(Math.min(sel.start(), length), Math.min(sel.end(), length)));
         }
     }
 
@@ -265,7 +282,7 @@ public class AC_EditBox extends GuiComponent {
         var ts = Tesselator.instance;
         var state = ((ExTextRenderer) font).createState();
 
-        EditSelection sel = this.selection;
+        EditSelection sel = this.active ? this.selection : null;
         IntRect rect = this.rect;
         IntPoint point = this.getValueRenderPoint();
 
@@ -297,6 +314,19 @@ public class AC_EditBox extends GuiComponent {
             }
         }
         state.end();
+
+        this.reportTextInputArea(font);
+    }
+
+    /** Tells the IME where this box is being edited, while it has focus. */
+    private void reportTextInputArea(Font font) {
+        EditSelection sel = this.selection;
+        if (!this.active || sel == null) {
+            return;
+        }
+        int caretX = this.getValueRenderPoint().x
+            + ((ExTextRenderer) font).measureText(this.value, 0, sel.end()).width();
+        TextInputArea.report(this.rect.asFloat(), caretX);
     }
 
     public IntPoint getValueRenderPoint() {
@@ -357,7 +387,7 @@ public class AC_EditBox extends GuiComponent {
     }
 
     public boolean isActive() {
-        return this.selection != null;
+        return this.active;
     }
 
     public boolean isVisible() {

@@ -4,6 +4,11 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.ScreenshotSaver;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.FilePathNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.client.gui.AC_InBedChatScreen;
@@ -32,11 +37,13 @@ import dev.adventurecraft.awakening.item.AC_ILeftClickItem;
 import dev.adventurecraft.awakening.item.AC_IUseDelayItem;
 import dev.adventurecraft.awakening.script.*;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
+import dev.adventurecraft.awakening.util.MainThreadExecutor;
 import dev.adventurecraft.awakening.util.MathF;
 import net.fabricmc.loader.impl.util.Arguments;
 import net.minecraft.client.*;
 import net.minecraft.client.gamemode.CreativeMode;
 import net.minecraft.client.gamemode.GameMode;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -48,6 +55,9 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Textures;
 import net.minecraft.client.sounds.SoundEngine;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.stats.Stats;
 import net.minecraft.stats.StatsCounter;
 import net.minecraft.util.Mth;
@@ -67,11 +77,11 @@ import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.HitType;
 import org.lwjgl.LWJGLException;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.*;
+import org.lwjgl.sdl.SDLError;
+import org.lwjgl.sdl.SDLVideo;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.Scriptable;
@@ -88,6 +98,7 @@ import java.io.*;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.*;
 
 // TODO: clear RegionFileCache on world exit to not keep file handles alive
 
@@ -97,6 +108,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow private int orgWidth;
     @Shadow private int orgHeight;
     @Shadow private boolean fullscreen;
+    @Shadow public static File workDir;
+    @Shadow boolean wasDown;
     @Shadow public int width;
     @Shadow public int height;
 
@@ -111,6 +124,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow public volatile boolean running;
     @Shadow public GameMode gameMode;
     @Shadow public Textures textures;
+    @Shadow public Font font;
     @Shadow public Screen screen;
 
     @Shadow
@@ -181,6 +195,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Shadow
     protected abstract void renderLoadingScreen();
 
+    /** The most chunks out from the player that prepareLevel waits for. */
+    @Unique private static final int PREPARE_MAX_DISTANCE = 48;
     @Unique private long previousNanoTime;
     @Unique private double deltaTime;
     @Unique private final int[] lastClickTicks = new int[8];
@@ -195,6 +211,16 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Unique ScriptVec3 lastBlockHit;
     @Unique private GLDevice glDevice;
     @Unique private BlockAllocator chunkBlockAllocator;
+    @Unique private final MainThreadExecutor mainThreadExecutor = new MainThreadExecutor();
+
+    @Unique private String loadingStep;
+    @Unique private long loadingStepStart;
+    /** The loading screen is redrawn for a new step at most this often. */
+    @Unique private static final long LOADING_REDRAW_INTERVAL_NANOS = 40_000_000L;
+    @Unique private boolean loadingScreenDrawn;
+    @Unique private long loadingScreenDrawnAt;
+    /** SoundEngine.init(options), running on its own thread while init() loads the rest. */
+    @Unique private FutureTask<Void> soundEngineInit;
 
     @Overwrite(remap = false)
     public static void main(String[] args) {
@@ -268,7 +294,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("HEAD")
     )
     private void init_makeResizable(CallbackInfo ci) {
-        this.orgWidth = this.width;
+        // Display modes are in pixels; the starting size is in points, so that the window
+        // is as large on a high-density display as on any other.
+        float scale = Display.getPixelScaleFactor();
+        this.orgWidth = this.width = Math.round(this.width * scale);
+        this.orgHeight = this.height = Math.round(this.height * scale);
         Display.setResizable(true);
     }
 
@@ -298,18 +328,27 @@ public abstract class MixinMinecraft implements ExMinecraft {
         int sampleCount = ((ExGameOptions) options).ofAaLevel();
         ACMod.LOGGER.info("MSAA Samples: {}x", sampleCount);
 
-        GLFW.glfwSetErrorCallback(GLFWErrorCallback.createPrint());
+        // SDL has no error callback: failures come back through SDL_GetError,
+        // which the injector puts into the exceptions it throws.
+
+        // The video subsystem these attributes need is already up: Minecraft.init
+        // calls Display.setTitle before this, which runs the injector's SDL_Init.
 
         // TODO: could come in handy for GL3 core experiment
-        //GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 2);
-        //GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 1);
-        //GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
-        //GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_COMPAT_PROFILE);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_MINOR_VERSION, 1);
+        //setGLAttribute(SDLVideo.SDL_GL_CONTEXT_PROFILE_MASK, SDLVideo.SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+        // Forward compatibility is a context flag in SDL; OR it with the debug flag below:
+        //contextFlags |= SDLVideo.SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG;
 
+        int contextFlags = 0;
         if (ACMainThread.glDebugContext) {
-            GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_DEBUG_CONTEXT, GLFW.GLFW_TRUE);
+            contextFlags |= SDLVideo.SDL_GL_CONTEXT_DEBUG_FLAG;
         }
-        GLFW.glfwWindowHint(GLFW.GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW.GLFW_FALSE);
+        setGLAttribute(SDLVideo.SDL_GL_CONTEXT_FLAGS, contextFlags);
+
+        // Display.create asks for a high-density framebuffer (Retina) unless
+        // -Dorg.lwjgl.opengl.Display.enableHighDPI=false.
 
         var pixelFormat = new PixelFormat();
         try {
@@ -320,6 +359,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
             this.createDisplay(pixelFormat, false);
         }
 
+        // The loading screens draw at width x height before the first resize check; with a
+        // high-density framebuffer the display is larger than the size Minecraft started with.
+        this.width = Display.getWidth();
+        this.height = Display.getHeight();
+
         var caps = GLContext.getCapabilities();
         Config.logOpenGlCaps(caps);
 
@@ -327,6 +371,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.chunkBlockAllocator = new PoolingBlockAllocator(1024 * 64 * 4, 4);
     }
 
+    @Unique
+    private static void setGLAttribute(int attribute, int value)
+        throws LWJGLException {
+        if (!SDLVideo.SDL_GL_SetAttribute(attribute, value)) {
+            throw new LWJGLException("SDL_GL_SetAttribute(" + attribute + ", " + value + "): " + SDLError.SDL_GetError());
+        }
+    }
+
+    @Unique
     private void createDisplay(PixelFormat pixelFormat, boolean rethrowLast)
         throws LWJGLException {
         try {
@@ -385,11 +438,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
         at = @At("TAIL")
     )
     private void postInit(CallbackInfo ci) {
+        this.setLoadingStep("Loading terrain textures");
         this.textures.loadTexture("/terrain.png");
         this.textures.loadTexture("/terrain2.png");
         this.textures.loadTexture("/terrain3.png");
 
+        this.setLoadingStep("Starting script engine");
         ContextFactory.initGlobal(new Script.CustomContextFactory());
+
+        this.setLoadingStep(null);
 
         if (WikiAssetExporter.isEnabled()) {
             String output = System.getProperty(WikiAssetExporter.OUTPUT_PROPERTY);
@@ -405,6 +462,136 @@ public abstract class MixinMinecraft implements ExMinecraft {
                 throw new UncheckedIOException("Failed to export wiki render assets", e);
             }
             this.running = false;
+        }
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;font:Lnet/minecraft/client/gui/Font;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_stepColorMaps(CallbackInfo ci) {
+        this.setLoadingStep("Loading color maps");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/GameRenderer")
+    )
+    private void init_stepRenderers(CallbackInfo ci) {
+        this.setLoadingStep("Creating renderers");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_stepSound(CallbackInfo ci) {
+        this.setLoadingStep("Waiting for sound engine");
+    }
+
+    /**
+     * Starts the sound engine as soon as options exist. Most of its startup is OpenAL opening
+     * the audio device (~130 ms, on paulscode's command thread), which can overlap with main thread.
+     */
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;options:Lnet/minecraft/client/Options;",
+            opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void init_startSoundEngine(CallbackInfo ci) {
+        SoundEngine engine = this.soundEngine;
+        Options options = this.options;
+        this.soundEngineInit = new FutureTask<>(() -> engine.init(options), null);
+        var thread = new Thread(this.soundEngineInit, "Sound engine init");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /**
+     * Wait for the sound engine where init() used to start it,
+     * so everything after sees the same state as before, including static fields.
+     */
+    @Redirect(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/sounds/SoundEngine;init(Lnet/minecraft/client/Options;)V"
+        )
+    )
+    private void init_waitForSoundEngine(SoundEngine engine, Options options) {
+        try {
+            this.soundEngineInit.get(50, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while waiting for the sound engine", e);
+        } catch (ExecutionException e) {
+            throw new RuntimeException("Starting the sound engine failed", e.getCause());
+        }
+        catch (TimeoutException e) {
+            throw new RuntimeException("Sound engine timed out", e);
+        }
+        this.soundEngineInit = null;
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Textures;addDynamicTexture(Lnet/minecraft/client/renderer/ptexture/DynamicTexture;)V",
+            ordinal = 0
+        )
+    )
+    private void init_stepAnimatedTextures(CallbackInfo ci) {
+        this.setLoadingStep("Loading animated textures");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/renderer/LevelRenderer")
+    )
+    private void init_stepLevelRenderer(CallbackInfo ci) {
+        this.setLoadingStep("Creating level renderer");
+    }
+
+    @Inject(
+        method = "init",
+        at = @At(value = "NEW", target = "net/minecraft/client/gui/Gui")
+    )
+    private void init_stepGui(CallbackInfo ci) {
+        // Ends the level renderer step, which would otherwise also time the rest of init().
+        this.setLoadingStep("Creating GUI and title screen");
+    }
+
+    /**
+     * Logs how long the previous step took, then shows the logo screen with the new step.
+     * The redraw also lets the display handle window events while init() runs.
+     */
+    @Unique
+    private void setLoadingStep(String step) {
+        long now = System.nanoTime();
+        if (this.loadingStep != null) {
+            ACMod.LOGGER.info("{} took {} ms", this.loadingStep, (now - this.loadingStepStart) / 1_000_000);
+        }
+        this.loadingStep = step;
+        this.loadingStepStart = now;
+        // Each redraw swaps buffers, which waits for the display's refresh when VSync is on, so a
+        // step that starts soon after the last redraw keeps the previous label on screen.
+        if (step != null && (!this.loadingScreenDrawn || now - this.loadingScreenDrawnAt >= LOADING_REDRAW_INTERVAL_NANOS)) {
+            this.renderLoadingScreen();
+            this.loadingScreenDrawn = true;
+            this.loadingScreenDrawnAt = System.nanoTime();
         }
     }
 
@@ -438,6 +625,74 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
     }
 
+    /**
+     * Takes a screenshot on F2 like vanilla, but saves it on a background thread, and says in
+     * chat how the save went once it is done.
+     */
+    @Overwrite
+    private void checkScreenshot() {
+        if (!Keyboard.isKeyDown(Keyboard.KEY_F2)) {
+            this.wasDown = false;
+            return;
+        }
+        if (this.wasDown) {
+            return;
+        }
+        this.wasDown = true;
+        // Queued as a plain task rather than through whenCompleteAsync, which would keep an
+        // exception from the report in a future nobody reads; the executor logs it.
+        ScreenshotSaver.grab(workDir.toPath(), this.width, this.height)
+            .whenComplete((path, error) -> this.mainThreadExecutor.execute(
+                () -> this.reportSavedScreenshot(path, error)));
+    }
+
+    /** Reports a finished save on the main thread, since the chat is not thread-safe. */
+    @Unique
+    private void reportSavedScreenshot(Path path, Throwable error) {
+        if (error == null) {
+            ((ExInGameHud) this.gui).addMessage(ListNode.of(
+                Node.text("Saved screenshot as "), new FilePathNode(path)));
+            return;
+        }
+        Throwable cause = error;
+        while ((cause instanceof CompletionException || cause instanceof UncheckedIOException) &&
+            cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        ((ExInGameHud) this.gui).addMessage(ListNode.of(
+            Node.text("Failed to save screenshot: "), new ExceptionNode(cause)));
+    }
+
+    /**
+     * Waits for screenshots before the game exits, which would stop the saver thread. The window is
+     * closed by then; reporting them still writes the results to the log.
+     */
+    @Inject(
+        method = "destroy",
+        at = @At(
+            value = "INVOKE",
+            target = "Lorg/lwjgl/opengl/Display;destroy()V",
+            remap = false,
+            shift = At.Shift.AFTER
+        )
+    )
+    private void destroy_finishScreenshots(CallbackInfo ci) {
+        ScreenshotSaver.finish();
+        this.mainThreadExecutor.runTasks();
+    }
+
+    /** Runs the tasks other threads queued for the main thread since the last frame. */
+    @Inject(
+        method = "run",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;checkScreenshot()V"
+        )
+    )
+    private void run_runMainThreadTasks(CallbackInfo ci) {
+        this.mainThreadExecutor.runTasks();
+    }
+
     @Inject(
         method = "run",
         at = @At(
@@ -447,7 +702,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void fix_resize(CallbackInfo ci) {
-        if (!this.fullscreen && (Display.getWidth() != this.width || Display.getHeight() != this.height)) {
+        // In fullscreen too: on a MacBook with a notch it is shorter than the display mode,
+        // which toggleFullScreen takes the size from.
+        if (Display.getWidth() != this.width || Display.getHeight() != this.height) {
             this.width = Display.getWidth();
             this.height = Display.getHeight();
             if (this.width <= 0) {
@@ -592,7 +849,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         )
     )
     private void addEarlierLoadingScreen(CallbackInfo ci) {
-        this.renderLoadingScreen();
+        // No text yet: the font is the first thing loaded.
+        this.setLoadingStep("Loading font");
     }
 
     @Redirect(
@@ -605,6 +863,11 @@ public abstract class MixinMinecraft implements ExMinecraft {
     )
     private void updateDisplayAfterLoad()
         throws LWJGLException {
+        if (this.loadingStep != null && this.font != null) {
+            var size = new ScreenSizeCalculator(this.options, this.width, this.height);
+            int x = (size.getWidth() - this.font.width(this.loadingStep)) / 2;
+            this.font.draw(this.loadingStep, x, size.getHeight() - 16, 0x404040);
+        }
         Display.update(false);
     }
 
@@ -625,8 +888,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         if (this.player != null) {
             ChunkSource worldSource = this.level.getChunkSource();
             if (worldSource instanceof ChunkCache chunkCache) {
-                int chunkX = Mth.floor((float) ((int) this.player.x)) >> 4;
-                int chunkZ = Mth.floor((float) ((int) this.player.z)) >> 4;
+                int chunkX = Mth.floor(this.player.x) >> 4;
+                int chunkZ = Mth.floor(this.player.z) >> 4;
                 chunkCache.centerOn(chunkX, chunkZ);
             }
             // Bed safety leave
@@ -683,6 +946,38 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
 
         this.lastTickTime = System.currentTimeMillis();
+    }
+
+    @Override
+    public boolean ac$pressFunctionKey(int eventKey) {
+        if (eventKey == Keyboard.KEY_F3) {
+            this.options.renderDebug = !this.options.renderDebug;
+            return true;
+        }
+        if (this.level == null) {
+            return false;
+        }
+
+        if (eventKey == Keyboard.KEY_F1) {
+            this.options.hideGui = !this.options.hideGui;
+        }
+        else if (eventKey == Keyboard.KEY_F4) {
+            AC_DebugMode.active = !AC_DebugMode.active;
+            if (AC_DebugMode.active) {
+                this.gui.addMessage("Debug Mode Active");
+            }
+            else {
+                this.gui.addMessage("Debug Mode Deactivated");
+            }
+            ((ExWorldEventRenderer) this.levelRenderer).updateAllTheRenderers();
+        }
+        else if (eventKey == Keyboard.KEY_F5) {
+            this.options.thirdPersonView = !this.options.thirdPersonView;
+        }
+        else {
+            return false;
+        }
+        return true;
     }
 
     @Unique
@@ -742,30 +1037,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
                         else if (eventKey == Keyboard.KEY_S && Keyboard.isKeyDown(Keyboard.KEY_F3)) {
                             this.reloadSound();
                         }
-                        else if (eventKey == Keyboard.KEY_F1) {
-                            this.options.hideGui = !this.options.hideGui;
-                        }
-                        else if (eventKey == Keyboard.KEY_F3) {
-                            this.options.renderDebug = !this.options.renderDebug;
-                        }
-                        else if (eventKey == Keyboard.KEY_F4) {
-                            AC_DebugMode.active = !AC_DebugMode.active;
-                            if (AC_DebugMode.active) {
-                                this.gui.addMessage("Debug Mode Active");
-                            }
-                            else {
-                                this.gui.addMessage("Debug Mode Deactivated");
-                            }
-                            ((ExWorldEventRenderer) this.levelRenderer).updateAllTheRenderers();
-                        }
-                        else if (eventKey == Keyboard.KEY_F5) {
-                            this.options.thirdPersonView = !this.options.thirdPersonView;
-                        }
-                        else if (eventKey == Keyboard.KEY_F6) {
-                            if (AC_DebugMode.active) {
-                                ((ExWorldEventRenderer) this.levelRenderer).resetAll();
-                                this.gui.addMessage("Resetting all blocks in loaded chunks");
-                            }
+                        else if (this.ac$pressFunctionKey(eventKey)) {
+                            // Handled, also while a menu is open.
                         }
                         else if (eventKey == Keyboard.KEY_F7 ||
                             (AC_DebugMode.active && eventKey == this.options.keyInventory.key && isShiftPressed)) {
@@ -1267,17 +1540,35 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.progressRenderer.progressStage("Building terrain");
 
         ChunkSource chunkSource = this.level.getChunkSource();
-        Vec3i pos = this.level.getSpawnPos();
+        Vec3i spawn = this.level.getSpawnPos();
+        double px = spawn.x;
+        double pz = spawn.z;
         if (this.player != null) {
-            pos.x = (int) this.player.x;
-            pos.z = (int) this.player.z;
+            px = this.player.x;
+            pz = this.player.z;
         }
-        int cx = pos.x >> 4;
-        int cz = pos.z >> 4;
+        else {
+            // Opening a saved world, setLevel loads the player only after preparing; prepared
+            // around the spawn instead, the chunks would be unloaded as soon as the player is in.
+            CompoundTag saved = this.level.levelData.getPlayer();
+            if (saved != null && saved.hasKey("Pos")) {
+                ListTag savedPos = saved.getList("Pos");
+                px = ((DoubleTag) savedPos.get(0)).data;
+                pz = ((DoubleTag) savedPos.get(2)).data;
+            }
+        }
+        // Floor, not truncate: they differ for negative coordinates.
+        int cx = Mth.floor(px) >> 4;
+        int cz = Mth.floor(pz) >> 4;
         int n = 2;
         if (chunkSource instanceof ChunkCache chunkCache) {
             chunkCache.centerOn(cx, cz);
-            n = ((ExGameOptions) this.options).ofChunkLoadDistance();
+            // Wait for at most 75% of the load distance, and 48 chunks; the rest loads in play.
+            // But at least the simulation distance, which the first tick reads synchronously.
+            var options = (ExGameOptions) this.options;
+            int loadDistance = options.ofChunkLoadDistance();
+            n = Math.max(1, Math.min(loadDistance * 3 / 4, PREPARE_MAX_DISTANCE));
+            n = Math.max(n, options.ofChunkSimulationDistance());
         }
 
         int count = 0;
@@ -1554,5 +1845,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
 
     public @Override BlockAllocator getChunkBlockAllocator() {
         return this.chunkBlockAllocator;
+    }
+
+    public @Override Executor getMainExecutor() {
+        return this.mainThreadExecutor;
     }
 }

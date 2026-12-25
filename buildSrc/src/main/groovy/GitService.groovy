@@ -1,3 +1,4 @@
+import groovy.json.JsonGenerator
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
@@ -19,6 +20,11 @@ abstract class GitService implements BuildService<Parameters> {
 
     static final TAG_PATTERN = Pattern.compile("(.*)-([0-9]+)-g.?[0-9a-fA-F]{3,}")
     static final PLAIN_TAG_PATTERN = Pattern.compile(".*g.?[0-9a-fA-F]{3,}")
+
+    // Serializes Providers by their values. Static, so the configuration cache never stores it.
+    private static final JsonGenerator JSON = new JsonGenerator.Options()
+        .addConverter(Provider) { it.get() }
+        .build()
 
     Provider<String> describe = git("describe", "--tags", "--always", "--first-parent", "--match=*", "HEAD")
     Provider<String> commitId = git("rev-parse", "HEAD")
@@ -55,6 +61,12 @@ abstract class GitService implements BuildService<Parameters> {
         }
         def m = TAG_PATTERN.matcher(it)
         return m.matches() ? m.group(1) : null
+    }
+
+    /** All public Provider properties of this service as a JSON object, resolved. */
+    // A method, not a getter: properties would call a getter while collecting them.
+    String toJson() {
+        JSON.toJson(properties.findAll { it.value instanceof Provider })
     }
 
     /** Tells builds of the same version apart: "-1a2b3c4", "-1a2b3c4.dirty" with changed files, or "" on a clean tag. */

@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.mixin.client.renderer.tileentity;
 
+import dev.adventurecraft.awakening.layout.Rect;
+import dev.adventurecraft.awakening.client.gui.TextInputArea;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import net.minecraft.client.model.SignModel;
@@ -64,15 +66,28 @@ public abstract class MixinSignRenderer extends TileEntityRenderer {
         var state = ((ExTextRenderer) this.getFont()).createState();
         state.setColor(Rgba.BLACK);
         state.begin(Tesselator.instance);
+        Rect selectedArea = null;
+        int selectedCaretX = 0;
         for (int i = 0; i < messages.length; ++i) {
+            state.resetFormat(); // as in vanilla, a color ends with its line
             String string = messages[i];
             if (i == signTileEntity.selectedLine) {
                 string = "> " + string + " <";
             }
-            int tx = -state.measureText(string).width() / 2;
-            state.drawText(string, tx, i * 10 - messages.length * 5);
+            int width = state.measureText(string).width();
+            int tx = -width / 2;
+            int ty = i * 10 - messages.length * 5;
+            state.drawText(string, tx, ty);
+            if (i == signTileEntity.selectedLine) {
+                // Only SignEditScreen selects a line: tell the IME where it is on screen.
+                selectedArea = new Rect(tx, ty, width, 8);
+                selectedCaretX = tx + state.measureText("> " + messages[i]).width();
+            }
         }
         state.end();
+        if (selectedArea != null) {
+            TextInputArea.report(selectedArea, selectedCaretX);
+        }
         GL11.glDepthMask(true);
         GL11.glPopMatrix();
     }

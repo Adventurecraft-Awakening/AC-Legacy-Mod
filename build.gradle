@@ -1,11 +1,9 @@
 plugins {
     id "maven-publish"
-    id "fabric-loom" version "1.16.3"
-    id "babric-loom-extension" version "1.15.3"
+    id "fabric-loom" version "1.19.4"
+    id "babric-loom-extension" version "1.19.1"
 }
 
-
-import groovy.json.JsonOutput
 import groovy.json.StringEscapeUtils
 import org.gradle.internal.os.OperatingSystem
 
@@ -41,18 +39,52 @@ loom {
 
     if (OperatingSystem.current() == OperatingSystem.MAC_OS) {
         runConfigs.configureEach {
-            vmArg "-XstartOnFirstThread"
+            jvmArguments.add("-XstartOnFirstThread")
+        }
+
+        // Log4j's hostname lookup at startup takes 5 s on macOS; hostname-resolver answers it locally.
+        // Java finds the resolver through ServiceLoader, so it goes on the startup classpath of dev runs.
+        dependencies {
+            localRuntime project(":hostname-resolver")
+        }
+        // Log4j starts before Fabric Loader exposes ordinary classpath jars to the game's class loader,
+        // so the resolver class would not be found; system libraries are exposed from the start.
+        // Lazy, because this project is configured before hostname-resolver.
+        runConfigs.configureEach {
+            jvmArguments.add(providers.provider {
+                def jar = project(":hostname-resolver").tasks.named("jar", Jar).get().archiveFile.get().asFile
+                "-Dfabric.systemLibraries=" + jar.absolutePath
+            })
         }
     }
 
     runs {
         client {
             client()
-            // TODO: add sponge-mixin agent automatically
-            vmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:+UseCompactObjectHeaders")
+            jvmArguments.addAll("-XX:+UnlockDiagnosticVMOptions", "-XX:+UseCompactObjectHeaders")
+
+            // The sponge-mixin agent lets the debugger hot-swap changed mixins into the running game.
+            // The jar comes in through Fabric Loader, so take it from the classpath instead of pinning a path.
+            // Select by module, not by file name: filtering the files would also wait on project jars.
+            def spongeMixinJar = configurations.runtimeClasspath.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier && it.group == "net.fabricmc" && it.module == "sponge-mixin" }
+            }.files
+            jvmArguments.add(spongeMixinJar.elements.map { jars ->
+                if (jars.size() != 1) {
+                    throw new GradleException("Expected one sponge-mixin jar on the runtime classpath, found: $jars")
+                }
+                "-javaagent:" + jars.first().asFile.absolutePath
+            })
+
+            // -PrunJvmArgs="<args>" adds space-separated JVM arguments, for example to record with Flight Recorder.
+            jvmArguments.addAll(providers.gradleProperty("runJvmArgs")
+                .map { it.trim() }
+                .filter { !it.isEmpty() }
+                .map { it.split(/\s+/).toList() }
+                .orElse([]))
 
             // TODO: make optional?
-            programArgs("--glDebugContext")
+            programArguments.addAll("--glDebugContext")
         }
 
         wikiAssetExporter {
@@ -77,10 +109,36 @@ babric {
 }
 
 repositories {
-    // Used for Nostalgia mappings.
-    maven {
-        name = "Wisp Forest"
-        url = "https://maven.wispforest.io"
+    // Used for Nostalgia mappings, from GitHub Releases on our fork.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "Nostalgia Mappings"
+                url = "https://github.com/Adventurecraft-Awakening/nostalgia-mappings/releases/download"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                    ivy "[revision]/ivy-[revision].xml"
+                }
+                metadataSources { ivyDescriptor() }
+            }
+        }
+        filter { includeModule "me.alphamode", "nostalgia" }
+    }
+
+    // Used for our LWJGL3 injector, from GitHub Releases.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "LWJGL3 Injector"
+                url = "https://github.com/Adventurecraft-Awakening/AC-LWJGL3-Injector/releases/download"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                    ivy "[revision]/ivy-[revision].xml"
+                }
+                metadataSources { ivyDescriptor() }
+            }
+        }
+        filter { includeModule "com.github.Adventurecraft-Awakening", "AC-LWJGL3-Injector" }
     }
 
     // Used for Brigadier.
@@ -100,6 +158,10 @@ repositories {
     maven {
         name = "Jitpack"
         url = "https://jitpack.io"
+    }
+
+    mavenLocal {
+        content { includeGroup "com.github.Adventurecraft-Awakening" }
     }
 }
 
@@ -162,6 +224,14 @@ dependencies {
     implementation libs.jna.core
     implementation libs.jna.platform
     implementation libs.java.gtk
+
+    testImplementation platform(libs.junit.bom)
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+}
+
+test {
+    useJUnitPlatform()
 }
 
 configurations.configureEach {
@@ -171,22 +241,22 @@ configurations.configureEach {
 
 processResources {
     usesService(git)
-    def gitProps = git.get().properties.collectEntries([:]) { e ->
-        e.value instanceof Provider ? [e.key, e.value.get()] : null
-    }
+    def gitJson = git.map { StringEscapeUtils.escapeJava(it.toJson()) }
 
     // Extract useful properties from our project.
-    def props = [
-        "version"              : project.property("version"),
-        "fabric_loader_version": libs.fabric.loader.get().version,
-        "build_env"            : [
-            // Dump git info into dedicated property.
-            git: StringEscapeUtils.escapeJava(JsonOutput.toJson(gitProps))
-        ]
-    ]
+    def props = project.objects.mapProperty(String, Object)
+    props.put("version", project.version)
+    // Eager: a lazy catalog lookup keeps the whole version catalog in the configuration cache.
+    props.put("fabric_loader_version", libs.versions.fabric.loader.get())
+    // Dump git info into dedicated property.
+    props.put("build_env", gitJson.map { [git: it] })
+
+    // Values given to expand are not task inputs by themselves; without this the task stays
+    // up-to-date and fabric.mod.json keeps the git info of whichever build wrote it first.
+    inputs.property("props", props)
 
     filesMatching("fabric.mod.json") {
-        expand props
+        expand props.get()
     }
 }
 

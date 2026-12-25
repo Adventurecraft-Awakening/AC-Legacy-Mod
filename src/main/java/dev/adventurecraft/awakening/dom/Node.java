@@ -1,12 +1,6 @@
 package dev.adventurecraft.awakening.dom;
 
-import dev.adventurecraft.awakening.primitives.Unit;
-
-import java.util.Optional;
-
 public interface Node {
-
-    Optional<Unit> STOP_ITERATION = Optional.of(Unit.INSTANCE);
 
     Node EMPTY = new Node() {
         public @Override String toString() {
@@ -14,16 +8,44 @@ public interface Node {
         }
     };
 
-    default <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        return Optional.empty();
+    /**
+     * Visits this node and its descendants.
+     *
+     * @return {@link Walk#STOP} if the visitor stopped the walk.
+     */
+    default Walk visit(Visitor visitor) {
+        Walk walk = visitor.enter(this);
+        if (walk == Walk.STOP) {
+            return Walk.STOP;
+        }
+        if (walk == Walk.CONTINUE && this.visitChildren(visitor) == Walk.STOP) {
+            return Walk.STOP;
+        }
+        return visitor.leave(this);
     }
 
-    default <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
-        return Optional.empty();
+    /**
+     * Visits this node's children in order.
+     * {@link #visit} calls {@link Visitor#enter} then {@link Visitor#leave}.
+     *
+     * @return {@link Walk#STOP} if the visitor stopped the walk.
+     */
+    default Walk visitChildren(Visitor visitor) {
+        return Walk.CONTINUE;
     }
 
-    default Node withStyle(Style style) {
-        if (style == Style.EMPTY) {
+    /**
+     * Formats this node as rendered text.
+     * For a structural visit, use {@link visit}.
+     *
+     * @return {@link Walk#STOP} if the formatter stopped the walk.
+     */
+    default Walk display(Formatter f) {
+        return Walk.CONTINUE;
+    }
+
+    default Node withStyle(StyleRule style) {
+        if (style.isEmpty()) {
             return this;
         }
         return new StyleNode(this, style);
@@ -31,29 +53,12 @@ public interface Node {
 
     default String getString() {
         var builder = new StringBuilder();
-        this.visit(content -> {
-            builder.append(content);
-            return Optional.empty();
-        });
+        this.getString(builder, Integer.MAX_VALUE);
         return builder.toString();
     }
 
-    default String getString(int limit) {
-        var builder = new StringBuilder();
-        this.visit(content -> {
-            int rem = limit - builder.length();
-            if (rem <= 0) {
-                return STOP_ITERATION;
-            }
-            if (content.length() <= rem) {
-                builder.append(content);
-            }
-            else {
-                builder.append(content, 0, rem);
-            }
-            return Optional.empty();
-        });
-        return builder.toString();
+    default void getString(StringBuilder builder, int limit) {
+        this.display(new StringFormatter(builder, limit));
     }
 
     static TextNode text(String value) {
@@ -64,14 +69,16 @@ public interface Node {
         return text(String.valueOf(value));
     }
 
-    static TextNode text(String value, Style style) {
+    static TextNode text(String value, StyleRule style) {
         return TextNode.of(value, style);
     }
-    static TextNode text(char value, Style style) {
+
+    static TextNode text(char value, StyleRule style) {
         return text(String.valueOf(value), style);
     }
 
     static Node repeat(Node content, int amount) {
+        // TODO: return a RepeatNode regardless of amount?
         return switch (amount) {
             case 0 -> EMPTY;
             case 1 -> content;
@@ -79,11 +86,19 @@ public interface Node {
         };
     }
 
-    interface NodeConsumer<T> {
-        Optional<T> accept(String content);
+    enum Walk {
+        CONTINUE,
+        SKIP_CHILDREN,
+        STOP,
     }
 
-    interface StyledConsumer<T> {
-        Optional<T> accept(String content, Style style);
+    @FunctionalInterface
+    interface Visitor {
+        Walk enter(Node node);
+
+        /** Called after children, or after enter skipped them. */
+        default Walk leave(Node node) {
+            return Walk.CONTINUE;
+        }
     }
 }

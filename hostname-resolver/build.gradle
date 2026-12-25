@@ -1,0 +1,12 @@
+// A library for the launcher to put on the game's classpath; see LocalHostnameResolverProvider.
+plugins {
+    id "java"
+}
+
+group = "dev.adventurecraft"
+version = "1.0.0"
+
+java {
+    // InetAddressResolverProvider needs Java 18; the game runs on 24 or newer.
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_21
+}

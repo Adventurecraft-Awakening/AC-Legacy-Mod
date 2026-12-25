@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,26 +34,24 @@ public class LocaleNode implements Node {
         this.args = args;
     }
 
-    public @Override <T> Optional<T> visit(NodeConsumer<T> consumer) {
-        this.decompose();
-        for (Node node : this.decomposedNodes) {
-            Optional<T> o = node.visit(consumer);
-            if (o.isPresent()) {
-                return o;
+    /** Visits the arguments that are nodes; the rest of the text comes from the language file. */
+    public @Override Walk visitChildren(Visitor visitor) {
+        for (Object arg : this.args) {
+            if (arg instanceof Node node && node.visit(visitor) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
-    public @Override <T> Optional<T> visit(StyledConsumer<T> consumer, Style style) {
+    public @Override Walk display(Formatter f) {
         this.decompose();
         for (Node node : this.decomposedNodes) {
-            Optional<T> o = node.visit(consumer, style);
-            if (o.isPresent()) {
-                return o;
+            if (node.display(f) == Walk.STOP) {
+                return Walk.STOP;
             }
         }
-        return Optional.empty();
+        return Walk.CONTINUE;
     }
 
     public @Override boolean equals(Object object) {
@@ -124,7 +121,6 @@ public class LocaleNode implements Node {
         if (lang == this.decomposedWith) {
             return;
         }
-        this.decomposedWith = lang;
         var exLang = ((ExTranslationStorage) lang);
         String value = this.fallback != null ? exLang.getOr(this.key, this.fallback) : lang.get(this.key);
         try {
@@ -135,6 +131,8 @@ public class LocaleNode implements Node {
         catch (LocaleFormatException ex) {
             this.decomposedNodes = ImmutableList.of(Node.text(value));
         }
+        // Last, so a thread that sees the new language does not walk stale nodes (the fields are not volatile).
+        this.decomposedWith = lang;
     }
 
     private void decomposeTemplate(String template, Consumer<Node> consumer) {

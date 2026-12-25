@@ -30,6 +30,9 @@ public final class AC_TriggerManager {
     /** Maps trigger source coordinates to their trigger areas by ID */
     public final Map<BlockPos, Int2ObjectOpenHashMap<AC_TriggerArea>> triggerAreas;
 
+    /** Key for {@link #findAreas}; never stored in the map. */
+    private final BlockPos.Mut lookupKey = new BlockPos.Mut();
+
     /**
      * Creates a new trigger manager for the specified world.
      * 
@@ -90,9 +93,9 @@ public final class AC_TriggerManager {
      * @param z the z coordinate of the trigger source
      */
     public void removeArea(int x, int y, int z) {
-        var pos = new BlockPos(x, y, z);
-        var map = this.triggerAreas.get(pos);
+        var map = this.findAreas(x, y, z);
         if (map != null) {
+            var pos = new BlockPos(x, y, z);
             for (int id : map.clone().keySet()) {
                 this.removeArea(pos, map, id);
             }
@@ -108,11 +111,19 @@ public final class AC_TriggerManager {
      * @param id the unique identifier of the trigger area to remove
      */
     public void removeArea(int x, int y, int z, int id) {
-        var pos = new BlockPos(x, y, z);
-        var map = this.triggerAreas.get(pos);
+        var map = this.findAreas(x, y, z);
         if (map != null) {
-            this.removeArea(pos, map, id);
+            this.removeArea(new BlockPos(x, y, z), map, id);
         }
+    }
+
+    /**
+     * Looks up the areas at a position without allocating, since {@link #removeArea(int, int, int)}
+     * runs for every block removed in the world. The key is shared, so only the lookup may use it:
+     * deactivating blocks can call back into this manager.
+     */
+    private Int2ObjectOpenHashMap<AC_TriggerArea> findAreas(int x, int y, int z) {
+        return this.triggerAreas.get(this.lookupKey.set(x, y, z));
     }
 
     /**

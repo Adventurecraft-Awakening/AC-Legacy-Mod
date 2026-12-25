@@ -2,8 +2,51 @@ package dev.adventurecraft.awakening.util;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
+import java.math.RoundingMode;
 
 public final class BigMath {
+
+    /**
+     * Appends the value rounded to {@code digits} significant digits, without trailing zeros, in
+     * the notation {@link Double#toString(double)} uses: plain from 1e-3 up to 1e7, such as
+     * {@code 119.62} or {@code 20.0}, otherwise like {@code 2.78403E-6}.
+     */
+    public static void appendSignificant(StringBuilder builder, double value, int digits) {
+        if (digits <= 0) {
+            throw new IllegalArgumentException("Significant digits must be positive, not " + digits + ".");
+        }
+        if (!Double.isFinite(value) || value == 0) {
+            // NaN, the infinities and the zeros have nothing to round.
+            builder.append(value);
+            return;
+        }
+        var rounded = new BigDecimal(value)
+            .round(new MathContext(digits, RoundingMode.HALF_EVEN))
+            .stripTrailingZeros();
+
+        double magnitude = Math.abs(rounded.doubleValue());
+        if (magnitude >= 1e-3 && magnitude < 1e7) {
+            String plain = rounded.toPlainString();
+            builder.append(plain);
+            if (plain.indexOf('.') < 0) {
+                builder.append(".0");
+            }
+            return;
+        }
+        if (rounded.signum() < 0) {
+            builder.append('-');
+        }
+        String mantissa = rounded.unscaledValue().abs().toString();
+        builder.append(mantissa.charAt(0)).append('.');
+        if (mantissa.length() > 1) {
+            builder.append(mantissa, 1, mantissa.length());
+        }
+        else {
+            builder.append('0');
+        }
+        builder.append('E').append(mantissa.length() - 1 - rounded.scale());
+    }
 
     public static double log(BigInteger value, double base) {
         if (value.signum() < 0 || base == 1.0D) {

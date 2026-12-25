@@ -31,6 +31,7 @@ import net.minecraft.world.level.tile.Tile;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -56,7 +57,9 @@ public abstract class MixinPlayerEntity extends MixinMob implements ExPlayerEnti
     public float swingProgressOffhand;
     private boolean swappedItems;
     private int numHeartPieces;
-    public String cloakTexture;
+    // Not vanilla's cloakTexture: that one holds the S3 cloak URL. Ours is the texture a script set.
+    @Unique
+    private String cloakTexture;
 
     @Shadow
     public abstract ItemInstance getSelectedItem();

@@ -9,6 +9,7 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiMapEditHUD;
 import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
+import dev.adventurecraft.awakening.commands.DataCommand;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
@@ -55,6 +56,11 @@ public class ServerCommands {
             "Sets all mobs except the player as dead"
         )));
 
+        dispatcher.register(literal("resetblocks").executes(descs.attach(
+            ServerCommands::cmdResetBlocks,
+            "Resets all blocks in loaded chunks"
+        )));
+
         dispatcher.register(literal("cameraclear").executes(ServerCommands::cmdCameraClear));
 
         dispatcher.register(literal("fullbright").executes(ServerCommands::cmdFullBright));
@@ -66,6 +72,8 @@ public class ServerCommands {
         CommandDispatcher<ServerCommandSource> dispatcher,
         CommandDescriptions descs
     ) {
+
+        DataCommand.register(dispatcher, descs);
 
         dispatcher.register(optionalArg(
             literal("health"),
@@ -281,6 +289,18 @@ public class ServerCommands {
 
         source.getClient().gui.addMessage(String.format("Removed %d out of %d mobs", count, mobCount));
         return count;
+    }
+
+    public static int cmdResetBlocks(CommandContext<ServerCommandSource> context) {
+        var source = context.getSource();
+        if (source.getLevel() != null) {
+            var client = source.getClient();
+            ((ExWorldEventRenderer) client.levelRenderer).resetAll();
+
+            client.gui.addMessage("Reset all blocks in loaded chunks");
+            return Command.SINGLE_SUCCESS;
+        }
+        return 0;
     }
 
     public static int cmdCameraClear(CommandContext<ServerCommandSource> context) {

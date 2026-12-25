@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.mixin.client.gui.screen.menu;
 import dev.adventurecraft.awakening.client.gui.GuiWorldSettingsOF;
 import dev.adventurecraft.awakening.client.gui.OptionTooltipProvider;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.SliderButton;
 import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.locale.I18n;
@@ -33,6 +34,16 @@ public abstract class MixinOptionsScreen extends Screen implements OptionTooltip
             this.minecraft.options.save();
             GuiWorldSettingsOF menu = new GuiWorldSettingsOF(this, this.minecraft.options);
             this.minecraft.setScreen(menu);
+        }
+    }
+
+    @Override
+    protected void mouseReleased(int mouseX, int mouseY, int button) {
+        // Sliders only call Options.set, which does not save: save when the drag ends.
+        boolean slider = button == 0 && this.clickedButton instanceof SliderButton;
+        super.mouseReleased(mouseX, mouseY, button);
+        if (slider) {
+            this.minecraft.options.save();
         }
     }
 }

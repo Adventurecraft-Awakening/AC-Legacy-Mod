@@ -41,15 +41,16 @@ public final class HexConvert {
     public static void appendHex4(short value, TextBuffer output, int casing) {
         //output.append(String.format("%04x", (int) value));
 
-        appendHex2((byte) (value & 0xff), output, casing);
         appendHex2((byte) ((value >>> 8) & 0xff), output, casing);
+        appendHex2((byte) (value & 0xff), output, casing);
     }
 
     public static void appendHex2(byte value, TextBuffer output, int casing) {
         int difference = ((value & 0xF0) << 4) + (value & 0x0F) - 0x8989;
         int packedResult = ((((-difference) & 0x7070) >> 4) + difference + 0xB9B9) | casing;
 
-        output.append((char) (packedResult & 0xff));
+        // The high digit is in the high byte.
         output.append((char) ((packedResult >> 8) & 0xff));
+        output.append((char) (packedResult & 0xff));
     }
 }

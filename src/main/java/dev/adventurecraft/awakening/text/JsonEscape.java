@@ -111,22 +111,22 @@ public class JsonEscape {
             case '"':
                 output.append("\\\"");
                 break;
-            case 'n':
+            case '\n':
                 output.append("\\n");
                 break;
-            case 'r':
+            case '\r':
                 output.append("\\r");
                 break;
-            case 't':
+            case '\t':
                 output.append("\\t");
                 break;
             case '\\':
                 output.append("\\\\");
                 break;
-            case 'b':
+            case '\b':
                 output.append("\\b");
                 break;
-            case 'f':
+            case '\f':
                 output.append("\\f");
                 break;
             default:

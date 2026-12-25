@@ -1,7 +1,7 @@
 package dev.adventurecraft.awakening.chat;
 
 import dev.adventurecraft.awakening.dom.Node;
-import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.util.StringUtil;
 
 import javax.annotation.Nullable;
@@ -11,9 +11,9 @@ public class MutComponent implements Component {
 
     private final Node node;
     private final List<Component> siblings;
-    private Style style;
+    private StyleRule style;
 
-    public MutComponent(Node node, List<Component> siblings, Style style) {
+    public MutComponent(Node node, List<Component> siblings, StyleRule style) {
         this.node = node;
         this.siblings = siblings;
         this.style = style;
@@ -27,16 +27,16 @@ public class MutComponent implements Component {
         return this.siblings;
     }
 
-    public @Override Style style() {
+    public @Override StyleRule style() {
         return this.style;
     }
 
-    public MutComponent setStyle(Style style) {
+    public MutComponent setStyle(StyleRule style) {
         this.style = style;
         return this;
     }
 
-    public MutComponent withStyle(Style style) {
+    public MutComponent withStyle(StyleRule style) {
         this.setStyle(style.applyTo(this.style()));
         return this;
     }

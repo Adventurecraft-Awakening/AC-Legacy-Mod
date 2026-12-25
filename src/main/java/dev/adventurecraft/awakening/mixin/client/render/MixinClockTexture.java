@@ -1,10 +1,24 @@
 package dev.adventurecraft.awakening.mixin.client.render;
 
+import dev.adventurecraft.awakening.image.ImageBuffer;
+import dev.adventurecraft.awakening.image.ImageFormat;
+import dev.adventurecraft.awakening.image.ImageLoadOptions;
+import dev.adventurecraft.awakening.image.ImageLoader;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.layout.IntRect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ptexture.ClockTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+import java.awt.image.BufferedImage;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.net.URL;
+import java.nio.IntBuffer;
 
 @Mixin(ClockTexture.class)
 public class MixinClockTexture extends MixinTextureBinder {
@@ -23,6 +37,40 @@ public class MixinClockTexture extends MixinTextureBinder {
 
     @Shadow
     private double rota;
+
+    // The constructor decodes its images with ImageIO and copies pixels out with getRGB.
+    // Decode with ImageLoader instead: ImageIO.read returns null and getRGB reads from loadedImage.
+
+    @Unique
+    private ImageBuffer loadedImage;
+
+    @Redirect(
+        method = "<init>",
+        at = @At(
+            value = "INVOKE",
+            target = "Ljavax/imageio/ImageIO;read(Ljava/net/URL;)Ljava/awt/image/BufferedImage;",
+            remap = false
+        )
+    )
+    private BufferedImage readImage(URL url)
+        throws IOException {
+        if (url == null) {
+            throw new FileNotFoundException("image of " + this.getClass().getSimpleName());
+        }
+        this.loadedImage = ImageLoader.load(url, ImageLoadOptions.withFormat(ImageFormat.RGBA_U8));
+        return null;
+    }
+
+    @Redirect(
+        method = "<init>",
+        at = @At(value = "INVOKE", target = "Ljava/awt/image/BufferedImage;getRGB(IIII[III)[I", remap = false)
+    )
+    private int[] getImagePixels(BufferedImage image, int x, int y, int w, int h, int[] pixels, int offset, int scan) {
+        this.loadedImage.getRgb(new IntRect(x, y, w, h), pixels, offset, scan);
+        // Each image is read once, so let it go right away.
+        this.loadedImage = null;
+        return pixels;
+    }
 
     @Override
     public void tick() {

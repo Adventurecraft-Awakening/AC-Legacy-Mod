@@ -12,4 +12,9 @@ public interface ExScreen {
     boolean isDisabledInputGrabbing();
 
     void setDisabledInputGrabbing(boolean value);
+
+    /** Whether the function key shortcuts work in this menu right now. */
+    default boolean ac$allowsFunctionKeys() {
+        return true;
+    }
 }

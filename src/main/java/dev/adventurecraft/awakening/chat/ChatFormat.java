@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.chat;
 
+import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -30,6 +32,9 @@ public enum ChatFormat {
     ITALIC('o'),
     RESET('r', null);
 
+    /** Starts a code in text; the next char says which format. */
+    public static final char CODE_PREFIX = '§';
+
     private static final ChatFormat[] CODE_LOOKUP = {
         BLACK, DARK_BLUE, DARK_GREEN, DARK_AQUA, DARK_RED, DARK_PURPLE, GOLD, GRAY, // [0..=7]
         DARK_GRAY, BLUE, GREEN, AQUA, RED, LIGHT_PURPLE, YELLOW, WHITE,             // [8..=f]
@@ -46,7 +51,7 @@ public enum ChatFormat {
         this.code = code;
         this.isFormat = isFormat;
         this.color = color;
-        this.toString = "§" + code;
+        this.toString = "" + CODE_PREFIX + code;
     }
 
     ChatFormat(char code, @Nullable Integer color) {
@@ -81,41 +86,70 @@ public enum ChatFormat {
         return this.toString;
     }
 
-    public Style apply(Style style) {
-        Integer color = style.color;
-        Boolean bold = style.bold;
-        Boolean italic = style.italic;
-        Boolean strikethrough = style.strikethrough;
-        Boolean underlined = style.underlined;
-        Boolean obfuscated = style.obfuscated;
+    public StyleRule apply(StyleRule style) {
+        return switch (this) {
+            case OBFUSCATED -> style.with(Style.OBFUSCATED, true);
+            case BOLD -> style.with(Style.BOLD, true);
+            case STRIKETHROUGH -> style.with(Style.STRIKETHROUGH, true);
+            case UNDERLINE -> style.with(Style.UNDERLINED, true);
+            case ITALIC -> style.with(Style.ITALIC, true);
+            case RESET -> StyleRule.EMPTY;
+            default -> style.with(Style.COLOR, this.color());
+        };
+    }
+
+    public StyleRule toStyle() {
+        return this.apply(StyleRule.EMPTY);
+    }
+
+    /**
+     * Pushes the values {@link #apply} sets, during a walk.
+     *
+     * @return the count to pop.
+     * @throws IllegalArgumentException for {@link #RESET}, which the caller undoes by popping.
+     */
+    public int push(Formatter f) {
         switch (this) {
-            case OBFUSCATED -> obfuscated = true;
-            case BOLD -> bold = true;
-            case STRIKETHROUGH -> strikethrough = true;
-            case UNDERLINE -> underlined = true;
-            case ITALIC -> italic = true;
-            case RESET -> { return Style.EMPTY; }
-            default -> color = this.color();
+            case OBFUSCATED -> f.push(Style.OBFUSCATED, true);
+            case BOLD -> f.push(Style.BOLD, true);
+            case STRIKETHROUGH -> f.push(Style.STRIKETHROUGH, true);
+            case UNDERLINE -> f.push(Style.UNDERLINED, true);
+            case ITALIC -> f.push(Style.ITALIC, true);
+            case RESET -> throw new IllegalArgumentException("Reset is undone by popping.");
+            default -> f.push(Style.COLOR, this.color());
         }
-        return new Style(
-            color,
-            style.shadowColor,
-            bold,
-            italic,
-            underlined,
-            strikethrough,
-            obfuscated,
-            style.getNumberFormat()
-        );
+        return 1;
     }
 
-    public Style toStyle() {
-        return this.apply(Style.EMPTY);
+    /**
+     * Whether a {@code §} code starts at the index: a {@code §} with another char before the end.
+     * Every reader of codes goes through this and {@link #getByLegacyCode}, so that they agree.
+     */
+    public static boolean isLegacyCode(CharSequence text, int index, int end) {
+        return index + 1 < end && text.charAt(index) == CODE_PREFIX;
     }
 
+    /**
+     * The format of a {@code §} code in text. As in vanilla b1.7.3 and AdventureCraft, only the 16
+     * colors are codes, in either case, and any other char means white. {@link #RESET} is our addition,
+     * in lowercase only.
+     */
+    public static ChatFormat getByLegacyCode(char c) {
+        if (c == RESET.code) {
+            return RESET;
+        }
+        ChatFormat format = getByCode(c);
+        return format != null && format.isColor() ? format : WHITE;
+    }
+
+    /** The format with the code, in either case, including those that text codes can't set. */
     public static @Nullable ChatFormat getByCode(char c) {
-        int i = Character.toLowerCase(c) - '0';
-        if (i < 0 || i >= CODE_LOOKUP.length) {
+        char lower = Character.toLowerCase(c);
+        if (lower >= '0' && lower <= '9') {
+            return CODE_LOOKUP[lower - '0'];
+        }
+        int i = lower - 'a' + 10;
+        if (lower < 'a' || i >= CODE_LOOKUP.length) {
             return null;
         }
         return CODE_LOOKUP[i];
