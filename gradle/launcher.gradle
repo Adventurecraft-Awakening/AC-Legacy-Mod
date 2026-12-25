@@ -1,11 +1,17 @@
 import groovy.json.JsonGenerator
 import groovy.json.JsonOutput
 
+def git = gradle.sharedServices.registrations.getByName("git").service
+// A closure, so that only the launcher tasks depend on the state of the git checkout.
+def instanceVersion = { -> project.version + git.get().versionSuffix() }
+
 // Declares the instance that MultiMC and Prism Launcher can import.
 // The bundles in libs.versions.toml say which libraries each component has;
 // their versions and download locations are the ones that the game is built with.
 def createLauncherInstance = tasks.register("createLauncherInstance") {
     description = "Writes the files of the launcher instance."
+    usesService(git)
+    def version = instanceVersion()
 
     def resolved = configurations.runtimeClasspath.incoming.resolutionResult.allComponents
         .collectEntries { [(it.moduleVersion.module): it] }
@@ -130,7 +136,7 @@ def createLauncherInstance = tasks.register("createLauncherInstance") {
         [
             uid      : "adventurecraft",
             name     : "Adventurecraft",
-            version  : project.version,
+            version  : version,
             type     : "release",
             requires : [[uid: "net.fabricmc.fabric-loader"]],
             // The instance brings the Log4j config along in its libraries folder.
@@ -169,7 +175,7 @@ def createLauncherInstance = tasks.register("createLauncherInstance") {
     files["mmc-pack.json"] = json(pack)
     files["instance.cfg"] = """\
         InstanceType=OneSix
-        name=AC $project.version
+        name=AC $version
         iconKey=adventurecraft
         notes=Adventurecraft
         """.stripIndent()
@@ -199,6 +205,9 @@ tasks.register("packLauncherInstance", Zip) {
     group = "build"
     description = "Packs an instance that MultiMC and Prism Launcher can import."
     archiveBaseName = "AC"
+
+    usesService(git)
+    archiveVersion = instanceVersion()
 
     from(createLauncherInstance)
     from("launcherMeta/adventurecraft.png")
