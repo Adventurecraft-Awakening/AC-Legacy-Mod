@@ -2,13 +2,15 @@
 # to main and every pull request. This can help catch issues that only occur on
 # certain platforms or Java versions, and provides a first line of defence
 # against bad commits. Pushes to other branches build through their pull
-# request, so a branch with an open one is not built twice.
+# request, so a branch with an open one is not built twice. A pushed tag also
+# gets the launcher instance attached to its release.
 
 name: build
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["*"]
   workflow_dispatch:
 
 jobs:
@@ -53,3 +55,41 @@ jobs:
         with:
           name: artifacts
           path: build/libs/
+
+      - name: pack launcher instance
+        run: ./gradlew packLauncherInstance --no-daemon
+
+      - name: upload launcher instance
+        if: ${{ matrix.artifacts }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/distributions/AC-*.zip
+          archive: false # It's a zip already.
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+
+    steps:
+      - name: download launcher instance
+        uses: actions/download-artifact@v8
+        with:
+          pattern: AC-*.zip
+          path: launcher
+          skip-decompress: true
+
+      - name: attach launcher instance to the release
+        run: |
+          # A tag pushed from git has no release yet, so draft one.
+          if ! gh release view "$TAG" > /dev/null; then
+            gh release create "$TAG" --verify-tag --draft --title "$TAG"
+          fi
+          gh release upload "$TAG" launcher/AC-*.zip --clobber
