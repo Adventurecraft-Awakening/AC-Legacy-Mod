@@ -2,7 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "dev.adventurecraft.awakening.mixin",
-  "compatibilityLevel": "JAVA_24",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "MixinClass_66",
     "client.MixinClientInteractionManager",

@@ -2,7 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "dev.adventurecraft.awakening.common.mixin",
-  "compatibilityLevel": "JAVA_24",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "MixinAC_TextureAnimated",
     "MixinAC_TextureFanFX"
