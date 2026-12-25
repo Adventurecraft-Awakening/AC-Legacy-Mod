@@ -277,11 +277,10 @@ public class FilePickerWidget extends ScrollableWidget {
 
         fillGradient(x, y, xEnd, yEnd, 0xe0000000, 0xe0000000);
 
-        try (var renderer = FileIconRenderer.create()) {
-            if (renderer != null) {
-                double size = 32; // scaling test: (Math.sin(System.currentTimeMillis() / 4000.0) + 1.0) * 31 + 1;
-                this.renderFileIcon(renderer, path, new Rect(x - 32, y, size, size));
-            }
+        var renderer = FileIconRenderer.getShared();
+        if (renderer != null) {
+            double size = 32; // scaling test: (Math.sin(System.currentTimeMillis() / 4000.0) + 1.0) * 31 + 1;
+            this.renderFileIcon(renderer, path, new Rect(x - 32, y, size, size));
         }
 
         int lineIndex = 0;

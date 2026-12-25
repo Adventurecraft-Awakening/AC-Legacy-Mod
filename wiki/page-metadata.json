@@ -5,6 +5,7 @@
       "status": "verified",
       "evidence": [
         "gradle.properties",
+        "gradle/libs.versions.toml",
         "build.gradle",
         "src/main/resources/fabric.mod.json",
         "src/main/java/dev/adventurecraft/awakening/mixin/client/gui/screen/menu/MixinTitleScreen.java",
@@ -15,6 +16,7 @@
       "status": "verified",
       "evidence": [
         "build.gradle",
+        "gradle/libs.versions.toml",
         "src/main/java/dev/adventurecraft/awakening/ACMainThread.java",
         "src/main/java/dev/adventurecraft/awakening/common/AC_MapList.java"
       ]
@@ -30,6 +32,7 @@
       "status": "verified",
       "evidence": [
         "build.gradle",
+        "gradle/libs.versions.toml",
         "src/main/java/dev/adventurecraft/awakening/script/Script.java",
         "src/main/java/dev/adventurecraft/awakening/common/AC_JScriptHandler.java"
       ]

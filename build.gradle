@@ -89,6 +89,13 @@ repositories {
         url = "https://libraries.minecraft.net"
     }
 
+    // The launcher instance downloads each library from where Gradle found it.
+    // Mojang's maven also has LWJGL, but without the natives for Linux on ARM.
+    exclusiveContent {
+        forRepository { mavenCentral() }
+        filter { includeGroup "org.lwjgl" }
+    }
+
     // Used for projects without a maven, but on GitHub repos with working build scripts.
     maven {
         name = "Jitpack"
@@ -117,62 +124,44 @@ static String getLwjglNativesPrefix() {
     }
 }
 
+// libs.versions.toml doesn't support classifiers... insert it manually
+Provider<MinimalExternalModuleDependency> classified(Provider<MinimalExternalModuleDependency> dependency, String classifier) {
+    dependencies.variantOf(dependency, { it.classifier(classifier) }) as Provider<MinimalExternalModuleDependency>
+}
+
 dependencies {
-    // Adds LWJGL3 wrapper
-    implementation "com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector:${project.lwjgl_injector_version}"
+    implementation libs.lwjgl.injector
 
-    implementation platform("org.lwjgl:lwjgl-bom:${project.lwjgl_version}")
+    implementation platform(libs.lwjgl.bom)
 
-    implementation "org.lwjgl:lwjgl-glfw:${project.lwjgl_version}"
-    implementation "org.lwjgl:lwjgl-stb:${project.lwjgl_version}"
-    implementation "org.lwjgl:lwjgl-opengl:${project.lwjgl_version}"
+    implementation libs.bundles.lwjgl
 
     def lwjglNatives = Stream.of(getLwjglNativesPrefix(), getOsArchSuffix())
         .filter(part -> !part.isBlank())
         .collect(Collectors.joining("-"))
 
-    runtimeOnly "org.lwjgl:lwjgl::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-openal::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-stb::$lwjglNatives"
+    libs.bundles.lwjgl.get().each { library ->
+        runtimeOnly classified(provider { library }, lwjglNatives)
+    }
 
-    // Rhino is the JS engine: https://github.com/mozilla/rhino/releases
-    // Archived versions: https://www-archive.mozilla.org/rhino/rhino16r2
-    implementation "org.mozilla:rhino:${project.rhino_version}"
+    implementation libs.bundles.babric
+    implementation libs.bundles.adventurecraft
 
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "me.alphamode:nostalgia:${project.nostalgia_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    minecraft libs.minecraft
+    mappings classified(libs.nostalgia.mappings, "v2")
+    modImplementation libs.fabric.loader
 
     // Override ASM to support Java 25
-    implementation "org.ow2.asm:asm:${project.asm_version}"
-    implementation "org.ow2.asm:asm-analysis:${project.asm_version}"
-    implementation "org.ow2.asm:asm-commons:${project.asm_version}"
-    implementation "org.ow2.asm:asm-tree:${project.asm_version}"
-    implementation "org.ow2.asm:asm-util:${project.asm_version}"
+    implementation libs.bundles.asm
 
     // Fabric-ASM allows us to extend enums.
     modImplementation "com.github.Chocohead:Fabric-ASM:v2.3"
     include "com.github.Chocohead:Fabric-ASM:v2.3"
 
-    // FastUtil provides specialized collection types.
-    implementation "it.unimi.dsi:fastutil-core:8.5.15"
-
-    // Brigadier provides modern command parsing.
-    modImplementation "com.mojang:brigadier:1.3.10"
-
-    implementation "org.slf4j:slf4j-api:1.8.0-beta4"
-    implementation "org.apache.logging.log4j:log4j-slf4j18-impl:2.18.0"
-
-    implementation "com.google.guava:guava:33.4.0-jre"
-    implementation "org.apache.commons:commons-lang3:3.19.0"
-
     // Optional dependencies for filesystem icon rendering.
-    implementation "net.java.dev.jna:jna:5.17.0"
-    implementation "net.java.dev.jna:jna-platform:5.17.0"
-
-    implementation "com.github.bailuk:java-gtk:0.6.0"
+    implementation libs.jna.core
+    implementation libs.jna.platform
+    implementation libs.java.gtk
 }
 
 configurations.configureEach {
@@ -182,21 +171,19 @@ configurations.configureEach {
 
 processResources {
     usesService(git)
-    def git_map = git.get().properties.collectEntries {
-        it.value instanceof Provider ? new AbstractMap.SimpleEntry<>(it.key, ((Provider) it.value).get()) : null
+    def gitProps = git.get().properties.collectEntries([:]) { e ->
+        e.value instanceof Provider ? [e.key, e.value.get()] : null
     }
 
-    // Extract useful properties from our "gradle.properties".
+    // Extract useful properties from our project.
     def props = [
-        "loader_version",
-        "version"
-    ].collectEntries { key -> [key, project.property(key)] }
-
-    // Dump git info into dedicated property.
-    props.put("build_env", [git: StringEscapeUtils.escapeJava(JsonOutput.toJson(git_map))])
-
-    // Register input for caching purposes.
-    inputs.property "props", props
+        "version"              : project.property("version"),
+        "fabric_loader_version": libs.fabric.loader.get().version,
+        "build_env"            : [
+            // Dump git info into dedicated property.
+            git: StringEscapeUtils.escapeJava(JsonOutput.toJson(gitProps))
+        ]
+    ]
 
     filesMatching("fabric.mod.json") {
         expand props
@@ -243,11 +230,4 @@ publishing {
     }
 }
 
-tasks.register("packLauncherInstances") {
-    def runtimeClasspath = java.sourceSets.main.runtimeClasspath
-    doFirst {
-        runtimeClasspath.forEach {
-            println it
-        }
-    }
-}
+apply from: "gradle/launcher.gradle"

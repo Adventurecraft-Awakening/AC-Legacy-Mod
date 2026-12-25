@@ -1,0 +1,220 @@
+import groovy.json.JsonGenerator
+import groovy.json.JsonOutput
+
+def git = gradle.sharedServices.registrations.getByName("git").service
+// A closure, so that only the launcher tasks depend on the state of the git checkout.
+def instanceVersion = { -> project.version + git.get().versionSuffix() }
+
+// Declares the instance that MultiMC and Prism Launcher can import.
+// The bundles in libs.versions.toml say which libraries each component has;
+// their versions and download locations are the ones that the game is built with.
+def createLauncherInstance = tasks.register("createLauncherInstance") {
+    description = "Writes the files of the launcher instance."
+    usesService(git)
+    def version = instanceVersion()
+
+    def resolved = configurations.runtimeClasspath.incoming.resolutionResult.allComponents
+        .collectEntries { [(it.moduleVersion.module): it] }
+
+    def library = { Provider<MinimalExternalModuleDependency> dependency ->
+        def module = dependency.get().module
+        def component = resolved[module]
+        if (component == null) {
+            throw new GradleException("$module is not on the runtime classpath of the build")
+        }
+        // Gradle's public API has no repositoryName; it's on the internal type of the component.
+        def url = repositories.getByName(component.repositoryName).url
+        if (url.scheme != "https") {
+            throw new GradleException("Players can't download $module from $url")
+        }
+        [name: "$module:$component.moduleVersion.version", url: url.toString()]
+    }
+    def libraries = { Provider<ExternalModuleDependencyBundle> bundle ->
+        bundle.get().collect { dependency -> library(provider { dependency }) }
+    }
+
+    // MultiMC only knows the plain names; Prism Launcher only matches the "-arm64" ones on ARM.
+    def linux = ["linux", "linux-arm64"]
+    def windows = ["windows", "windows-arm64"]
+    def onlyOn = { List<String> systems, lib ->
+        lib + [rules: systems.collect { [action: "allow", os: [name: it]] }]
+    }
+
+    def nativeSystems = [
+        "natives-linux"        : ["linux"],
+        "natives-linux-arm64"  : linux,
+        "natives-macos"        : ["osx"],
+        "natives-macos-arm64"  : ["osx", "osx-arm64"],
+        "natives-windows"      : ["windows"],
+        "natives-windows-x86"  : ["windows"],
+        "natives-windows-arm64": windows,
+    ]
+    def withNatives = { lib ->
+        [lib] + nativeSystems.collect { classifier, systems ->
+            onlyOn(systems, lib + [name: "$lib.name:$classifier"])
+        }
+    }
+
+    // Mojang's metadata of the version, which Loom downloads for the build.
+    def minecraft = loom.minecraftProvider.versionInfo
+    def minecraftVersion = minecraft.id()
+    def lwjglVersion = libs.versions.lwjgl.asProvider().get()
+    def requiresMinecraft = [[uid: "net.minecraft", equals: minecraftVersion]]
+
+    def components = [
+        [
+            uid        : "org.lwjgl3",
+            name       : "LWJGL 3",
+            version    : lwjglVersion,
+            type       : "release",
+            releaseTime: "2022-11-29T14:28:08+00:00",
+            order      : -1,
+            volatile   : true,
+            libraries  : [library(libs.lwjgl.injector)] + libraries(libs.bundles.lwjgl).collectMany(withNatives),
+        ],
+        [
+            uid                 : "net.minecraft",
+            name                : "Minecraft with LWJGL3",
+            id                  : minecraftVersion,
+            version             : minecraftVersion,
+            type                : minecraft.type(),
+            releaseTime         : minecraft.releaseTime(),
+            order               : -2,
+            requires            : [[uid: "org.lwjgl3", suggests: lwjglVersion]],
+            compatibleJavaMajors: [java.targetCompatibility.majorVersion as int],
+            complianceLevel     : minecraft.complianceLevel(),
+            "+traits"           : ["FirstThreadOnMacOS"],
+            minecraftArguments  : [
+                '--username ${auth_player_name}',
+                '--version ${version_name}',
+                '--gameDir ${game_directory}',
+                '--assetsDir ${assets_root}',
+                '--assetIndex ${assets_index_name}',
+                '--uuid ${auth_uuid}',
+                '--accessToken ${auth_access_token}',
+                '--userProperties ${user_properties}',
+                '--userType ${user_type}',
+                '--glDebugContext',
+            ].join(" "),
+            libraries           : [],
+            assets              : minecraft.assets(),
+            assetIndex          : minecraft.assetIndex(),
+            downloads           : [client: minecraft.download("client")],
+        ],
+        [
+            uid      : "babric",
+            name     : "Babric",
+            version  : minecraftVersion,
+            type     : "release",
+            order    : 5,
+            requires : requiresMinecraft,
+            "+traits": ["noapplet"],
+            libraries: libraries(libs.bundles.babric),
+        ],
+        [
+            uid        : "babric.intermediary",
+            name       : "Intermediary Mappings",
+            version    : minecraftVersion,
+            type       : "release",
+            releaseTime: "2022-03-20T00:31:28.800Z",
+            volatile   : true,
+            requires   : requiresMinecraft,
+            libraries  : [[
+                name: "com.github.Adventurecraft-Awakening.babric-intermediary:b1.7.3-upstream:0.2:v2",
+                url : "https://jitpack.io/",
+            ]],
+        ],
+        [
+            uid      : "net.fabricmc.fabric-loader",
+            name     : "Fabric Loader",
+            version  : libs.versions.fabric.loader.get(),
+            type     : "release",
+            requires : [[uid: "babric.intermediary"]],
+            mainClass: "net.fabricmc.loader.impl.launch.knot.KnotClient",
+            libraries: [library(libs.fabric.loader), library(libs.fabric.mixin)] + libraries(libs.bundles.asm),
+        ],
+        [
+            uid      : "adventurecraft",
+            name     : "Adventurecraft",
+            version  : version,
+            type     : "release",
+            requires : [[uid: "net.fabricmc.fabric-loader"]],
+            // The instance brings the Log4j config along in its libraries folder.
+            libraries: [[name: "$project.group:log4j-config:$project.version", "MMC-hint": "local"]]
+                + libraries(libs.bundles.adventurecraft)
+                + [
+                    onlyOn(linux + windows, library(libs.jna.core)),
+                    onlyOn(windows, library(libs.jna.platform)),
+                    onlyOn(linux, library(libs.java.gtk)),
+                ],
+        ],
+    ]
+
+    def markers = [
+        "org.lwjgl3"         : [dependencyOnly: true],
+        "net.minecraft"      : [dependencyOnly: true, important: true],
+        "babric.intermediary": [dependencyOnly: true],
+    ]
+    def pack = [
+        formatVersion: 1,
+        components   : components.collect {
+            [
+                uid           : it.uid,
+                version       : it.version,
+                cachedName    : it.name,
+                cachedVersion : it.version,
+                cachedVolatile: it.volatile,
+                cachedRequires: it.requires,
+            ] + (markers[it.uid] ?: [:])
+        },
+    ]
+
+    def generator = new JsonGenerator.Options().excludeNulls().build()
+    def json = { JsonOutput.prettyPrint(generator.toJson(it)) + "\n" }
+    Map<String, String> files = components.collectEntries { ["patches/${it.uid}.json".toString(), json([formatVersion: 1] + it)] }
+    files["mmc-pack.json"] = json(pack)
+    files["instance.cfg"] = """\
+        InstanceType=OneSix
+        name=AC $version
+        iconKey=adventurecraft
+        notes=Adventurecraft
+        """.stripIndent()
+
+    def outputDir = layout.buildDirectory.dir("launcherInstance")
+    inputs.property("files", files)
+    outputs.dir(outputDir)
+    doLast {
+        outputDir.get().asFile.deleteDir()
+        files.each { path, text ->
+            def file = outputDir.get().file(path).asFile
+            file.parentFile.mkdirs()
+            file.setText(text, "UTF-8")
+        }
+    }
+}
+
+// Log4j starts before Fabric Loader opens the mod jar, so its config has to be on the launcher's classpath.
+def log4jConfigJar = tasks.register("log4jConfigJar", Jar) {
+    description = "Packs the Log4j config of the launcher instance."
+    archiveBaseName = "log4j-config"
+    destinationDirectory = layout.buildDirectory.dir("launcherLibraries")
+    from("launcherMeta/log4j2.xml")
+}
+
+tasks.register("packLauncherInstance", Zip) {
+    group = "build"
+    description = "Packs an instance that MultiMC and Prism Launcher can import."
+    archiveBaseName = "AC"
+
+    usesService(git)
+    archiveVersion = instanceVersion()
+
+    from(createLauncherInstance)
+    from("launcherMeta/adventurecraft.png")
+    from(log4jConfigJar) {
+        into("libraries")
+    }
+    from(tasks.named("remapJar")) {
+        into(".minecraft/mods")
+    }
+}

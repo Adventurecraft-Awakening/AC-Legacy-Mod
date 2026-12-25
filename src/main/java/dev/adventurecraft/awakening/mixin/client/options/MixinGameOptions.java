@@ -69,13 +69,13 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Shadow public int difficulty;
     @Shadow public int guiScale;
 
-    @Unique public boolean ofFogFancy = false;
+    @Unique public boolean ofFogFancy = true;
     @Unique public float ofFogStart = 0.8F;
     @Unique public int ofMipmapLevel = 0;
     @Unique public boolean ofMipmapLinear = false;
     @Unique public boolean ofLoadFar = false;
     @Unique public int ofPreloadedChunks = 0;
-    @Unique public boolean ofOcclusionFancy = false;
+    @Unique public boolean ofOcclusionFancy = true;
     @Unique public float ofBrightness = 0.0F;
     @Unique public float ofAoLevel = 0.0F;
     @Unique public int ofAaLevel = 0;
@@ -88,7 +88,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public int ofWater = 0;
     @Unique public ConnectedGrassOption ofConnectedGrass = ConnectedGrassOption.OFF;
     @Unique public int ofAutoSaveTicks = 4000;
-    @Unique public boolean ofFastDebugInfo = false;
+    @Unique public boolean ofFastDebugInfo = true;
     @Unique public boolean ofWeather = true;
     @Unique public boolean ofSky = true;
     @Unique public boolean ofStars = true;
@@ -106,8 +106,8 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public KeyMapping ofKeyBindZoom;
     @Unique public List<KeyMapping> keyBindings;
     @Unique public boolean grass3d = true;
-    @Unique public int chatMessageBufferLimit = 100;
-    @Unique public int particleLimit = 1024 * 4;
+    @Unique public int chatMessageBufferLimit = 1000;
+    @Unique public int particleLimit = 1024 * 16;
     @Unique public boolean allowJavaInScript = false;
     @Unique public float chatWidth = 0.5f;
 
@@ -131,6 +131,18 @@ public abstract class MixinGameOptions implements ExGameOptions {
     )
     private void init(CallbackInfo ci) {
         this.sharedInit();
+    }
+
+    @Redirect(
+        method = "<init>*",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/Options;advancedOpengl:Z",
+            opcode = Opcodes.PUTFIELD
+        )
+    )
+    private void setDefaultAdvancedOpengl(Options instance, boolean value) {
+        instance.advancedOpengl = true;
     }
 
     private void sharedInit() {

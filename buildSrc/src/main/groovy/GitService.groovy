@@ -24,6 +24,8 @@ abstract class GitService implements BuildService<Parameters> {
     Provider<String> commitId = git("rev-parse", "HEAD")
     Provider<String> branch = git("rev-parse", "--abbrev-ref", "HEAD")
     Provider<String> originUrl = git("config", "remote.origin.url")
+    private Provider<String> shortCommitId = git("rev-parse", "--short", "HEAD")
+    private Provider<String> tags = git("tag", "--points-at", "HEAD")
     private Provider<String> status = git("status", "--porcelain")
 
     Provider<Boolean> isDescribePlainTag = describe.map(it -> matchesPlainTag(it))
@@ -55,6 +57,14 @@ abstract class GitService implements BuildService<Parameters> {
         return m.matches() ? m.group(1) : null
     }
 
+    /** Tells builds of the same version apart: "-1a2b3c4", "-1a2b3c4.dirty" with changed files, or "" on a clean tag. */
+    // Doesn't use describe, which has no tags to go by in the shallow checkouts of CI.
+    String versionSuffix() {
+        def isClean = status.get().isEmpty()
+        if (isClean && !tags.get().isEmpty()) return ""
+        return "-" + shortCommitId.get() + (isClean ? "" : ".dirty")
+    }
+
     @Inject
     abstract ProviderFactory getProviders();
 
@@ -72,16 +82,16 @@ abstract class GitService implements BuildService<Parameters> {
         return output.standardOutput.asText
             .zip(output.standardError.asText) { a, b -> Pair.of(a, b) }
             .zip(output.result) { text, result ->
-            try {
-                result.assertNormalExitValue()
-                text.left().strip()
-            } catch (ProcessExecutionException ex) {
-                String message = String.format(
-                    "Process '%s' finished with non-zero exit value %d:\nError: %s\nOutput: %s",
-                    String.join(" ", argList), result.exitValue, text.right(), text.left())
-                throw new ProcessExecutionException(message, ex)
+                try {
+                    result.assertNormalExitValue()
+                    text.left().strip()
+                } catch (ProcessExecutionException ex) {
+                    String message = String.format(
+                        "Process '%s' finished with non-zero exit value %d:\nError: %s\nOutput: %s",
+                        String.join(" ", argList), result.exitValue, text.right(), text.left())
+                    throw new ProcessExecutionException(message, ex)
+                }
             }
-        }
     }
 
     static final boolean matchesPlainTag(String value) {
