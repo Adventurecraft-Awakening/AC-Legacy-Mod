@@ -879,7 +879,7 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     /**
      * Moves the {@code limit} best chunks of {@link #pendingChunks} into {@link #rebuildBuffer}, best first:
-     * visible chunks before invisible ones, then nearest to the camera, using the current camera position.
+     * visible and empty chunks before invisible ones, then nearest to the camera, using the current camera position.
      */
     @Unique
     private void selectChunksToRebuild(Mob camera, int limit) {
@@ -896,7 +896,8 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             double dy = camera.y - viz.ym;
             double dz = camera.z - viz.zm;
             long priority = Math.min((long) (dx * dx + dy * dy + dz * dz), REBUILD_MAX_DIST_SQR);
-            if (!viz.visible) {
+            // cull() skips empty chunks, so their visible flag may be out of date.
+            if (!viz.visible && !viz.isEmpty()) {
                 priority |= REBUILD_MAX_DIST_SQR + 1;
             }
             long key = (priority << REBUILD_INDEX_BITS) | i;
