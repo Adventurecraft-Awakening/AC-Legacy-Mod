@@ -13,6 +13,8 @@ slf4j = "1.8.0-beta4"
 log4j = "2.18.0"
 guava = "33.4.0-jre"
 commons_lang3 = "3.19.0"
+jna = "5.17.0"
+java_gtk = "0.6.0"
 
 
 [libraries]
@@ -51,6 +53,11 @@ log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "lo
 
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons_lang3" }
+
+# Icons in the file picker: Windows has them through JNA, Linux through GTK (which uses JNA too).
+jna-core = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+java-gtk = { module = "com.github.bailuk:java-gtk", version.ref = "java_gtk" }
 
 # The library lists of the build, and of the components of the launcher instance.
 [bundles]
