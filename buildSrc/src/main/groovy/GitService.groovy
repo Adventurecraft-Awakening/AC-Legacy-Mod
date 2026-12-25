@@ -30,6 +30,8 @@ abstract class GitService implements BuildService<Parameters> {
     Provider<String> commitId = git("rev-parse", "HEAD")
     Provider<String> branch = git("rev-parse", "--abbrev-ref", "HEAD")
     Provider<String> originUrl = git("config", "remote.origin.url")
+    private Provider<String> shortCommitId = git("rev-parse", "--short", "HEAD")
+    private Provider<String> tags = git("tag", "--points-at", "HEAD")
     private Provider<String> status = git("status", "--porcelain")
 
     Provider<Boolean> isDescribePlainTag = describe.map(it -> matchesPlainTag(it))
@@ -65,6 +67,14 @@ abstract class GitService implements BuildService<Parameters> {
     // A method, not a getter: properties would call a getter while collecting them.
     String toJson() {
         JSON.toJson(properties.findAll { it.value instanceof Provider })
+    }
+
+    /** Tells builds of the same version apart: "-1a2b3c4", "-1a2b3c4.dirty" with changed files, or "" on a clean tag. */
+    // Doesn't use describe, which has no tags to go by in the shallow checkouts of CI.
+    String versionSuffix() {
+        def isClean = status.get().isEmpty()
+        if (isClean && !tags.get().isEmpty()) return ""
+        return "-" + shortCommitId.get() + (isClean ? "" : ".dirty")
     }
 
     @Inject
