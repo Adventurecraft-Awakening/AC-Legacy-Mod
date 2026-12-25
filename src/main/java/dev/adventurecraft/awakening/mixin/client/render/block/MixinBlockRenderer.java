@@ -1220,6 +1220,10 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         return true;
     }
 
+    /**
+     * @author TechPizza
+     * @reason perf
+     */
     @Overwrite
     public void tesselateCrossTexture(Tile block, int meta, double x, double y, double z) {
         Tesselator ts = this.tesselator();
@@ -1270,16 +1274,20 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         ts.vertexUV(x0, y1, z1, u1, v0);
     }
 
+    /**
+     * @author TechPizza
+     * @reason perf
+     */
     @Overwrite
     public boolean tesselateWaterInWorld(Tile block, int x, int y, int z) {
         Tesselator ts = this.tesselator();
-        boolean faceUp = block.shouldRenderFace(this.level, x, y + 1, z, 1);
-        boolean faceDown = block.shouldRenderFace(this.level, x, y - 1, z, 0);
-        boolean[] facesH = new boolean[] {
-            block.shouldRenderFace(this.level, x, y, z - 1, 2), block.shouldRenderFace(this.level, x, y, z + 1, 3),
-            block.shouldRenderFace(this.level, x - 1, y, z, 4), block.shouldRenderFace(this.level, x + 1, y, z, 5)
-        };
-        if (!faceUp && !faceDown && !facesH[0] && !facesH[1] && !facesH[2] && !facesH[3]) {
+        int faceMask = (block.shouldRenderFace(this.level, x, y - 1, z, Facing.DOWN) ? 1 : 0) |
+            (block.shouldRenderFace(this.level, x, y + 1, z, Facing.UP) ? (1 << 1) : 0) |
+            (block.shouldRenderFace(this.level, x, y, z - 1, Facing.NORTH) ? (1 << 2) : 0) |
+            (block.shouldRenderFace(this.level, x, y, z + 1, Facing.SOUTH) ? (1 << 3) : 0) |
+            (block.shouldRenderFace(this.level, x - 1, y, z, Facing.WEST) ? (1 << 4) : 0) |
+            (block.shouldRenderFace(this.level, x + 1, y, z, Facing.EAST) ? (1 << 5) : 0);
+        if (faceMask == 0) {
             return false;
         }
 
@@ -1296,7 +1304,7 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         double rightH = this.getWaterHeight(x + 1, y, z, material);
 
         boolean hasFaceUp = false;
-        if (this.noCulling || faceUp) {
+        if (this.noCulling || (faceMask & (1 << Facing.UP)) != 0) {
             hasFaceUp = true;
             float angle = (float) LiquidTile.getSlopeAngle(this.level, x, y, z, material);
             int texture = block.getTexture(angle > -999.0F ? Facing.NORTH : Facing.UP, meta);
@@ -1326,7 +1334,7 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
             ts.vertexUV(x + 1, y + rightH, z, u + u0, v - u1);
         }
 
-        if (this.noCulling || faceDown) {
+        if (this.noCulling || (faceMask & (1 << Facing.DOWN)) != 0) {
             float light = block.getBrightness(this.level, x, y - 1, z) * 0.5F;
             ts.color(red * light, green * light, blue * light);
             this.renderFaceDown(block, x, y, z, block.getTexture(Facing.DOWN));
@@ -1334,7 +1342,7 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         }
 
         for (int side = 0; side < 4; ++side) {
-            if (!this.noCulling && !facesH[side]) {
+            if (!this.noCulling && (faceMask & (1 << (side + 2))) == 0) {
                 continue;
             }
 

@@ -59,6 +59,36 @@ public final class ChunkBuilder {
         }
     }
 
+    /**
+     * Ends a build whose mesh will not be submitted, returning the tesselators' blocks to their allocator.
+     * Works from any state, including a submit that stopped halfway, and visits every tesselator even when
+     * one fails: the first failure is rethrown at the end, later ones are added to it as suppressed.
+     */
+    public void discard() {
+        Throwable failure = null;
+        for (TileRenderer renderer : this.renderers) {
+            var tesselator = (MemoryTesselator) ((ExBlockRenderer) renderer).ac$getTesselator();
+            try {
+                tesselator.discard();
+            }
+            catch (RuntimeException | Error e) {
+                if (failure == null) {
+                    failure = e;
+                }
+                else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure != null) {
+            throw (RuntimeException) failure;
+        }
+    }
+
     public @Nullable StringBuilder getTraceBuilder() {
         if (!ACMod.LOGGER.isTraceEnabled()) {
             return null;

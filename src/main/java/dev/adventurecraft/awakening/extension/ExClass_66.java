@@ -13,6 +13,22 @@ public interface ExClass_66 {
 
     void ac$rebuild(ChunkBuilder builder);
 
+    /** Numbers a new mesh build of this chunk; pass the result to {@link #ac$acceptBuild} when it finishes. */
+    int ac$startBuild();
+
+    /**
+     * Returns whether the finished build may be submitted. It may not if a newer build was already
+     * accepted, or if the chunk was reset (moved or deleted) after the build started.
+     */
+    boolean ac$acceptBuild(int build);
+
+    /**
+     * Returns whether a chunk whose build threw should be marked dirty to be built again. It should not if
+     * a newer build was already started, the chunk was reset (moved or deleted) after the build started, or
+     * the last few builds in a row failed too: that chunk stays as it is until a block change dirties it.
+     */
+    boolean ac$retryFailedBuild(int build);
+
     void ac$readWorldData(ChunkBuilder builder);
 
     void ac$generateMesh(ChunkBuilder builder);

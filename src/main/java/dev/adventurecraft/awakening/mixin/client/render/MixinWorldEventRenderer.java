@@ -7,6 +7,7 @@ import dev.adventurecraft.awakening.client.gl.GLBufferTarget;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilder;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilderEntry;
+import dev.adventurecraft.awakening.client.renderer.FailedChunkBuild;
 import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.entity.AC_Particle;
@@ -26,6 +27,8 @@ import dev.adventurecraft.awakening.util.GLUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.*;
+import it.unimi.dsi.fastutil.longs.LongComparators;
+import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.particle.*;
@@ -69,6 +72,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.nio.IntBuffer;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Mixin(LevelRenderer.class)
 public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
@@ -116,9 +120,22 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
     @Unique private long lastMovedTime = System.currentTimeMillis();
 
     @Unique private final List<ChunkMesh>[] renderBuffers = new List[ChunkMesh.MAX_TEXTURES];
-    @Unique private final Int2ObjectSortedMap<Deque<Chunk>> dirtyBuckets = new Int2ObjectRBTreeMap<>();
-    @Unique private final Deque<Chunk> rebuildBuffer = new ArrayDeque<>();
+    /** Dirty chunks waiting to be rebuilt, in no particular order. */
+    @Unique private final ArrayList<Chunk> pendingChunks = new ArrayList<>();
+    /** Max-heap of rebuild keys, so the worst of the chunks picked so far is on top. */
+    @Unique private final LongHeapPriorityQueue rebuildHeap = new LongHeapPriorityQueue(LongComparators.OPPOSITE_COMPARATOR);
+    @Unique private final ArrayList<Chunk> rebuildBuffer = new ArrayList<>();
+    /**
+     * Mesh tasks submitted whose mesh was not uploaded or dropped yet. Kept below {@link #MAX_MESH_TASKS}
+     * so neither the executor nor {@link #completionList} holds a long queue of builds the camera has
+     * since moved away from: chunks wait in {@link #pendingChunks} instead, where they are
+     * re-prioritized every frame.
+     */
+    @Unique private final AtomicInteger meshTasks = new AtomicInteger();
+    @Unique private static final int MAX_MESH_TASKS = 4 * Math.max(1, Runtime.getRuntime().availableProcessors());
     @Unique private final Queue<ChunkBuilderEntry> completionList = new ConcurrentLinkedQueue<>();
+    /** Builds that threw on a worker, for the main thread to mark their chunks dirty again. */
+    @Unique private final Queue<FailedChunkBuild> failedBuilds = new ConcurrentLinkedQueue<>();
 
     @Unique private final Queue<ChunkBuilder> builderPool = new ConcurrentLinkedQueue<>();
 
@@ -185,12 +202,10 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         }
         this.dirtyChunks.clear();
 
-        for (var bucketEntry : this.dirtyBuckets.int2ObjectEntrySet()) {
-            for (Chunk viz : bucketEntry.getValue()) {
-                viz.dirty = false;
-            }
+        for (Chunk viz : this.pendingChunks) {
+            viz.dirty = false;
         }
-        this.dirtyBuckets.clear();
+        this.pendingChunks.clear();
 
         this.renderableTileEntities.clear();
 
@@ -784,55 +799,24 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
         // TODO: build+upload nearby chunks here (yes, on main thread)
 
-        for (Chunk viz : this.dirtyChunks) {
-            int x = ((int) camera.x - viz.xm);
-            int y = ((int) camera.y - viz.ym);
-            int z = ((int) camera.z - viz.zm);
-            int dist = (int) MathF.sqrt(x * x + y * y + z * z);
-            this.dirtyBuckets.computeIfAbsent(dist, ArrayDeque::new).add(viz);
-        }
+        this.requeueFailedBuilds();
+        this.pendingChunks.addAll(this.dirtyChunks);
         this.dirtyChunks.clear();
+        int freeTasks = MAX_MESH_TASKS - this.meshTasks.get();
+        if (freeTasks > 0) {
+            this.selectChunksToRebuild(camera, Math.min(freeTasks, 256));
+        }
 
         int x0 = Integer.MAX_VALUE;
         int z0 = Integer.MAX_VALUE;
         int x1 = Integer.MIN_VALUE;
         int z1 = Integer.MIN_VALUE;
-
-        int bucketMinKey = this.dirtyBuckets.isEmpty() ? 0 : this.dirtyBuckets.firstIntKey();
-        var bucketIter = this.dirtyBuckets.int2ObjectEntrySet().iterator();
-        outer:
-        while (bucketIter.hasNext()) {
-            var bucketEntry = bucketIter.next();
-            int bucketKey = bucketEntry.getIntKey();
-            Deque<Chunk> bucket = bucketEntry.getValue();
-
-            while (true) {
-                Chunk viz = bucket.poll();
-                if (viz == null) {
-                    break;
-                }
-
-                // TODO: De-prioritize invisible entries? e.g. by moving them to distant bucket
-                //if (!viz.visible && bucketKey > bucketMinKey + 4) {
-                //    //this.dirtyBuckets.computeIfAbsent(bucketEntry.getIntKey() + 1, ArrayDeque::new).add(viz);
-                //    continue;
-                //}
-
-                IntRect bounds = getChunkBounds(viz);
-                x0 = Math.min(x0, bounds.x);
-                z0 = Math.min(z0, bounds.y);
-                x1 = Math.max(x1, bounds.right());
-                z1 = Math.max(z1, bounds.bot());
-
-                this.rebuildBuffer.add(viz);
-                if (this.rebuildBuffer.size() >= 256) {
-                    break outer;
-                }
-            }
-
-            if (bucket.isEmpty()) {
-                bucketIter.remove();
-            }
+        for (Chunk viz : this.rebuildBuffer) {
+            IntRect bounds = getChunkBounds(viz);
+            x0 = Math.min(x0, bounds.x);
+            z0 = Math.min(z0, bounds.y);
+            x1 = Math.max(x1, bounds.right());
+            z1 = Math.max(z1, bounds.bot());
         }
 
         if (this.level.chunkSource instanceof ExChunkCache cache) {
@@ -846,25 +830,106 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             cache.ac$requestChunks(cx0, cz0, cx1, cz1, false);
         }
 
-        // TODO: abort previous completion if it exists (add version field?)
         for (Chunk viz : this.rebuildBuffer) {
             if (!viz.dirty || viz.level == null) {
                 continue;
             }
             // TODO: only read when all chunks are loaded (re-add viz to dirtyChunks if not ready)
             ChunkBuilder threadBuilder = this.rentChunkBuilder();
-            ((ExClass_66) viz).ac$readWorldData(threadBuilder);
+            int build = ((ExClass_66) viz).ac$startBuild();
+            try {
+                ((ExClass_66) viz).ac$readWorldData(threadBuilder);
+            }
+            catch (RuntimeException | Error e) {
+                // The read began the builder's tesselators and took no slot. Hand the build back through the
+                // retry queue, which needs the chunk not to be dirty and rebuilds it a limited number of times.
+                this.recycleFailedBuilder(threadBuilder, e);
+                viz.dirty = false;
+                this.failedBuilds.add(new FailedChunkBuild(viz, build));
+                throw e;
+            }
             viz.dirty = false;
 
+            this.meshTasks.incrementAndGet();
             ACMod.CHUNK_MESH_EXECUTOR.submit(() -> {
-                ((ExClass_66) viz).ac$generateMesh(threadBuilder);
-                this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz));
+                try {
+                    ((ExClass_66) viz).ac$generateMesh(threadBuilder);
+                }
+                catch (RuntimeException | Error e) {
+                    // Nothing reads this task's Future, so log the failure here.
+                    ACMod.LOGGER.error("Failed to build mesh for chunk at {} {} {}", viz.x, viz.y, viz.z, e);
+                    this.recycleFailedBuilder(threadBuilder, e);
+                    this.meshTasks.decrementAndGet();
+                    this.failedBuilds.add(new FailedChunkBuild(viz, build));
+                    throw e;
+                }
+                this.completionList.add(new ChunkBuilderEntry(threadBuilder, viz, build));
             });
         }
         this.rebuildBuffer.clear();
 
         this.uploadPendingChunks(camera, force);
         return true;
+    }
+
+    /** Bits of a rebuild key that hold the chunk's index in {@link #pendingChunks}. */
+    @Unique private static final int REBUILD_INDEX_BITS = 24;
+    /** Distances squared are clamped below this, leaving room for the invisible bit above them. */
+    @Unique private static final long REBUILD_MAX_DIST_SQR = (1L << 37) - 1;
+
+    /**
+     * Moves the {@code limit} best chunks of {@link #pendingChunks} into {@link #rebuildBuffer}, best first:
+     * visible chunks before invisible ones, then nearest to the camera, using the current camera position.
+     */
+    @Unique
+    private void selectChunksToRebuild(Mob camera, int limit) {
+        ArrayList<Chunk> pending = this.pendingChunks;
+        if (pending.size() >= 1 << REBUILD_INDEX_BITS) {
+            throw new IllegalStateException("too many pending chunks: " + pending.size());
+        }
+
+        LongHeapPriorityQueue heap = this.rebuildHeap;
+        heap.clear();
+        for (int i = 0; i < pending.size(); i++) {
+            Chunk viz = pending.get(i);
+            double dx = camera.x - viz.xm;
+            double dy = camera.y - viz.ym;
+            double dz = camera.z - viz.zm;
+            long priority = Math.min((long) (dx * dx + dy * dy + dz * dz), REBUILD_MAX_DIST_SQR);
+            if (!viz.visible) {
+                priority |= REBUILD_MAX_DIST_SQR + 1;
+            }
+            long key = (priority << REBUILD_INDEX_BITS) | i;
+
+            if (heap.size() < limit) {
+                heap.enqueue(key);
+            }
+            else if (key < heap.firstLong()) {
+                heap.dequeueLong();
+                heap.enqueue(key);
+            }
+        }
+
+        // The heap yields the worst key first, so fill both arrays from the back.
+        int count = heap.size();
+        var picked = new Chunk[count];
+        var pickedIndices = new int[count];
+        for (int n = count - 1; n >= 0; n--) {
+            int index = (int) (heap.dequeueLong() & ((1L << REBUILD_INDEX_BITS) - 1));
+            picked[n] = pending.get(index);
+            pickedIndices[n] = index;
+        }
+        Collections.addAll(this.rebuildBuffer, picked);
+
+        // Swap-remove from the highest index down, so each swap moves a chunk that stays pending.
+        IntArrays.quickSort(pickedIndices);
+        for (int n = count - 1; n >= 0; n--) {
+            int index = pickedIndices[n];
+            Chunk last = pending.removeLast();
+            if (index < pending.size()) {
+                pending.set(index, last);
+            }
+        }
     }
 
     @Unique
@@ -876,16 +941,69 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
         return b;
     }
 
+    /**
+     * Marks the chunks whose build threw dirty again, so they are rebuilt, unless a newer build or a
+     * block change already took over (see {@link ExClass_66#ac$retryFailedBuild}).
+     */
+    @Unique
+    private void requeueFailedBuilds() {
+        FailedChunkBuild failed;
+        while ((failed = this.failedBuilds.poll()) != null) {
+            var viz = failed.chunk();
+            if (((ExClass_66) viz).ac$retryFailedBuild(failed.build()) && !viz.dirty) {
+                viz.setDirty();
+                this.dirtyChunks.add(viz);
+            }
+        }
+    }
+
+    /** Time per frame spent uploading finished meshes, unless forced; the rest wait for the next frame. */
+    @Unique private static final long UPLOAD_BUDGET_NANOS = 4_000_000L;
+
     @Unique
     private void uploadPendingChunks(Mob camera, boolean force) {
-        // TODO: (time)limit uploads per frame
-        while (true) {
+        long deadline = System.nanoTime() + UPLOAD_BUDGET_NANOS;
+        while (force || System.nanoTime() - deadline < 0) {
             ChunkBuilderEntry entry = this.completionList.poll();
             if (entry == null) {
                 break;
             }
-            ((ExClass_66) entry.chunk()).ac$submitMesh(entry.builder());
-            this.builderPool.add(entry.builder());
+            var chunk = (ExClass_66) entry.chunk();
+            ChunkBuilder builder = entry.builder();
+            try {
+                if (chunk.ac$acceptBuild(entry.build())) {
+                    chunk.ac$submitMesh(builder);
+                }
+                else {
+                    // A newer build was already submitted, or the chunk was moved or deleted while this one
+                    // was built. Its GL buffers would show stale terrain, or (for a deleted chunk) never be freed.
+                    builder.discard();
+                }
+            }
+            catch (RuntimeException | Error e) {
+                // The submit or discard stopped halfway: return what the builder still holds, free its slot and
+                // let the failure go on. Entries not yet polled stay in the list for the next frame.
+                this.recycleFailedBuilder(builder, e);
+                this.meshTasks.decrementAndGet();
+                throw e;
+            }
+            this.builderPool.add(builder);
+            this.meshTasks.decrementAndGet();
+        }
+    }
+
+    /**
+     * Returns the blocks of a builder whose build failed and pools it. A failure of the discard itself is
+     * added to {@code failure} as suppressed, and the builder is dropped instead of pooled.
+     */
+    @Unique
+    private void recycleFailedBuilder(ChunkBuilder builder, Throwable failure) {
+        try {
+            builder.discard();
+            this.builderPool.add(builder);
+        }
+        catch (RuntimeException | Error discardError) {
+            failure.addSuppressed(discardError);
         }
     }
 

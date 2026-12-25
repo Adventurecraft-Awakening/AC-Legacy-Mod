@@ -58,6 +58,12 @@ public final class MemoryTesselator extends Tesselator implements ExTesselator {
         this.tesselating = false;
     }
 
+    /** Drops the vertices and returns their blocks, whether or not this tesselator is still tesselating. */
+    public void discard() {
+        this.tesselating = false;
+        this.clear();
+    }
+
     public @Override void clear() {
         if (this.allocator == null) {
             return;
@@ -69,7 +75,7 @@ public final class MemoryTesselator extends Tesselator implements ExTesselator {
         ByteBuffer lastBlock = this.block;
         this.block = EMPTY_BLOCK;
         if (lastBlock != EMPTY_BLOCK) {
-            this.allocator.returnBlock(this.block);
+            this.allocator.returnBlock(lastBlock);
         }
     }
 
