@@ -142,6 +142,7 @@
     "item.MixinHoeItem",
     "item.MixinItem",
     "item.MixinItemStack",
+    "item.MixinMapItem",
     "item.MixinRedstoneItem",
     "item.MixinSwordItem",
     "item.MixinTileItemWithoutTranslation",

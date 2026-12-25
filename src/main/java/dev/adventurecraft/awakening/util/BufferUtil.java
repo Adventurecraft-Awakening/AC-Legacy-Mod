@@ -32,7 +32,7 @@ public final class BufferUtil {
         int pos = buffer.position();
         do {
             int n = Math.min(amount, ZERO_BUFFER.limit());
-            buffer.put(pos, buffer, 0, n);
+            buffer.put(pos, ZERO_BUFFER, 0, n);
             pos += n;
             amount -= n;
         }

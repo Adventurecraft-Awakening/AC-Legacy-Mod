@@ -125,6 +125,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
 
     public File levelDir;
     private int[] coordOrder;
+    private int lightUpdateDrops;
     public ArrayList<String> musicList;
     public ArrayList<String> soundList;
     private LevelIO mapHandler;
@@ -526,6 +527,14 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         return Math.max(Math.abs(x), Math.abs(z)) > 32000000;
     }
 
+    public @Override int ac$getLightUpdateCount() {
+        return this.lightUpdates.size();
+    }
+
+    public @Override int ac$getLightUpdateDrops() {
+        return this.lightUpdateDrops;
+    }
+
     public @Override boolean ac$hasChunk(int x, int z) {
         return this.hasChunk(x, z);
     }
@@ -631,6 +640,10 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         return chunk.getRawBrightness(x, y, z, this.skyDarken);
     }
 
+    /**
+     * @author TechPizza
+     * @reason perf
+     */
     @Overwrite
     public void updateLightIfOtherThan(LightLayer lightType, int x, int y, int z, int value) {
         if (this.dimension.hasCeiling && lightType == LightLayer.SKY) {
@@ -649,8 +662,12 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         else if (lightType == LightLayer.BLOCK) {
             int id = this.getTile(x, y, z);
             var tile = (ExBlock) Tile.tiles[id];
-            if (tile != null && tile.getBlockLightValue(this, x, y, z) < value) {
-                value = tile.getBlockLightValue(this, x, y, z);
+            if (tile != null) {
+                // A block is at least as bright as it emits, as in vanilla. Taking the smaller
+                // made value 0 next to every non-emitting block, so dark water, glass or leaves
+                // were never queued and light from edits didn't enter them.
+                int light = tile.getBlockLightValue(this, x, y, z);
+                value = Math.max(value, light);
             }
         }
 
@@ -1259,6 +1276,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
             if (this.lightUpdates.size() > maxUpdates) {
                 ACMod.LOGGER.warn("More than " + maxUpdates + " updates, aborting lighting updates");
                 this.lightUpdates.clear();
+                this.lightUpdateDrops++;
             }
         }
         finally {

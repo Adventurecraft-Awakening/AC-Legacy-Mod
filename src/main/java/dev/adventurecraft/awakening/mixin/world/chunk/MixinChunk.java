@@ -14,9 +14,9 @@ import dev.adventurecraft.awakening.extension.world.level.biome.ExBiomeSource;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
 import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
+import dev.adventurecraft.awakening.world.level.chunk.ChunkLight;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -29,13 +29,16 @@ import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -62,14 +65,15 @@ public abstract class MixinChunk implements ExChunk {
     @Unique private int acVersion;
 
     @Unique private List<LightUpdate> worldGenLight = new ArrayList<>();
-    /** {@code lightGap} calls made before load, as (x, z, height) triples. */
-    @Unique private IntArrayList worldGenLightGaps = new IntArrayList();
+    /**
+     * World generation may still change this chunk, so its light is not kept up to date; it is
+     * computed in full by {@link #ac$finishLight} once generation is done with the chunk. Saved
+     * with the chunk.
+     */
+    @Unique private boolean lightPending;
 
     @Shadow
     protected abstract void lightGaps(int x, int z);
-
-    @Shadow
-    protected abstract void lightGap(int x, int z, int height);
 
     @Shadow
     protected abstract void recalcHeight(int x, int y, int z);
@@ -100,31 +104,217 @@ public abstract class MixinChunk implements ExChunk {
             this.upgradeFromVersion0();
         }
 
-        IntArrayList gaps = this.worldGenLightGaps;
-        this.worldGenLightGaps = null;
-        for (int i = 0; i < gaps.size(); i += 3) {
-            this.lightGap(gaps.getInt(i), gaps.getInt(i + 1), gaps.getInt(i + 2));
-        }
-
         this.worldGenLight.forEach(u -> this.level.updateLight(u.type, u.x0, u.y0, u.z0, u.x1, u.y1, u.z1));
         this.worldGenLight = null;
+
+        // Neighbours may have changed or been generated while this chunk was not loaded.
+        if (!this.lightPending) {
+            this.updateLightAcrossBorders(-1, 0);
+            this.updateLightAcrossBorders(1, 0);
+            this.updateLightAcrossBorders(0, -1);
+            this.updateLightAcrossBorders(0, 1);
+        }
     }
 
     /**
-     * Defers {@code lightGap} until the chunk is loaded. It reads the height of a neighbouring
+     * Starts the full heightmap scans at 128 instead of 127, so that a block at y 127 counts:
+     * its column gets height 128, as {@code recalcHeight} already gives it when the block is
+     * placed. From 127, the column's height ended below that block, as if it were open sky.
+     * Ordinal 0 is where the lowest height starts, 1 where each column's scan starts; 2, in
+     * {@code recalcHeightmap}, is the top of the column sky light, which stays.
+     */
+    @ModifyConstant(
+        method = {"recalcHeightmapOnly", "recalcHeightmap"},
+        constant = {@Constant(intValue = 127, ordinal = 0), @Constant(intValue = 127, ordinal = 1)}
+    )
+    private int scanFromTop(int y) {
+        return ChunkLight.HEIGHT;
+    }
+
+    /**
+     * Ends terrain generation of a chunk that is not loaded yet (possibly on a worker thread): its
+     * light is pending until world generation is done with it. Sky light is spread within the chunk
+     * meanwhile, so that it looks about right until {@link #ac$finishLight}.
+     * <p>
+     * {@code recalcHeightmap} has just written the column sky light into a layer that was empty
+     * (a new chunk, or one loaded without light); {@link ChunkLight#sky} writes the same again,
+     * from the heightmap, and spreads it.
+     */
+    @Inject(
+        method = "recalcHeightmap",
+        at = @At("TAIL")
+    )
+    private void spreadSkyLightBeforeLoad(CallbackInfo ci) {
+        if (this.loaded) {
+            return;
+        }
+        this.lightPending = true;
+        if (!this.level.dimension.hasCeiling) {
+            ChunkLight.sky(this.blocks, this.heightMap, this.skyLight.data);
+        }
+    }
+
+    @Override
+    public boolean ac$isLightPending() {
+        return this.lightPending;
+    }
+
+    @Override
+    public void ac$setLightPending(boolean pending) {
+        this.lightPending = pending;
+    }
+
+    @Override
+    public void ac$finishLight() {
+        this.lightPending = false;
+        // Saves the finished light and clears the pending flag on disk. The heightmap needs no
+        // recalculation: generation computed it and setTileAndData kept it up to date since.
+        this.markUnsaved();
+
+        int bx = this.x << 4;
+        int bz = this.z << 4;
+        ChunkLight.finish(
+            this.blocks,
+            this.heightMap,
+            ChunkLight.emissionTable(),
+            i -> ((ExBlock) Tile.tiles[this.blocks[i] & 0xFF]).getBlockLightValue(
+                this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15)),
+            !this.level.dimension.hasCeiling,
+            this.skyLight.data,
+            this.blockLight.data
+        );
+
+        this.updateLightHash();
+        this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
+
+        this.updateLightAcrossBorders(-1, 0);
+        this.updateLightAcrossBorders(1, 0);
+        this.updateLightAcrossBorders(0, -1);
+        this.updateLightAcrossBorders(0, 1);
+    }
+
+    @Unique
+    private void updateLightAcrossBorders(int dx, int dz) {
+        if (!this.level.dimension.hasCeiling) {
+            this.updateLightAcrossBorder(LightLayer.SKY, dx, dz);
+        }
+        this.updateLightAcrossBorder(LightLayer.BLOCK, dx, dz);
+    }
+
+    /**
+     * Queues light updates where light has to cross the border with the neighbouring chunk at
+     * ({@code dx}, {@code dz}), if it is loaded and its light is finished. A pending neighbour does
+     * both sides when it finishes, so that no light from its temporary state leaks into this one.
+     * <p>
+     * Both sides were spread within their own chunk and hold no light from the other, so a border
+     * block can only rise, and only from the block facing it: when that one's light minus this
+     * block's opacity is brighter. Only the heights where that happens are queued, on the side
+     * that rises; the spread from there follows through the level's light updates. Where no block
+     * would rise, a light update of the border would change nothing.
+     */
+    @Unique
+    private void updateLightAcrossBorder(LightLayer layer, int dx, int dz) {
+        int nx = this.x + dx;
+        int nz = this.z + dz;
+        if (!((ExWorld) this.level).ac$hasChunk(nx, nz)) {
+            return;
+        }
+        LevelChunk other = this.level.getChunk(nx, nz);
+        if (((ExChunk) other).ac$isLightPending()) {
+            return;
+        }
+
+        // Local coordinate of the border row, across the border, in this chunk and in the other.
+        int edge = dx + dz < 0 ? 0 : 15;
+        int otherEdge = 15 - edge;
+
+        boolean sky = layer == LightLayer.SKY;
+        byte[] light = sky ? this.skyLight.data : this.blockLight.data;
+        byte[] otherLight = sky ? other.skyLight.data : other.blockLight.data;
+
+        int yEnd = ChunkLight.HEIGHT;
+        if (sky) {
+            // At and above the highest column, both sides are open sky (15) and neither can rise.
+            int top = 0;
+            for (int i = 0; i < 16; i++) {
+                int index = dx != 0 ? (i << 4 | edge) : (edge << 4 | i);
+                int otherIndex = dx != 0 ? (i << 4 | otherEdge) : (otherEdge << 4 | i);
+                top = Math.max(top, this.heightMap[index] & 0xFF);
+                top = Math.max(top, other.heightMap[otherIndex] & 0xFF);
+            }
+            yEnd = top;
+        }
+
+        int y0 = ChunkLight.HEIGHT;
+        int y1 = -1;
+        int otherY0 = ChunkLight.HEIGHT;
+        int otherY1 = -1;
+        // A column's light is 64 bytes in a row. Where both sides' bytes are equal, both blocks
+        // in each pair have the same light and neither can rise, so only differing bytes are read.
+        int bytes = (yEnd + 1) >> 1;
+        for (int i = 0; i < 16; i++) {
+            int column = dx != 0 ? (edge << 11 | i << 7) : (i << 11 | edge << 7);
+            int otherColumn = dx != 0 ? (otherEdge << 11 | i << 7) : (i << 11 | otherEdge << 7);
+            int from = column >> 1;
+            int otherFrom = otherColumn >> 1;
+            int pos = 0;
+            while (pos < bytes) {
+                int mismatch = Arrays.mismatch(
+                    light, from + pos, from + bytes, otherLight, otherFrom + pos, otherFrom + bytes);
+                if (mismatch < 0) {
+                    break;
+                }
+                pos += mismatch;
+                for (int y = pos << 1; y < Math.min((pos << 1) + 2, yEnd); y++) {
+                    int a = ChunkLight.getNibble(light, column + y);
+                    int b = ChunkLight.getNibble(otherLight, otherColumn + y);
+                    if (b - ChunkLight.opacity(this.blocks[column + y]) > a) {
+                        y0 = Math.min(y0, y);
+                        y1 = Math.max(y1, y);
+                    }
+                    if (a - ChunkLight.opacity(other.blocks[otherColumn + y]) > b) {
+                        otherY0 = Math.min(otherY0, y);
+                        otherY1 = Math.max(otherY1, y);
+                    }
+                }
+                pos++;
+            }
+        }
+
+        int bx = this.x << 4;
+        int bz = this.z << 4;
+        if (dx != 0) {
+            int wx = bx + edge;
+            if (y0 <= y1) {
+                this.level.updateLight(layer, wx, y0, bz, wx, y1, bz + 15);
+            }
+            if (otherY0 <= otherY1) {
+                this.level.updateLight(layer, wx + dx, otherY0, bz, wx + dx, otherY1, bz + 15);
+            }
+        }
+        else {
+            int wz = bz + edge;
+            if (y0 <= y1) {
+                this.level.updateLight(layer, bx, y0, wz, bx + 15, y1, wz);
+            }
+            if (otherY0 <= otherY1) {
+                this.level.updateLight(layer, bx, otherY0, wz + dz, bx + 15, otherY1, wz + dz);
+            }
+        }
+    }
+
+    /**
+     * Skips {@code lightGap} while the chunk is not loaded. It reads the height of a neighbouring
      * column from the level, which can be in another chunk, and world generation may run on a
-     * worker thread that must not touch the level.
+     * worker thread that must not touch the level. {@link #ac$finishLight} covers what it would do.
      */
     @Inject(
         method = "lightGap",
         at = @At("HEAD"),
         cancellable = true
     )
-    private void deferLightGapUntilLoad(int x, int z, int height, CallbackInfo ci) {
+    private void skipLightGapBeforeLoad(int x, int z, int height, CallbackInfo ci) {
         if (!this.loaded) {
-            this.worldGenLightGaps.add(x);
-            this.worldGenLightGaps.add(z);
-            this.worldGenLightGaps.add(height);
             ci.cancel();
         }
     }
@@ -218,17 +408,30 @@ public abstract class MixinChunk implements ExChunk {
         }
 
         int height = this.heightMap[z << 4 | x] & 0xff;
-        if (Tile.lightBlock[newId] != 0) {
-            if (y >= height) {
-                this.recalcHeight(x, y + 1, z);
+        if (this.lightPending) {
+            // Light is computed in full by ac$finishLight; world generation still reads the heightmap.
+            if (Tile.lightBlock[newId] != 0) {
+                if (y >= height) {
+                    this.recalcHeightOnly(x, y + 1, z);
+                }
+            }
+            else if (y == height - 1) {
+                this.recalcHeightOnly(x, y, z);
             }
         }
-        else if (y == height - 1) {
-            this.recalcHeight(x, y, z);
+        else {
+            if (Tile.lightBlock[newId] != 0) {
+                if (y >= height) {
+                    this.recalcHeight(x, y + 1, z);
+                }
+            }
+            else if (y == height - 1) {
+                this.recalcHeight(x, y, z);
+            }
+            this.loadAwareUpdateLight(this.level, LightLayer.SKY, bX, y, bZ, bX, y, bZ);
+            this.loadAwareUpdateLight(this.level, LightLayer.BLOCK, bX, y, bZ, bX, y, bZ);
+            this.lightGaps(x, z);
         }
-        this.loadAwareUpdateLight(this.level, LightLayer.SKY, bX, y, bZ, bX, y, bZ);
-        this.loadAwareUpdateLight(this.level, LightLayer.BLOCK, bX, y, bZ, bX, y, bZ);
-        this.lightGaps(x, z);
 
         if (id != 0 && !this.level.isClientSide) {
             Tile.tiles[id].onPlace(this.level, bX, y, bZ);
@@ -238,6 +441,22 @@ public abstract class MixinChunk implements ExChunk {
             this.markUnsaved();
         }
         return true;
+    }
+
+    /**
+     * The heightmap part of {@code recalcHeight}: no light, no render or light updates, and no
+     * {@code minHeight}, which nothing reads.
+     */
+    @Unique
+    private void recalcHeightOnly(int x, int y, int z) {
+        int index = z << 4 | x;
+        int prev = this.heightMap[index] & 0xFF;
+        int height = Math.max(y, prev);
+        int column = x << 11 | z << 7;
+        while (height > 0 && Tile.lightBlock[this.blocks[column + height - 1] & 0xFF] == 0) {
+            height--;
+        }
+        this.heightMap[index] = (byte) height;
     }
 
     @Overwrite
@@ -424,7 +643,8 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     public @Override void getDataColumn(DataType type, NibbleBuffer buffer, int x, int y0, int z, int y1) {
-        // Fill the entire requested range with values; out of bounds is zero.
+        // Fill the entire requested range with values; out of bounds is zero, except sky light
+        // above the world, which is open sky (15), as in Region.getRawBrightness.
         if (y0 < 0) {
             buffer.repeat(0, -y0);
             y0 = 0;
@@ -436,7 +656,8 @@ public abstract class MixinChunk implements ExChunk {
         };
         buffer.put(layer.data, (x << 11 | z << 7) + y0, Math.min(y1, 128) - y0);
         if (y1 > 128) {
-            buffer.repeat(0, y1 - 128);
+            int above = type == DataType.SKY_LIGHT ? 15 : 0;
+            buffer.repeat(above, y1 - 128);
         }
     }
 

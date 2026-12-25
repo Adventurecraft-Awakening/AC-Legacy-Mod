@@ -107,4 +107,9 @@ public class AC_BlockRedstonePower extends Tile implements AC_ITriggerDebugBlock
         // TODO: isActivated is slow; find alternative
         return ((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z) ? 14 : 0;
     }
+
+    @Override
+    public boolean hasPositionalLight() {
+        return true;
+    }
 }

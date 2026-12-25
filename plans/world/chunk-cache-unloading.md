@@ -103,3 +103,10 @@ Related bugs found on the way:
 `W:` stays near the load-distance count while flying in a straight line for minutes; heap
 after GC stays flat (JFR `jdk.GCHeapSummary`); no extra saves or reloads of chunks at the
 edge (count unloads per second); exiting a world still saves everything.
+
+*Checked 2026-12-19* (JFR, 184 s, new world, render distance 64, after steps 1–4 and the
+per-section requests): heap after G1's mixed collections stayed at 0.37–0.52 GiB for the
+whole flight, and after young collections at 0.5–0.8 GiB, with no upward trend. Young pauses
+settled at 3–4 ms (one 49 ms pause while the world loaded). Before, on 2026-12-18, live
+heap after GC rose 1.6 → 4.8 GiB over a 2.5 min flight and young pauses grew 7 → 40 ms.
+Not checked: unloads per second at the edge.
