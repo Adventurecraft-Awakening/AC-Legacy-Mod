@@ -390,6 +390,9 @@ a real AC adventure map with light bulbs, triggers and custom blocks:
     `ac$finishLight` does (`ac$relight`), then queues the light across each border between them
     once. A chunk whose light is pending gets the new opacity when it finishes; a neighbour that
     isn't loaded crosses the border when it loads, as it would anyway.
+    In multiplayer the loaded chunks come from the cache's map (`ExLoadedChunks`), since
+    `MultiplayerChunkCache.hasChunk` is always true and `getChunk` falls back to the empty chunk.
+    Not tried against a server.
     - **Checks**, the same no-flight censuses, comparing each chunk's light with the first
       census (only chunks censused there). Without a toggle, 32 chunks' sky light and 36 chunks'
       block light change in 2 min by themselves. After toggling on and off, 426 of 11,123 chunks
