@@ -17,6 +17,7 @@ import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.inventory.ExPlayerInventory;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.extension.world.entity.EntityClass;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.Border;
@@ -29,6 +30,7 @@ import dev.adventurecraft.awakening.text.RunStyle;
 import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.text.TextLine;
 import dev.adventurecraft.awakening.util.MathF;
+import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
 import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ScreenSizeCalculator;
@@ -85,6 +87,9 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
     protected abstract void renderVignette(float f, int i, int j);
 
     @Unique private ArrayDeque<AC_ChatMessage> chatMessages;
+    /** Chunk cache stats for the debug screen, refreshed a few times a second: they walk every slot. */
+    @Unique private ChunkCacheStats chunkStats;
+    @Unique private long chunkStatsTime;
     @Unique public ScriptUIContainer scriptUI;
     @Unique public boolean hudEnabled = true;
     @Unique private int chatWidth;
@@ -314,9 +319,25 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
             textState.drawText(AC_Version.shortVersion, x, y);
             textState.drawText(mc.fpsString, x, y += 10);
             textState.drawText(mc.getChunkStatistics(), x, y += 10);
+            if (mc.level != null && mc.level.chunkSource instanceof ExChunkCache chunkCache) {
+                // W: world chunks loaded / slots, X: loaded chunks beyond the load distance, then
+                // the memory of loaded chunks and of chunks waiting in queued tickets.
+                long now = System.nanoTime();
+                if (this.chunkStats == null || now - this.chunkStatsTime >= 250_000_000L) {
+                    this.chunkStats = chunkCache.ac$getStats();
+                    this.chunkStatsTime = now;
+                }
+                ChunkCacheStats stats = this.chunkStats;
+                String chunksMsg = "W: %d/%d, X: %d, %dMB".formatted(
+                    stats.loaded(),
+                    stats.capacity(),
+                    stats.far(),
+                    (stats.loadedBytes() + stats.readyBytes()) / 1024L / 1024L
+                );
+                textState.drawText(chunksMsg, x, y += 10);
+            }
             textState.drawText(mc.getEntityStatistics(), x, y += 10);
             textState.drawText(mc.getParticleStatistics(), x, y += 10);
-            textState.drawText(mc.getDebugInfo(), x, y += 10);
             y += 10;
 
             textState.setColor(Rgba.withAlpha(color1, 0xff));

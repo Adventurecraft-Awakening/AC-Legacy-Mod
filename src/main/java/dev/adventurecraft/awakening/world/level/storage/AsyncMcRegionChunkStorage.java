@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.world.level.storage;
 
+import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.level.chunk.storage.ExRegionFileCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -71,17 +72,43 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
     }
 
     public void save(Level level, LevelChunk chunk) {
-        var saver = new LevelChunkSaver(level, chunk);
+        // Build the tag on the calling (main) thread: OldChunkStorage.save iterates the chunk's
+        // entity lists and tile entities, which the main thread changes. It also puts the chunk's
+        // own arrays, and whatever arrays and tags tile entities hold, into the tag by reference,
+        // so the finished tag is deep-copied before the worker gets it.
+        CompoundTag liveTag = new CompoundTag();
+        OldChunkStorage.save(chunk, level, liveTag);
+        CompoundTag levelTag = ((ExCompoundTag) liveTag).copy();
+
+        var saver = new LevelChunkSaver(level, chunk, levelTag);
+        long key = ChunkCoord.pack(chunk.x, chunk.z);
+        CompletableFuture<Void> future;
         this.saveQueueLock.writeLock().lock();
-        this.saveQueue.compute(
-            ChunkCoord.pack(chunk.x, chunk.z), (key, entry) -> {
-                if (entry != null) {
-                    return entry.thenRunAsync(saver, this.executor);
+        try {
+            future = this.saveQueue.compute(
+                key, (_, entry) -> {
+                    if (entry != null) {
+                        return entry.thenRunAsync(saver, this.executor);
+                    }
+                    return CompletableFuture.runAsync(saver, this.executor);
                 }
-                return CompletableFuture.runAsync(saver, this.executor);
+            );
+        }
+        finally {
+            this.saveQueueLock.writeLock().unlock();
+        }
+
+        // Saves of one chunk chain onto each other; only the last one may take the chunk out of
+        // the queue, so that loads and flush still wait for the saves chained after this one.
+        future.whenComplete((_, _) -> {
+            this.saveQueueLock.writeLock().lock();
+            try {
+                this.saveQueue.remove(key, future);
             }
-        );
-        this.saveQueueLock.writeLock().unlock();
+            finally {
+                this.saveQueueLock.writeLock().unlock();
+            }
+        });
     }
 
     public void saveEntities(Level level, LevelChunk chunk) {
@@ -90,14 +117,25 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
     public void tick() {
     }
 
+    /**
+     * Waits for all queued saves. The lock is not held while waiting: finished saves take it to
+     * leave the queue.
+     */
     public void flush() {
-        // TODO: flush saveQueue here?
-        //       could be problematic to write-lock here in case chunks are requested to save
-
-        this.saveQueueLock.writeLock().lock();
-        this.saveQueue.values().forEach(CompletableFuture::join);
-        this.saveQueue.clear();
-        this.saveQueueLock.writeLock().unlock();
+        while (true) {
+            CompletableFuture<?>[] pending;
+            this.saveQueueLock.readLock().lock();
+            try {
+                pending = this.saveQueue.values().toArray(CompletableFuture[]::new);
+            }
+            finally {
+                this.saveQueueLock.readLock().unlock();
+            }
+            if (pending.length == 0) {
+                return;
+            }
+            CompletableFuture.allOf(pending).join();
+        }
     }
 
     private class LevelChunkLoader implements Supplier<LevelChunk> {
@@ -159,11 +197,15 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
     private class LevelChunkSaver implements Runnable {
         private final Level level;
-        private final LevelChunk chunk;
+        private final int x;
+        private final int z;
+        private final CompoundTag levelTag;
 
-        public LevelChunkSaver(Level level, LevelChunk chunk) {
+        public LevelChunkSaver(Level level, LevelChunk chunk, CompoundTag levelTag) {
             this.level = level;
-            this.chunk = chunk;
+            this.x = chunk.x;
+            this.z = chunk.z;
+            this.levelTag = levelTag;
         }
 
         @Override
@@ -173,27 +215,20 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             try {
                 DataOutputStream dataOutputStream = RegionFileCache.getChunkDataOutputStream(
                     storage.basePath,
-                    chunk.x,
-                    chunk.z
+                    x,
+                    z
                 );
                 CompoundTag chunkTag = new CompoundTag();
-                CompoundTag levelTag = new CompoundTag();
                 chunkTag.putTag("Level", levelTag);
-                OldChunkStorage.save(chunk, level, levelTag);
                 NbtIo.write(chunkTag, (DataOutput) dataOutputStream);
                 dataOutputStream.close();
 
                 LevelData levelData = level.getLevelData();
-                long sizeDelta = RegionFileCache.getSizeDelta(storage.basePath, chunk.x, chunk.z);
+                long sizeDelta = RegionFileCache.getSizeDelta(storage.basePath, x, z);
                 levelData.setSize(levelData.getSize() + sizeDelta);
             }
             catch (Exception exception) {
                 exception.printStackTrace();
-            }
-            finally {
-                storage.saveQueueLock.writeLock().lock();
-                storage.saveQueue.remove(ChunkCoord.pack(chunk.x, chunk.z));
-                storage.saveQueueLock.writeLock().unlock();
             }
         }
     }

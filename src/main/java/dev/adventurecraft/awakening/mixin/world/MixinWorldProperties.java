@@ -4,6 +4,7 @@ import dev.adventurecraft.awakening.extension.nbt.ExTag;
 import dev.adventurecraft.awakening.tile.AC_BlockEffect;
 import dev.adventurecraft.awakening.common.LightHelper;
 import dev.adventurecraft.awakening.common.WorldGenProperties;
+import dev.adventurecraft.awakening.common.WorldGenProperties.TerrainType;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
@@ -84,6 +85,9 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
             wgp.volatilityWeight1 = tag.getDouble("volatilityWeight1");
             wgp.volatilityWeight2 = tag.getDouble("volatilityWeight2");
         }
+        // Maps saved before the terrain type existed have the island terrain.
+        exTag.findString("terrainType").ifPresent(s -> this.worldGenProps.terrainType = TerrainType.valueOf(s));
+        exTag.findBool("bedrock").ifPresent(b -> this.worldGenProps.bedrock = b);
 
         exTag.findCompound("triggerAreas").ifPresent(c -> this.triggerData = c);
 
@@ -179,6 +183,8 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         tag.putDouble("volatility2", wgp.volatility2);
         tag.putDouble("volatilityWeight1", wgp.volatilityWeight1);
         tag.putDouble("volatilityWeight2", wgp.volatilityWeight2);
+        tag.putString("terrainType", wgp.terrainType.name());
+        tag.putBoolean("bedrock", wgp.bedrock);
         if (Minecraft.instance.level != null) {
             var world = (ExWorld) Minecraft.instance.level;
             if (world.getTriggerManager() != null) {

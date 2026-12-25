@@ -84,7 +84,7 @@ loom {
                 .orElse([]))
 
             // TODO: make optional?
-            programArguments.addAll("--glDebugContext")
+            programArguments.addAll("--glDebugContext", "--checkChunkThreads")
         }
 
         wikiAssetExporter {

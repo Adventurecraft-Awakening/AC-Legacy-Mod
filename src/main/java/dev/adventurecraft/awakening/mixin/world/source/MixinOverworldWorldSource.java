@@ -8,9 +8,9 @@ import net.minecraft.world.level.levelgen.RandomLevelSource;
 import net.minecraft.world.level.levelgen.synth.PerlinNoise;
 import net.minecraft.world.level.tile.Tile;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Random;
@@ -33,8 +33,14 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
     @Shadow
     protected abstract double[] getHeights(double[] ds, int i, int j, int k, int l, int m, int n);
 
-    @Overwrite
-    public void prepareHeights(int x, int z, byte[] tiles, Biome[] var4, double[] var5) {
+    @Inject(method = "prepareHeights", at = @At("HEAD"), cancellable = true)
+    private void prepareAcHeights(int x, int z, byte[] tiles, Biome[] var4, double[] var5, CallbackInfo ci) {
+        if (this.props.terrainType == WorldGenProperties.TerrainType.VANILLA) {
+            return;
+        }
+        ci.cancel();
+
+        boolean island = this.props.terrainType == WorldGenProperties.TerrainType.AC_ISLAND;
         byte var6 = 4;
         int var7 = var6 + 1;
         byte var8 = 17;
@@ -73,9 +79,12 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
                             double var49 = (var36 - var34) * var45;
 
                             for (int var51 = 0; var51 < 4; ++var51) {
-                                int ax = Math.abs(x * 16 + rx * 4 + var42);
-                                int az = Math.abs(z * 16 + rz * 4 + var51);
-                                double var54 = Math.max(Math.sqrt(ax * ax + az * az) - this.props.mapSize, 0.0D) / 2.0D;
+                                double var54 = 0.0D;
+                                if (island) {
+                                    int ax = Math.abs(x * 16 + rx * 4 + var42);
+                                    int az = Math.abs(z * 16 + rz * 4 + var51);
+                                    var54 = Math.max(Math.sqrt(ax * ax + az * az) - this.props.mapSize, 0.0D) / 2.0D;
+                                }
                                 double var56 = var5[(rx * 4 + var42) * 16 + rz * 4 + var51];
                                 int tile = 0;
                                 if (ry * 8 + var31 < this.props.waterLevel) {
@@ -110,8 +119,14 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
         }
     }
 
-    @Overwrite
-    public void buildSurfaces(int x, int z, byte[] tiles, Biome[] biomes) {
+    @Inject(method = "buildSurfaces", at = @At("HEAD"), cancellable = true)
+    private void buildAcSurfaces(int x, int z, byte[] tiles, Biome[] biomes, CallbackInfo ci) {
+        if (this.props.terrainType == WorldGenProperties.TerrainType.VANILLA) {
+            return;
+        }
+        ci.cancel();
+
+        boolean bedrock = this.props.bedrock;
         double s = 1.0D / 32.0D;
         int C = 16;
         int bx = x * C;
@@ -132,6 +147,11 @@ public abstract class MixinOverworldWorldSource implements ExOverworldWorldSourc
 
                 for (int y = 127; y >= 0; --y) {
                     int var17 = (var8 * C + var7) * 128 + y;
+                    // Same as vanilla; without bedrock, skip the nextInt so older maps generate unchanged.
+                    if (bedrock && y <= this.random.nextInt(5)) {
+                        tiles[var17] = (byte) Tile.BEDROCK.id;
+                        continue;
+                    }
                     byte prevTile = tiles[var17];
                     if (prevTile == 0) {
                         var13 = -1;

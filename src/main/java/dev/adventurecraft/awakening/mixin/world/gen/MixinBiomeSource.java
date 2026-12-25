@@ -39,6 +39,12 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
     @Unique private int prevW;
     @Unique private int prevD;
 
+    /** {@link #getTemperature}'s own cache, since its raw noise isn't {@link #temperatures}. */
+    @Unique private double[] temperature;
+    @Unique private int prevTempX;
+    @Unique private int prevTempZ;
+    @Unique private boolean prevTempValid;
+
     @Inject(
         method = "<init>(Lnet/minecraft/world/level/Level;)V",
         at = @At("TAIL")
@@ -50,11 +56,13 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
     @Environment(value = EnvType.CLIENT)
     @Overwrite
     public double getTemperature(int x, int z) {
-        if (this.needsBiomeCacheUpgrade(x, z, 1, 1)) {
-            this.temperatures = this.temperatureMap.getRegion(this.temperatures, x, z, 1, 1, 0.025f, 0.025f, 0.5);
-            this.invalidateBiomeCache();
+        // Raw noise (other octaves, no remap), unlike the biome block's temperatures; computing
+        // it into those would invalidate the biome cache.
+        if (this.needsTempCacheUpgrade(x, z)) {
+            this.temperature = this.temperatureMap.getRegion(this.temperature, x, z, 1, 1, 0.025f, 0.025f, 0.5);
+            this.upgradeTempCache(x, z);
         }
-        return this.temperatures[0];
+        return this.temperature[0];
     }
 
     @Overwrite
@@ -136,6 +144,7 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
         noise = this.noiseMap.getRegion(noise, x, z, w, d, 0.25D, 0.25D, 0.5882352941176471D);
         this.temperatures = temps64;
         this.noises = noise;
+        this.invalidateBiomeCache();
 
         for (int iX = 0; iX < w; ++iX) {
             for (int iZ = 0; iZ < d; ++iZ) {
@@ -175,6 +184,8 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
 
     @Overwrite
     public Biome[] getBiomeBlock(Biome[] biomes, int x, int z, int w, int d) {
+        // This overwrites the cached temperatures and downfalls; the cached overload re-validates.
+        this.invalidateBiomeCache();
         boolean useImages = ((ExWorldProperties) this.level.levelData).getWorldGenProps().useImages;
         if (useImages) {
             return this.getBiomeBlockFromImage(biomes, x, z, w, d);
@@ -279,6 +290,23 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
         this.prevD = 0;
     }
 
+    @Unique
+    private boolean needsTempCacheUpgrade(int x, int z) {
+        return !this.prevTempValid || this.prevTempX != x || this.prevTempZ != z;
+    }
+
+    @Unique
+    private void upgradeTempCache(int x, int z) {
+        this.prevTempX = x;
+        this.prevTempZ = z;
+        this.prevTempValid = true;
+    }
+
+    @Unique
+    private void invalidateTempCache() {
+        this.prevTempValid = false;
+    }
+
     @Override
     public void doInit(
         Level level,
@@ -290,6 +318,8 @@ public abstract class MixinBiomeSource implements ExBiomeSource {
         this.temperatureMap = temperatureMap;
         this.downfallMap = downfallMap;
         this.noiseMap = noiseMap;
+        this.invalidateTempCache();
+        this.invalidateBiomeCache();
     }
 
     @Override

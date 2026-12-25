@@ -26,6 +26,12 @@ public class ACMod implements ModInitializer {
 
     public static boolean chunkIsNotPopulating = true;
 
+    /**
+     * True while {@code ChunkCache.postProcess} decorates a chunk. Ticks scheduled then are dropped,
+     * as in modern world generation: sand and gravel placed over caves stay put until a neighbour changes.
+     */
+    public static boolean chunkIsDecorating = false;
+
     // This logger is used to write text to the console and the log file.
     // It is considered best practice to use your mod id as the logger's name.
     // That way, it's clear which mod wrote info, warnings, and errors.

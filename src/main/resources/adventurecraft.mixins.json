@@ -162,6 +162,7 @@
     "util.MixinMth",
     "world.MixinCakeTile",
     "world.MixinLevel$Accessors",
+    "world.MixinTickNextTickData",
     "world.MixinWorld",
     "world.MixinWorldManager",
     "world.MixinWorldPopulationRegion",

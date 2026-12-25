@@ -64,12 +64,12 @@ public class AC_ChunkProviderHeightMapGenerate implements ChunkSource, AsyncChun
             throw new AssertionError(null, e);
         }
 
-        this.rand = RandomUtil.clone(this.rand);
-        this.stoneNoise = new double[256];
-        this.biomes = null;
-        this.temperatures = null;
+        source.rand = RandomUtil.clone(this.rand);
+        source.stoneNoise = new double[256];
+        source.biomes = null;
+        source.temperatures = null;
 
-        this.biomeSource = ((ExBiomeSource) this.world.getBiomeSource()).copy();
+        source.biomeSource = ((ExBiomeSource) this.world.getBiomeSource()).copy();
         return source;
     }
 
