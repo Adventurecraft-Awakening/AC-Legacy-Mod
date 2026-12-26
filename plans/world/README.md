@@ -5,3 +5,4 @@
 - [Copy-on-write chunk arrays (idea)](copy-on-write-chunk-arrays.md)
 - [Region-level chunk caches and culling](region-level-caches.md)
   - [Render section tree](render-section-tree.md)
+- [Old maps keep old behavior](map-behavior-versions.md)

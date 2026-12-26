@@ -110,6 +110,7 @@ COMMAND_DOCS = {
     "cameraadd": ("/cameraadd <time>", "Adds a quadratic-blend camera point at the executing entity's view position and rotation.", "A camera block must currently be active for editing."),
     "help": ("/help [page|command]", "Lists command help pages or describes a command path.", "Page numbers begin at 1; a command path may include subcommands."),
     "gamerule": ("/gamerule <rule> [value]", "Reads or sets a registered per-world AdventureCraft game rule.", "Omitting the value reports the current rule value."),
+    "chathistory": ("/chathistory [enable|disable|clear]", "Reports, enables, disables, or clears the chat history of the current world or server.", "Enabled by default in local worlds and disabled on servers, where it is the only command that runs locally. Kept lines go to a plain text file under `chat_history`, which may hold sensitive information such as passwords. `disable` keeps earlier lines for when it is enabled again; `clear` deletes them."),
     "undostack": ("/undostack [clear]", "Reports undo/redo stack sizes or clears both stacks.", "The `clear` subcommand is destructive to the current edit history."),
 }
 
@@ -622,8 +623,8 @@ def render_feature_pages(
 def parse_commands() -> tuple[list[str], list[dict[str, str]]]:
     commands_path = ROOT / "src/main/java/dev/adventurecraft/awakening/common/ServerCommands.java"
     command_source = read_text(commands_path).split("public static int cmdConfig", 1)[0]
-    commands = list(dict.fromkeys(re.findall(r'literal\("([a-z]+)"\)', command_source)))
-    commands = [name for name in commands if name != "clear"]
+    # Subcommands are added with .then(literal(...)).
+    commands = list(dict.fromkeys(re.findall(r'(?<!\.then\()literal\("([a-z]+)"\)', command_source)))
     if len(commands) < 20:
         raise WikiError(f"parsed only {len(commands)} top-level commands; the source format may have changed")
 

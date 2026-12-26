@@ -74,6 +74,10 @@ public interface ExWorldProperties {
         return this.getGameRules().find(GameRules.SUNBURN_UNDEAD).getBool();
     }
 
+    default boolean getEntityDescriptionHitbox() {
+        return this.getGameRules().find(GameRules.ENTITY_DESCRIPTION_HITBOX).getBool();
+    }
+
     float getFogR();
 
     void setFogR(float value);

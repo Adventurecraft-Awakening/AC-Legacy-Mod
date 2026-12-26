@@ -4,6 +4,7 @@ import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.common.ServerCommandSource;
 import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
@@ -18,7 +19,9 @@ import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.StringUtil;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
@@ -26,6 +29,10 @@ import org.lwjgl.input.Keyboard;
 import org.mozilla.javascript.*;
 import org.mozilla.javascript.ast.*;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -36,7 +43,16 @@ public class AC_ChatScreen extends Screen {
 
     public static final String JS_PROMPT = ""; // TODO: change to "$" ???
 
+    private static final int HISTORY_LIMIT = 1000;
+
+    /** The folders in chat_history for saves, for maps edited without a save, and for servers. */
+    private static final String SAVE_HISTORY_DIR = "saves";
+    private static final String MAP_HISTORY_DIR = "maps";
+    private static final String SERVER_HISTORY_DIR = "servers";
+
     protected final LocalPlayer player;
+
+    private ChatHistory history;
 
     protected AC_EditBox messageBox;
 
@@ -44,6 +60,54 @@ public class AC_ChatScreen extends Screen {
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
+        this.reloadHistory();
+    }
+
+    protected void reloadHistory() {
+        this.history = openHistory(this.player);
+    }
+
+    private static ChatHistory openHistory(LocalPlayer player) {
+        Path file = isHistoryOn(player) ? getHistoryFile(player) : null;
+        var history = new ChatHistory(HISTORY_LIMIT, file);
+        try {
+            history.load();
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to load chat history \"{}\".", file, ex);
+        }
+        return history;
+    }
+
+    /** On by default in local worlds, but not on servers, where commands to log in are typed in chat. */
+    public static boolean isHistoryOn(LocalPlayer player) {
+        return ChatHistory.isOn(getHistoryFile(player), !(player instanceof MultiplayerLocalPlayer));
+    }
+
+    /** One file per save, per map edited without a save, and per server. */
+    public static Path getHistoryFile(LocalPlayer player) {
+        if (player instanceof MultiplayerLocalPlayer remotePlayer) {
+            var address = (InetSocketAddress) remotePlayer.connection.connection.getRemoteAddress();
+            // Windows doesn't allow the colons of an IPv6 address.
+            String host = address.getHostString().toLowerCase(Locale.ROOT).replace(':', '-');
+            return getHistoryFile(SERVER_HISTORY_DIR, host + "_" + address.getPort());
+        }
+
+        var level = (ExWorld) player.level;
+        File saveDir = level.getSaveDir();
+        File dir = saveDir != null ? saveDir : level.getLevelDir();
+        return getHistoryFile(saveDir != null ? SAVE_HISTORY_DIR : MAP_HISTORY_DIR, dir.getName());
+    }
+
+    private static Path getHistoryFile(String kind, String name) {
+        // Not in the save or map itself, so that sharing one doesn't share what was typed in it.
+        return Minecraft.getWorkingDirectory().toPath().resolve("chat_history", kind, name + ".txt");
+    }
+
+    /** Deletes the history of a save, for a new save that gets the folder name of a deleted one. */
+    public static void deleteSaveHistory(File saveDir)
+        throws IOException {
+        ChatHistory.delete(getHistoryFile(SAVE_HISTORY_DIR, saveDir.getName()));
     }
 
     public @Override void init() {
@@ -77,6 +141,12 @@ public class AC_ChatScreen extends Screen {
 
     protected void submitMessage() {
         String text = this.messageBox.getValue().trim();
+        try {
+            this.history.add(text);
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to save a line of chat history.", ex);
+        }
         if (text.isEmpty()) {
             return;
         }
@@ -103,7 +173,20 @@ public class AC_ChatScreen extends Screen {
 
         }
         else {
-            this.messageBox.charTyped(eventCharacter, eventKey);
+            if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
+                String line = eventKey == Keyboard.KEY_UP
+                    ? this.history.older(this.messageBox.getValue())
+                    : this.history.newer();
+                if (line == null) {
+                    return;
+                }
+                // Appending to the emptied box leaves the caret at the end.
+                this.messageBox.setValue("");
+                this.messageBox.append(line);
+            }
+            else {
+                this.messageBox.charTyped(eventCharacter, eventKey);
+            }
 
             var message = this.messageBox.getValueSpan();
             String cmdPrompt = ServerCommandSource.COMMAND_PROMPT;

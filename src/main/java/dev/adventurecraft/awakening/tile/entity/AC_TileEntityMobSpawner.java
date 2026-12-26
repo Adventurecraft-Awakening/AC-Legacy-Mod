@@ -219,6 +219,13 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                 }
                 entity.moveTo(x, y, z, yaw, 0.0F);
 
+                AC_EntityLivingScript scripted = null;
+                if (this.entityID.endsWith("(Scripted)")) {
+                    // Sets the hitbox for the check below.
+                    scripted = (AC_EntityLivingScript) entity;
+                    scripted.setEntityDescription(this.entityID.replace(" (Scripted)", ""));
+                }
+
                 if (!this.canSpawn(entity)) {
                     ++spawnedCount;
                     continue;
@@ -254,9 +261,8 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                         break;
                 }
 
-                if (this.entityID.endsWith("(Scripted)")) {
-                    var scripted = (AC_EntityLivingScript) entity;
-                    scripted.setEntityDescription(this.entityID.replace(" (Scripted)", ""));
+                if (scripted != null) {
+                    scripted.runCreatedScript();
                 }
 
                 if (showParticles) {

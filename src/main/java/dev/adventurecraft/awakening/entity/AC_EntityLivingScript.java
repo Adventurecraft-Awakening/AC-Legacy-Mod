@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExEntityPath;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.script.ScopeTag;
 import dev.adventurecraft.awakening.script.ScriptEntity;
@@ -53,6 +54,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         ScriptableObject.putProperty(this.scope, "entity", jsEntity);
     }
 
+    /** The created script of the description runs on the next tick, unless {@link #runCreatedScript} is called before. */
     public void setEntityDescription(String name) {
         this.setEntityDescription(name, true);
     }
@@ -77,9 +79,12 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
 
         this.bbWidth = desc.width;
         this.bbHeight = desc.height;
+        if (((ExWorldProperties) this.level.levelData).getEntityDescriptionHitbox()) {
+            // Rebuilds the bounding box, which otherwise keeps the default size.
+            this.setPos(this.x, this.y, this.z);
+        }
         this.textureName = desc.texture;
         this.runSpeed = desc.moveSpeed;
-        this.runCreatedScript();
     }
 
     @Override
@@ -161,7 +166,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         return ((ExWorld) this.level).getScriptHandler().runScript(name, this.scope);
     }
 
-    private void runCreatedScript() {
+    public void runCreatedScript() {
         this.runScript(this.getOnCreated());
         this.ranOnCreated = true;
     }
