@@ -413,18 +413,32 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
+    /** Only the light hash: a block change marks its chunk unsaved in {@link #ac$setTileAndData}. */
     @Redirect(
-        method = {"recalcHeightmap", "lightGap", "recalcHeight", "setBrightness"},
+        method = {"recalcHeightmap", "lightGap", "recalcHeight"},
         at = @At(
             value = "FIELD",
             target = "Lnet/minecraft/world/level/chunk/LevelChunk;unsaved:Z"
         )
     )
-    private void markLightButUnsaved(LevelChunk instance, boolean value) {
+    private void updateHashInsteadOfUnsaved(LevelChunk instance, boolean value) {
         this.updateLightHash();
-        // TODO: Maybe mark unsaved, at least in some situations?
-        //       Would be needed if we want to avoid light updates on load.
-        //       Could be good for [player] saves that are not in Editing mode...
+    }
+
+    /**
+     * Light from a block near a border also changes the neighbouring chunk. If that chunk isn't saved
+     * too, it loads with its old light, and the border check on load doesn't find every difference.
+     */
+    @Redirect(
+        method = "setBrightness",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/world/level/chunk/LevelChunk;unsaved:Z"
+        )
+    )
+    private void markLightUnsaved(LevelChunk instance, boolean value) {
+        this.updateLightHash();
+        this.markUnsaved();
     }
 
     @Redirect(
