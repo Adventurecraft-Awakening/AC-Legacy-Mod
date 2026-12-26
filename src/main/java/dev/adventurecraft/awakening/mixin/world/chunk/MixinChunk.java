@@ -17,6 +17,7 @@ import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
 import dev.adventurecraft.awakening.world.level.chunk.AirSections;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkLight;
+import dev.adventurecraft.awakening.world.level.chunk.SavedEntities;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.nbt.CompoundTag;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Mixin(LevelChunk.class)
 public abstract class MixinChunk implements ExChunk {
@@ -76,6 +78,7 @@ public abstract class MixinChunk implements ExChunk {
     @Unique private boolean lightPending;
     /** Bit {@code s} set while section {@code s} holds only air; see {@link #ac$findAirSections}. */
     @Unique private byte airSections;
+    @Unique private @Nullable SavedEntities savedEntities;
 
     @Shadow
     protected abstract void lightGaps(int x, int z);
@@ -100,7 +103,8 @@ public abstract class MixinChunk implements ExChunk {
         at = @At("TAIL")
     )
     private void doInit(Level level, int x, int y, CallbackInfo ci) {
-        this.lightHash = level.random.nextInt();
+        // Chunks are constructed on IO and world generation workers too, and level.random is not thread-safe.
+        this.lightHash = ThreadLocalRandom.current().nextInt();
     }
 
     /** A new chunk's layers start as all 0 without allocating their flat arrays. */
@@ -117,6 +121,17 @@ public abstract class MixinChunk implements ExChunk {
             throw new IllegalArgumentException("a layer of " + size + " values; expected " + ExDataLayer.FLAT_BYTES * 2);
         }
         return ExDataLayer.createEmpty();
+    }
+
+    /** First, because {@code load} then adds the chunk's entities to the level. */
+    @Inject(
+        method = "load",
+        at = @At("HEAD")
+    )
+    private void buildSavedEntities(CallbackInfo ci) {
+        if (this.savedEntities != null) {
+            this.savedEntities.build((LevelChunk) (Object) this);
+        }
     }
 
     @Inject(
@@ -199,6 +214,16 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     @Override
+    public @Nullable SavedEntities ac$savedEntities() {
+        return this.savedEntities;
+    }
+
+    @Override
+    public void ac$setSavedEntities(SavedEntities entities) {
+        this.savedEntities = entities;
+    }
+
+    @Override
     public boolean ac$isLightPending() {
         return this.lightPending;
     }
@@ -211,10 +236,8 @@ public abstract class MixinChunk implements ExChunk {
     @Override
     public void ac$finishLight() {
         this.lightPending = false;
-        // Saves the finished light and clears the pending flag on disk. The heightmap needs no
-        // recalculation: generation computed it and setTileAndData kept it up to date since.
-        this.markUnsaved();
-
+        // The heightmap needs no recalculation: generation computed it and setTileAndData kept it
+        // up to date since.
         this.ac$relight();
         int bx = this.x << 4;
         int bz = this.z << 4;
@@ -247,6 +270,8 @@ public abstract class MixinChunk implements ExChunk {
         }
         ((ExDataLayer) this.blockLight).ac$setFlat(scratch[1]);
         this.updateLightHash();
+        // Or the new light, and a pending flag cleared by ac$finishLight, would be lost on reload.
+        this.markUnsaved();
     }
 
     @Override

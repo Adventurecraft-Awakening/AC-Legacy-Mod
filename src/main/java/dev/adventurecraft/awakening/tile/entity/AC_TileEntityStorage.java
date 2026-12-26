@@ -62,6 +62,8 @@ public class AC_TileEntityStorage extends AC_TileEntityMinMax {
 
         var versionTag = ((ExCompoundTag) tag).findInt(ExWorldProperties.AC_VERSION_TAG);
         if (versionTag.isEmpty() && ((ExWorldProperties) this.level.levelData).isOriginallyFromAC()) {
+            // Not in place: the tag is saved again as it is if loading fails below.
+            blockIds = blockIds.clone();
             AC_Blocks.convertACVersion(blockIds);
         }
 

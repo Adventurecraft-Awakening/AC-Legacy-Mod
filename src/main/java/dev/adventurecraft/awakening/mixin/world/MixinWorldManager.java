@@ -6,7 +6,9 @@ import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
+import dev.adventurecraft.awakening.world.level.chunk.SavedEntities;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -35,6 +37,27 @@ public abstract class MixinWorldManager {
         if (((ExChunk) chunk).ac$isLightPending()) {
             tag.putBoolean(LIGHT_PENDING_TAG, true);
         }
+        SavedEntities savedEntities = ((ExChunk) chunk).ac$savedEntities();
+        if (savedEntities != null) {
+            savedEntities.appendTo(tag);
+        }
+    }
+
+    /**
+     * Skips the entities and tile entities, since chunks are read on workers:
+     * {@link SavedEntities} builds them once the chunk enters the level.
+     */
+    @Redirect(
+        method = "load(Lnet/minecraft/world/level/Level;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/chunk/LevelChunk;",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/nbt/CompoundTag;getList(Ljava/lang/String;)Lnet/minecraft/nbt/ListTag;"
+        ),
+        require = 2
+    )
+    private static ListTag skipEntities(CompoundTag tag, String key) {
+        // Vanilla takes null for no list.
+        return null;
     }
 
     /**
@@ -79,5 +102,6 @@ public abstract class MixinWorldManager {
         var exChunk = (ExChunk) chunk;
         versionTag.ifPresent(exChunk::setAcVersion);
         exChunk.ac$setLightPending(tag.getBoolean(LIGHT_PENDING_TAG));
+        exChunk.ac$setSavedEntities(new SavedEntities(tag));
     }
 }
