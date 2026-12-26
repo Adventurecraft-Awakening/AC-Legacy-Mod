@@ -81,11 +81,9 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
             ++b;
         }
 
-        if (c <= 2) {
-            return;
-        }
-        int segment = 1;
-        if (c / 2 == b - 1) {
+        // Low doors have no segments.
+        int segment = c > 2 ? 1 : 0;
+        if (segment != 0 && c / 2 == b - 1) {
             int a = 1;
 
             b = 1;
