@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExEntityPath;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.script.ScopeTag;
 import dev.adventurecraft.awakening.script.ScriptEntity;
@@ -13,6 +14,7 @@ import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -40,6 +42,8 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     private Entity pathToEntity;
     private final BlockPos.Mut pathToVec = BlockPos.mutZero();
     private boolean hasPathToVec;
+    /** Where the last path to the current target ended, or null. */
+    private BlockPos reachedPos;
     private float maxPathDistance = 64.0F;
     private int nextPathIn;
     private double prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -195,6 +199,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     public void pathToEntity(Entity entity) {
         this.pathToEntity = entity;
         this.hasPathToVec = false;
+        this.reachedPos = null;
         this.path = this.level.findPath(this, this.pathToEntity, this.maxPathDistance);
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -205,6 +210,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         this.pathToEntity = null;
         this.pathToVec.set(x, y, z);
         this.hasPathToVec = true;
+        this.reachedPos = null;
         this.path = this.level.findPath(this, x, y, z, this.maxPathDistance);
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -259,11 +265,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
             this.path.next();
             if (this.path.isDone()) {
                 this.path = null;
-                this.runPathCompletedScript();
-                var path = this.getTriggerOnPath();
-                if (path != null) {
-                    path.pathFinished();
-                }
+                this.onPathEnd(new BlockPos(Mth.floor(point.x), Mth.floor(point.y), Mth.floor(point.z)));
                 return;
             }
             point = this.path.current(this);
@@ -282,6 +284,22 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
             if (dY > 0.0D) {
                 this.jumping = true;
             }
+        }
+    }
+
+    private void onPathEnd(BlockPos pos) {
+        // The entity keeps its target, so that it stays there, and moves on once a blocked way opens.
+        // That finds a path which ends at once, every tick.
+        boolean again = this.reachedPos != null && pos.equals(this.reachedPos);
+        this.reachedPos = pos;
+        if (again && !((ExWorldProperties) this.level.levelData).getRepeatPathReached()) {
+            return;
+        }
+
+        this.runPathCompletedScript();
+        var path = this.getTriggerOnPath();
+        if (path != null) {
+            path.pathFinished();
         }
     }
 

@@ -31,6 +31,9 @@ public class GameRules {
     public static final Key<BoolRule> ALLOW_HOE = register("ac:allow_hoe", true);
     public static final Key<BoolRule> ALLOW_INVENTORY_CRAFTING = register("ac:allow_inventory_crafting", false);
 
+    /** Whether onPathReached and the trigger of an NPC path run every tick at the end of a path, not only once. */
+    public static final Key<BoolRule> REPEAT_PATH_REACHED = register("ac:repeat_path_reached", true);
+
     // TODO
     public static final Key<IntRule> SNOW_ACCUMULATION_HEIGHT = register("ac:snow_accumulation_height", 1, 0, 8);
 
