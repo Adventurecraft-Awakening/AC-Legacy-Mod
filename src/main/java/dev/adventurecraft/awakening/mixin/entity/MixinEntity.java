@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.entity.EntityStep;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
@@ -58,6 +59,7 @@ public abstract class MixinEntity implements ExEntity {
     @Shadow public boolean stuckInBlock;
     @Shadow public boolean removed;
     @Shadow public float heightOffset;
+    @Shadow public float ySlideOffset;
     @Shadow public float bbWidth;
     @Shadow public float bbHeight;
     @Shadow public float walkDist;
@@ -352,6 +354,19 @@ public abstract class MixinEntity implements ExEntity {
         else {
             this.push(-var2, var3, -var4);
         }
+    }
+
+    @ModifyExpressionValue(
+        method = "isInWall",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getHeadHeight()F"
+        )
+    )
+    private float checkWallAtRealHeight(float headHeight) {
+        // Y is lowered after a step up to smooth it, but the bounding box isn't.
+        // The head of a short mob would be in the block that it stepped from.
+        return headHeight + this.ySlideOffset;
     }
 
     @Redirect(
