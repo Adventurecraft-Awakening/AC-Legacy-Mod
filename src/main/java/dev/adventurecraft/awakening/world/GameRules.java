@@ -21,6 +21,9 @@ public class GameRules {
 
     private static final Map<Key<?>, Rule<?>> INTERNAL_RULES = new HashMap<>();
 
+    /** Values for maps and saves from before a rule existed, where they differ from those of a new map. */
+    private static final Map<Key<?>, Object> OLD_VALUES = new HashMap<>();
+
     public static final Key<BoolRule> DECAY_LEAVES = register("ac:decay_leaves", false);
     public static final Key<BoolRule> SUNBURN_UNDEAD = register("ac:sunburn_undead", true);
     public static final Key<BoolRule> MELT_ICE = register("ac:melt_ice", true);
@@ -33,6 +36,9 @@ public class GameRules {
 
     // TODO
     public static final Key<IntRule> SNOW_ACCUMULATION_HEIGHT = register("ac:snow_accumulation_height", 1, 0, 8);
+
+    /** Whether the width and height in an entity's .txt also set its hitbox, not only its model. */
+    public static final Key<BoolRule> ENTITY_DESCRIPTION_HITBOX = register("ac:entity_description_hitbox", true, false);
 
     private final Map<Key<?>, Rule<?>> rules;
 
@@ -56,6 +62,11 @@ public class GameRules {
         return this.rules.keySet();
     }
 
+    /** Call before loading a map or save, whose tag lacks the rules that are newer than it. */
+    public void useOldValues() {
+        OLD_VALUES.forEach((key, value) -> this.rules.get(key).set(value));
+    }
+
     public void save(CompoundTag tag) {
         this.rules.forEach((key, value) -> tag.putTag(key.id(), value.toTag()));
     }
@@ -76,6 +87,13 @@ public class GameRules {
     private static Key<BoolRule> register(String name, boolean value) {
         var key = new Key<BoolRule>(name);
         INTERNAL_RULES.put(key, new BoolRule(BoolArgumentType.bool(), value));
+        return key;
+    }
+
+    /** Registers a rule that keeps the behavior of existing maps, while new maps get another. */
+    private static Key<BoolRule> register(String name, boolean value, boolean oldValue) {
+        Key<BoolRule> key = register(name, value);
+        OLD_VALUES.put(key, oldValue);
         return key;
     }
 

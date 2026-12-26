@@ -167,6 +167,10 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                 }
 
                 switch (id) {
+                    case "Script":
+                        // Before the check for space below.
+                        ((AC_EntityLivingScript) entity).initHitbox(this.entityID.replace(" (Scripted)", ""));
+                        break;
                     case "FallingSand":
                         if (this.spawnID >= 256 || Tile.tiles[this.spawnID] == null) {
                             return;

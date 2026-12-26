@@ -117,6 +117,7 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
 
         this.hudEnabled = exTag.findBool("hudEnabled").orElse(true);
 
+        this.gameRules.useOldValues();
         exTag
             .findCompound("gameRules")
             .ifPresentOrElse(t -> this.gameRules.load(t), () -> this.convertToGameRules(exTag));
