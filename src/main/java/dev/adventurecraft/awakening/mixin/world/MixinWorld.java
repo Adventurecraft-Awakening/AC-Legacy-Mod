@@ -117,6 +117,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     @Shadow private List<Entity> entitiesToRemove;
     @Shadow public List<TileEntity> tileEntityList;
     @Shadow private List<TileEntity> pendingTileEntities;
+    @Shadow private boolean updatingTileEntities;
     @Shadow public List<Entity> globalEntities;
     @Shadow private long cloudColor;
     @Shadow private List<Entity> es;
@@ -180,9 +181,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
 
     @Shadow
     public abstract void tick(Entity arg);
-
-    @Shadow
-    public abstract void removeTileEntity(int i, int j, int k);
 
     @Shadow
     public abstract int getSkyDarken(float f);
@@ -1108,6 +1106,10 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         if (((ExBlockEntity) var5).isKilledFromSaving()) {
             return null;
         }
+        // A removed entity may have been replaced already, and the new one must stay in the chunk.
+        if (var5.isRemoved() && this.ac$tryGetTileEntity(var5.x, var5.y, var5.z, null) != var5) {
+            return null;
+        }
         LevelChunk chunk = this.getChunk(var5.x >> 4, var5.z >> 4);
         return chunk;
     }
@@ -1187,27 +1189,41 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         }
     }
 
-    @Inject(
-        method = "setTileEntity",
-        at = @At(
-            value = "FIELD",
-            target = "Lnet/minecraft/world/level/Level;updatingTileEntities:Z",
-            shift = At.Shift.BEFORE
-        )
-    )
-    private void removeBlockEntityOnSet(int x, int y, int z, TileEntity var4, CallbackInfo ci) {
+    /**
+     * Replaces the block's entity, in the chunk at once, even while tile entities tick. Vanilla put a
+     * new entity in its chunk after the tick; until then lookups found none, or the replaced one.
+     * Only the list that is being ticked has to wait.
+     */
+    @Overwrite
+    public void setTileEntity(int x, int y, int z, TileEntity entity) {
+        if (entity.isRemoved() || this.ac$tryGetTileEntity(x, y, z, null) == entity) {
+            return;
+        }
         this.removeTileEntity(x, y, z);
+
+        (this.updatingTileEntities ? this.pendingTileEntities : this.tileEntityList).add(entity);
+        LevelChunk chunk = this.getChunk(x >> 4, z >> 4);
+        if (chunk != null) {
+            chunk.setTileEntity(x & 15, y, z & 15, entity);
+        }
     }
 
-    @Redirect(
-        method = "removeTileEntity",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;getTileEntity(III)Lnet/minecraft/world/level/tile/entity/TileEntity;"
-        )
-    )
-    private TileEntity removeBlockEntityDontCreate(Level instance, int x, int y, int z) {
-        return this.ac$tryGetTileEntity(x, y, z, null);
+    /** Also takes the entity out of its chunk at once; see {@link #setTileEntity}. */
+    @Overwrite
+    public void removeTileEntity(int x, int y, int z) {
+        TileEntity entity = this.ac$tryGetTileEntity(x, y, z, null);
+        if (entity == null) {
+            return;
+        }
+
+        if (this.updatingTileEntities) {
+            // The tick takes removed entities off the list.
+            entity.setRemoved();
+        }
+        else {
+            this.tileEntityList.remove(entity);
+        }
+        this.getChunk(x >> 4, z >> 4).removeTileEntity(x & 15, y, z & 15);
     }
 
     @Overwrite
