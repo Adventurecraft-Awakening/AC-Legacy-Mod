@@ -53,6 +53,13 @@ queue is mostly the border updates (a guess; step 1 checks it).
   queues up to six one-block boxes, including the one its light came from; each changed block
   marks render chunks dirty on its own.
 - **Overflow.** A big enough change drops all pending light.
+- **Temporary light leaks into finished chunks.** A light-pending chunk's sky light is computed
+  before decoration, so it is brighter than final under the trees that decoration adds later.
+  `LightUpdate.update` reads neighbours across chunk borders without checking the pending
+  state, so an update on a finished chunk's border column can copy that value across. The
+  finish's border pass only raises light (it assumes neither side holds light from the other),
+  so the error stays on both sides. Plausible from reading the code, and rare (it needs an
+  update on a border next to a pending chunk); not reproduced.
 - **Edits and new chunks disagreed** on light through non-air blocks while
   `updateLightIfOtherThan` took the min. Fixed by "Take the larger of light and emission in
   updateLightIfOtherThan". Open: AC maps' stored light near water, glass and leaves may differ
@@ -89,6 +96,19 @@ queue is mostly the border updates (a guess; step 1 checks it).
      both use it.
    - Behaviour change: light-pending neighbours no longer get temporary light from a finished
      chunk (the `LightUpdate` path wrote into them); their own finish recomputes them anyway.
+   - **Pending chunks read as dark.** A neighbour read that lands in a light-pending chunk
+     counts as 0, for both layers, including the read of the block below (`y - 1`). The
+     window already leaves pending chunks out, so this is the empty slot. Writes into a pending
+     chunk may stay in any path that has them, since the finish recomputes the chunk. The rule
+     restores the invariant "a finished chunk never holds light derived from a pending one",
+     which the finish's border pass ("can only rise") relies on; without it the pass is wrong
+     (see "Temporary light leaks" above). Only a read that crosses a chunk edge (x or z at 0 or
+     15) can land in another chunk, so only those pay for the check and the hot path inside a
+     chunk is unchanged. Build it into this queue's neighbour read rather than patching
+     `LightUpdate`: until step 4 replaces that path, edits and queued boxes still leak.
+   - Measure the rule: add a counter of edge reads that hit a pending chunk to the light update
+     diagnostics (not part of these PRs; its `LS:` line), and run `/lightcheck` below before
+     and after, looking at differing blocks next to recently finished chunks.
    - Measure: JFR as in the relight plan; `LightUpdate.update` should mostly vanish, and the
      new pass should cost much less (guess: a fifth). Add a `/lightcheck` command (~50 lines,
      kept for steps 3–4): relight the 3×3 chunks around the player into copies (column sky
@@ -134,6 +154,20 @@ queue is mostly the border updates (a guess; step 1 checks it).
    thread). Each section keeps a light array that one writer updates and a published copy that
    readers use, swapped when a batch is done. The final relight off the main thread doesn't
    need this: it computes into fresh arrays and copies them in on the main thread.
+6. **Player torch as a flood fill (~80 lines, after step 2).** `AC_PlayerTorch.markBlocksDirty`
+   fills its 31³ cache by distance from the torch plus 1.5 times each block's opacity, so the
+   light goes through walls and a made-up falloff hides it (its TODO). Spread the torch with step
+   2's brightening pass into that cache instead: it loses `max(1, opacity)` per block like world
+   light and stops at walls, and the 1.5 factor goes.
+   - Keep the light moving smoothly within a block: seed the blocks around the torch with
+     fractional values from its exact position. It doesn't have to match today's light exactly.
+   - Mark only the sections the fill lit above the world's light (each lit block's ±1
+     neighbourhood, as `tileChanged` does), plus, after a move, the sections lit at the previous
+     position (today one `setTilesDirty` over the old box). That replaces up to ~30k
+     `sendTileUpdated` calls per move with at most ~64 section marks.
+   - Check: walk and fly (speed 20) with a torch along a wall, in a cave and at negative
+     coordinates; no light through walls and no bright patches left behind. JFR share of
+     `markBlocksDirty` before and after.
 
 ## Things to keep working
 
@@ -141,12 +175,14 @@ queue is mostly the border updates (a guess; step 1 checks it).
   redstone-power blocks). A bulb toggles by setting air and back (`AC_BlockLightBulb`), and its
   GUI sets the same id with new metadata; both reach `setTileAndData`.
 - `ExBlock.neighborLit` blocks render with their neighbours' light, and the player torch
-  (`AC_PlayerTorch`) is added at render time; neither is stored.
+  (`AC_PlayerTorch`) is added at render time; neither is stored (step 6 changes how the torch is
+  computed, not that).
 - Dimensions without sky (`hasCeiling`) skip the sky layer.
 - Saves: the light arrays keep their format. Light changes bump `lightHash` (the mesh cache key)
   and don't mark chunks unsaved, as today.
 - `ac$finishLight`, the pending-light state and the border check on load. Light-pending chunks
-  stay out of every window.
+  stay out of every window, and read as dark from the finished chunks beside them: a finished
+  chunk never holds light derived from a pending one.
 
 ## Depends on, conflicts with
 
@@ -163,6 +199,8 @@ queue is mostly the border updates (a guess; step 1 checks it).
   in a cave roof (the stale-light case); fill a lake with blocks; a torch next to glass and
   under water; toggle a light bulb with a trigger; TNT in a lit cave; a large AC map-editing
   fill. After each, `/lightcheck` should report 0 differing blocks (from step 3 on; before that
-  only after the border cases).
+  only after the border cases). Also fly into new terrain and run it next to the chunks that
+  finished lately: it should stay 0 with the pending-as-dark rule, and the rule's counter
+  shows how often the reads it covers happen.
 - JFR as in the relight plan: main-thread share of light work while flying and while editing,
   allocation, and `L:` staying low.
