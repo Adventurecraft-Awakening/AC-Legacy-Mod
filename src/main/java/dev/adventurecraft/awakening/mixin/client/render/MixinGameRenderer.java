@@ -34,6 +34,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.ChunkCache;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.AABB;
@@ -284,6 +285,24 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             ((ExMinecraft) this.mc).updateStoreGUI();
             storeGUI.render(var16, var17, var1);
         }
+    }
+
+    /**
+     * Centres the chunk cache where the sections to build are picked: at the camera entity, not between
+     * its last two positions as vanilla does. For a tick after a far teleport the chunks around the
+     * entity didn't fit in the cache, and the nearest sections were built from its empty chunk and
+     * stayed holes.
+     */
+    @Redirect(
+        method = "render(FJ)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/level/chunk/ChunkCache;centerOn(II)V"
+        )
+    )
+    private void centerChunksOnCamera(ChunkCache cache, int x, int z) {
+        Mob camera = this.mc.cameraEntity;
+        cache.centerOn(Mth.floor(camera.x) >> 4, Mth.floor(camera.z) >> 4);
     }
 
     @Inject(
