@@ -1747,8 +1747,15 @@ public abstract class MixinMinecraft implements ExMinecraft {
     @Override
     public void saveMapUsed(String worldName, String mapName) {
         File worldFolder = this.getWorldFolder(worldName);
+        if (worldFolder.mkdirs()) {
+            try {
+                AC_ChatScreen.deleteSaveHistory(worldFolder);
+            }
+            catch (IOException ex) {
+                ACMod.LOGGER.error("Failed to delete the chat history of an earlier save.", ex);
+            }
+        }
         try {
-            worldFolder.mkdirs();
             File mapNameFile = new File(worldFolder, "map.txt");
             mapNameFile.delete();
             mapNameFile.createNewFile();

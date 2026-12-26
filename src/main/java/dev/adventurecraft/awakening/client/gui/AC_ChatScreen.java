@@ -31,6 +31,7 @@ import org.mozilla.javascript.ast.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.*;
@@ -84,9 +85,18 @@ public class AC_ChatScreen extends Screen {
         if (dir == null) {
             return null;
         }
+        return getHistoryFile(saveDir != null ? "saves" : "maps", dir);
+    }
+
+    private static Path getHistoryFile(String kind, File dir) {
         // Not in the save or map itself, so that sharing one doesn't share what was typed in it.
-        return Minecraft.getWorkingDirectory().toPath()
-            .resolve("chat_history", saveDir != null ? "saves" : "maps", dir.getName() + ".txt");
+        return Minecraft.getWorkingDirectory().toPath().resolve("chat_history", kind, dir.getName() + ".txt");
+    }
+
+    /** Deletes the history of a save, for a new save that gets the folder name of a deleted one. */
+    public static void deleteSaveHistory(File saveDir)
+        throws IOException {
+        Files.deleteIfExists(getHistoryFile("saves", saveDir));
     }
 
     public @Override void init() {
