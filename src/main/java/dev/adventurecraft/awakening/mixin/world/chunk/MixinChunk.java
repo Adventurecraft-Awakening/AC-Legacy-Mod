@@ -211,10 +211,8 @@ public abstract class MixinChunk implements ExChunk {
     @Override
     public void ac$finishLight() {
         this.lightPending = false;
-        // Saves the finished light and clears the pending flag on disk. The heightmap needs no
-        // recalculation: generation computed it and setTileAndData kept it up to date since.
-        this.markUnsaved();
-
+        // The heightmap needs no recalculation: generation computed it and setTileAndData kept it
+        // up to date since.
         this.ac$relight();
         int bx = this.x << 4;
         int bz = this.z << 4;
@@ -247,6 +245,8 @@ public abstract class MixinChunk implements ExChunk {
         }
         ((ExDataLayer) this.blockLight).ac$setFlat(scratch[1]);
         this.updateLightHash();
+        // Or the new light, and a pending flag cleared by ac$finishLight, would be lost on reload.
+        this.markUnsaved();
     }
 
     @Override
