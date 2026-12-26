@@ -6,6 +6,6 @@ import javax.annotation.Nullable;
 
 public interface ExTileEntityTile {
 
-    /** The type of tile entity the tile makes, or null if something else makes it, as for moving pistons. */
-    @Nullable Class<? extends TileEntity> ac$tileEntityType();
+    /** Makes the tile entity that this tile saved as {@code id}, or returns null if the id is another tile's. */
+    @Nullable TileEntity ac$newTileEntity(String id);
 }

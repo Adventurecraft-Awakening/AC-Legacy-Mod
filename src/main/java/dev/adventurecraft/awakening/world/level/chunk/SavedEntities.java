@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.world.level.chunk;
 
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.world.level.tile.ExTileEntityTile;
-import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMusic;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
@@ -11,7 +10,6 @@ import net.minecraft.world.entity.EntityIO;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.tile.Tile;
-import net.minecraft.world.level.tile.entity.MusicTileEntity;
 import net.minecraft.world.level.tile.entity.TileEntity;
 
 import java.util.ArrayList;
@@ -107,22 +105,20 @@ public final class SavedEntities {
      * entity to the type they make.
      */
     private static TileEntity loadTileEntity(CompoundTag tag, LevelChunk chunk) throws ReflectiveOperationException {
-        var type = (Class<?>) TileEntity.idClassMap.get(tag.getString("id"));
+        String id = tag.getString("id");
+        var type = (Class<?>) TileEntity.idClassMap.get(id);
         if (type == null) {
             throw new IllegalArgumentException("Unknown tile entity id");
         }
 
         Tile tile = Tile.tiles[chunk.getTile(tag.getInt("x") & 15, tag.getInt("y"), tag.getInt("z") & 15)];
-        Class<?> tileType = tile instanceof ExTileEntityTile entityTile ? entityTile.ac$tileEntityType() : null;
-        if (type == AC_TileEntityMusic.class && tileType == MusicTileEntity.class) {
-            // Vanilla's id for note blocks, "Music", is that of AC's music block here.
-            type = tileType;
-        }
-        if (tileType != null && !tileType.isAssignableFrom(type)) {
+        // The chunk drops the entity of a tile that has none, and logs it.
+        TileEntity entity = tile instanceof ExTileEntityTile entityTile
+            ? entityTile.ac$newTileEntity(id)
+            : (TileEntity) type.getConstructor().newInstance();
+        if (entity == null) {
             throw new IllegalArgumentException("The tile there is another one: " + tile.getName() + " (#" + tile.id + ")");
         }
-
-        var entity = (TileEntity) type.getConstructor().newInstance();
         entity.level = chunk.level;
         entity.load(tag);
         return entity;
