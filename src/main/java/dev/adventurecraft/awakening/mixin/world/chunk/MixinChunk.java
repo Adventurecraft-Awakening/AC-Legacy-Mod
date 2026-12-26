@@ -17,6 +17,7 @@ import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
 import dev.adventurecraft.awakening.world.level.chunk.AirSections;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkLight;
+import dev.adventurecraft.awakening.world.level.chunk.SavedEntities;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.nbt.CompoundTag;
@@ -77,6 +78,7 @@ public abstract class MixinChunk implements ExChunk {
     @Unique private boolean lightPending;
     /** Bit {@code s} set while section {@code s} holds only air; see {@link #ac$findAirSections}. */
     @Unique private byte airSections;
+    @Unique private @Nullable SavedEntities savedEntities;
 
     @Shadow
     protected abstract void lightGaps(int x, int z);
@@ -119,6 +121,17 @@ public abstract class MixinChunk implements ExChunk {
             throw new IllegalArgumentException("a layer of " + size + " values; expected " + ExDataLayer.FLAT_BYTES * 2);
         }
         return ExDataLayer.createEmpty();
+    }
+
+    /** First, because {@code load} then adds the chunk's entities to the level. */
+    @Inject(
+        method = "load",
+        at = @At("HEAD")
+    )
+    private void buildSavedEntities(CallbackInfo ci) {
+        if (this.savedEntities != null) {
+            this.savedEntities.build((LevelChunk) (Object) this);
+        }
     }
 
     @Inject(
@@ -198,6 +211,16 @@ public abstract class MixinChunk implements ExChunk {
             ChunkLight.sky(this.blocks, this.heightMap, sky);
             ((ExDataLayer) this.skyLight).ac$setFlat(sky);
         }
+    }
+
+    @Override
+    public @Nullable SavedEntities ac$savedEntities() {
+        return this.savedEntities;
+    }
+
+    @Override
+    public void ac$setSavedEntities(SavedEntities entities) {
+        this.savedEntities = entities;
     }
 
     @Override

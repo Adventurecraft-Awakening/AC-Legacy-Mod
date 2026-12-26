@@ -62,7 +62,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     private boolean ignoreSpawnConditions = false;
 
     private boolean spawnStill = false;
-    Scriptable scope;
+    private Scriptable scope;
 
     public AC_TileEntityMobSpawner() {
         this.delay = 20;
@@ -81,7 +81,14 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.minSpawnVec = BlockPos.mutZero();
         this.maxSpawnVec = BlockPos.mutZero();
         this.delayLoadData = null;
-        this.scope = ((ExWorld) Minecraft.instance.level).getScript().getNewScope();
+    }
+
+    /** Created on first use: the level is not known in the constructor. */
+    private Scriptable getScope() {
+        if (this.scope == null) {
+            this.scope = ((ExWorld) this.level).getScript().getNewScope();
+        }
+        return this.scope;
     }
 
     public int getNumAlive() {
@@ -460,7 +467,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             this.delayLoadData = tag;
         }
 
-        exTag.findCompound("scope").ifPresent(c -> ScopeTag.loadScopeFromTag(this.scope, c));
+        exTag.findCompound("scope").ifPresent(c -> ScopeTag.loadScopeFromTag(this.getScope(), c));
     }
 
     @Override
@@ -504,7 +511,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             ++id;
         }
 
-        tag.putTag("scope", ScopeTag.getTagFromScope(this.scope));
+        tag.putTag("scope", ScopeTag.getTagFromScope(this.getScope()));
     }
 
     private void executeScript(String name) {
@@ -520,7 +527,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         }
 
         ((ExWorld) this.level).getScript().addObject("spawnedEntities", spawned);
-        ((ExWorld) this.level).getScriptHandler().runScript(name, this.scope);
+        ((ExWorld) this.level).getScriptHandler().runScript(name, this.getScope());
     }
 
     static {

@@ -42,6 +42,8 @@ accessible field net/minecraft/world/entity/Entity maxAirSupply I
 accessible method net/minecraft/world/entity/Entity setRot (FF)V
 
 accessible field net/minecraft/world/entity/EntityIO classIdMap Ljava/util/Map;
+accessible field net/minecraft/world/entity/EntityIO idClassMap Ljava/util/Map;
+accessible field net/minecraft/world/level/tile/entity/TileEntity idClassMap Ljava/util/Map;
 
 accessible field net/minecraft/world/level/pathfinder/Path length I # field_2690
 mutable field net/minecraft/world/level/pathfinder/Path length I # field_2690
