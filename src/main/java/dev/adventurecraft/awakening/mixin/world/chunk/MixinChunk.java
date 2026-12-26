@@ -461,13 +461,16 @@ public abstract class MixinChunk implements ExChunk {
         int newId = id & 0xff;
         this.blocks[x << 11 | z << 7 | y] = ExChunk.narrowByte(newId);
         this.clearAirSection(y, newId);
-        this.data.set(x, y, z, meta);
 
         int bX = (this.x << 4) + x;
         int bZ = (this.z << 4) + z;
         if (prevId != 0 && !this.level.isClientSide) {
+            // As in vanilla, the block already has its new id here but still its old metadata. Tiles that
+            // update their neighbours would remove themselves again and again if they still found their id.
+            // Levers, buttons, plates and piston heads read the old metadata to know which way they faced.
             ((ExBlock) Tile.tiles[prevId]).ac$onRemove(this.level, bX, y, bZ, dropItems);
         }
+        this.data.set(x, y, z, meta);
 
         int height = this.heightMap[z << 4 | x] & 0xff;
         if (this.lightPending) {
