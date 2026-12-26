@@ -9,8 +9,20 @@ import java.nio.ByteBuffer;
 
 public interface AC_LevelSource {
 
-    <E extends TileEntity> E ac$tryGetTileEntity(int x, int y, int z, @Nullable Class<E> type);
+    /**
+     * The block's tile entity as it is, or null if it has none or one of another type. Never changes
+     * the level, so code that only looks at or draws a block should use this one.
+     *
+     * @param type null for any type.
+     */
+    @Nullable <E extends TileEntity> E ac$tryGetTileEntity(int x, int y, int z, @Nullable Class<E> type);
 
+    /**
+     * The block's tile entity. If it has none or one of another type, a level first lets the tile make
+     * a new one. Null if the tile makes none, or one of another type.
+     *
+     * @param type null for any type.
+     */
     <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type);
 
     /**

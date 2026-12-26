@@ -33,7 +33,8 @@ public class AC_BlockRedstoneTrigger extends TileEntityTile implements AC_ITrigg
 
     @Override
     public int getTexture(LevelSource view, int x, int y, int z, int side) {
-        var entity = ((AC_LevelSource) view).ac$getTileEntity(x, y, z, AC_TileEntityRedstoneTrigger.class);
+        // The paste preview draws this tile where another one is, whose entity must stay.
+        var entity = ((AC_LevelSource) view).ac$tryGetTileEntity(x, y, z, AC_TileEntityRedstoneTrigger.class);
         if (entity != null) {
             return entity.isActivated ? this.tex : this.tex + 1;
         }

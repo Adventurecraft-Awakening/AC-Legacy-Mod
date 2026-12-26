@@ -284,7 +284,7 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
         }
 
         // Maps can hold a store block with another block's entity; there is no trade to show then.
-        TileEntity entity = this.mc.level.getTileEntity(hit.x, hit.y, hit.z);
+        TileEntity entity = ((ExWorld) this.mc.level).ac$tryGetTileEntity(hit.x, hit.y, hit.z, null);
         if (!(entity instanceof AC_TileEntityStore store)) {
             if (entity != null) {
                 this.reportStoreEntity(entity);

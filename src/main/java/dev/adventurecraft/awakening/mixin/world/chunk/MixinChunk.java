@@ -707,11 +707,11 @@ public abstract class MixinChunk implements ExChunk {
 
     public @Override <E extends TileEntity> E ac$tryGetTileEntity(int x, int y, int z, @Nullable Class<E> type) {
         var entity = this.ac$tileEntities().get(this.ac$tileEntityKey(x, y, z));
-        if (type == null) {
-            //noinspection unchecked
-            return (E) entity;
+        if (type != null && !type.isInstance(entity)) {
+            return null;
         }
-        return type.cast(entity);
+        //noinspection unchecked
+        return (E) entity;
     }
 
     public @Override <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type) {
@@ -733,7 +733,10 @@ public abstract class MixinChunk implements ExChunk {
 
             Tile.tiles[id].onPlace(this.level, eX, y, eZ);
             entity = map.get(key);
-            // Skip type check; assume tile always creates correct type.
+            if (type != null && !type.isInstance(entity)) {
+                // The caller expects another tile than the one that is here.
+                return null;
+            }
         }
 
         if (entity != null && entity.isRemoved()) {

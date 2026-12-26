@@ -271,11 +271,11 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
 
     public @Override <E extends TileEntity> E ac$tryGetTileEntity(int x, int y, int z, @Nullable Class<E> type) {
         var entity = this.getTileEntity(x, y, z);
-        if (type == null) {
-            //noinspection unchecked
-            return (E) entity;
+        if (type != null && !type.isInstance(entity)) {
+            return null;
         }
-        return type.cast(entity);
+        //noinspection unchecked
+        return (E) entity;
     }
 
     public @Override <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type) {

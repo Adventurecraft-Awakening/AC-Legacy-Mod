@@ -27,7 +27,6 @@ import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.RailTile;
 import net.minecraft.world.level.tile.Tile;
-import net.minecraft.world.level.tile.entity.TileEntity;
 import org.lwjgl.opengl.GL11;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -3173,11 +3172,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         float brightness = block.getBrightness(this.level, x, y, z);
         ts.color(brightness, brightness, brightness);
 
-        TileEntity entity = this.level.getTileEntity(x, y, z);
-        AC_TileEntityTree treeEntity = null;
-        if (entity instanceof AC_TileEntityTree tree) {
-            treeEntity = tree;
-        }
+        // The paste preview draws this tile where another one is, whose entity must stay.
+        var treeEntity = ((AC_LevelSource) this.level).ac$tryGetTileEntity(x, y, z, AC_TileEntityTree.class);
 
         int meta = this.level.getData(x, y, z);
         int texture = block.getTexture(Facing.DOWN, meta);
