@@ -102,7 +102,7 @@ public class AC_Blocks {
 
     public static void upgradeDoorMetadataTile(Level level, int x, int y, int z, int id) {
         if (Tile.tiles[id] instanceof AC_BlockLockedDoor door) {
-            door.upgradeSegmentData(level, x, y, z);
+            door.updateSegment(level, x, y, z);
         }
     }
 
