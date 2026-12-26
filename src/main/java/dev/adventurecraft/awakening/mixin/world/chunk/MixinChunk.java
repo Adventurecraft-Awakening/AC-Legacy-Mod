@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Mixin(LevelChunk.class)
 public abstract class MixinChunk implements ExChunk {
@@ -100,7 +101,8 @@ public abstract class MixinChunk implements ExChunk {
         at = @At("TAIL")
     )
     private void doInit(Level level, int x, int y, CallbackInfo ci) {
-        this.lightHash = level.random.nextInt();
+        // Chunks are constructed on IO and world generation workers too, and level.random is not thread-safe.
+        this.lightHash = ThreadLocalRandom.current().nextInt();
     }
 
     /** A new chunk's layers start as all 0 without allocating their flat arrays. */
