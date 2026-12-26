@@ -83,6 +83,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Unique private int failedBuilds;
     /** Automatic rebuilds after failed builds, per run of failures; a build that fails every time must not retry forever. */
     @Unique private static final int MAX_BUILD_RETRIES = 3;
+    @Unique private @Nullable RenderSectionTree.Box renderBox;
 
     @Shadow
     public abstract void setDirty();
@@ -127,6 +128,15 @@ public abstract class MixinClass_66 implements ExClass_66 {
         text.append(prefix).append(": ").append(millis).append(" ms\n");
     }
 
+    /** Deletes the section's meshes and marks every layer empty. */
+    @Unique
+    private void clearMeshes() {
+        this.occlusion_visible = true;
+        this.isVisibleFromPosition = false;
+        Arrays.fill(this.empty, true);
+        this.deleteBuffers();
+    }
+
     @Unique
     private void deleteBuffers() {
         for (List<ChunkMesh> list : this.meshLayers) {
@@ -147,6 +157,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
         at = @At("HEAD")
     )
     private void onReset(CallbackInfo ci) {
+        this.markEmptinessChanged();
         this.deleteBuffers();
         // Builds still in flight were made for the old position (or a deleted chunk).
         this.oldestAcceptedBuild = this.lastStartedBuild + 1;
@@ -199,9 +210,38 @@ public abstract class MixinClass_66 implements ExClass_66 {
         if (!this.dirty || this.level == null) {
             return;
         }
+        if (this.ac$buildIfAir()) {
+            return;
+        }
         this.ac$readWorldData(builder);
         this.ac$generateMesh(builder);
         this.ac$submitMesh(builder);
+    }
+
+    @Override
+    public boolean ac$buildIfAir() {
+        // Not loaded yet: the read loads it (and its neighbours, which may decorate into it).
+        if (!this.level.hasChunkAt(this.x, this.y, this.z)) {
+            return false;
+        }
+        var chunk = (ExChunk) this.level.getChunkAt(this.x, this.z);
+        if (!chunk.ac$isSectionAir(this.y >> 4)) {
+            return false;
+        }
+        chunk.updateLightHash();
+        this.ac$acceptBuild(this.ac$startBuild());
+        this.dirty = false;
+
+        // Air holds no tile entities, and no faces: every mesh of the section would be empty.
+        if (!this.tileEntitySet.isEmpty()) {
+            this.globalRenderableTileEntities.removeAll(this.tileEntitySet);
+            this.tileEntitySet.clear();
+        }
+        this.clearMeshes();
+        this.skyLit = false;
+        this.compiled = true;
+        this.markEmptinessChanged();
+        return true;
     }
 
     @Override
@@ -229,6 +269,11 @@ public abstract class MixinClass_66 implements ExClass_66 {
         oldEntitySet.addAll(this.tileEntitySet);
 
         builder.region.getTileEntities().forEach(entity -> {
+            // The region also holds the neighbours' entities in its margin; those are theirs to
+            // render, and the global list would hold them once per section otherwise.
+            if (!this.ac$holds(entity)) {
+                return;
+            }
             // TODO: optimize dispatcher check
             if (TileEntityRenderDispatcher.instance.hasTileEntityRenderer(entity)) {
                 if (this.tileEntitySet.add(entity)) {
@@ -250,6 +295,14 @@ public abstract class MixinClass_66 implements ExClass_66 {
         newEntitySet.clear();
         oldEntitySet.clear();
         printTime(builder, "Entity Copy");
+    }
+
+    /** Whether the entity is inside this section, not in the margin around it. */
+    @Unique
+    private boolean ac$holds(TileEntity entity) {
+        return entity.x >= this.x && entity.x < this.x + this.xs &&
+            entity.y >= this.y && entity.y < this.y + this.ys &&
+            entity.z >= this.z && entity.z < this.z + this.zs;
     }
 
     @Unique
@@ -280,11 +333,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
 
     @Unique
     public void ac$submitMesh(ChunkBuilder builder) {
-        this.occlusion_visible = true;
-        this.isVisibleFromPosition = false;
-        Arrays.fill(this.empty, true);
-
-        this.deleteBuffers();
+        this.clearMeshes();
 
         for (int layer = 0; layer < this.meshLayers.length; ++layer) {
             for (int texId = 0; texId < ChunkMesh.MAX_TEXTURES; ++texId) {
@@ -310,6 +359,7 @@ public abstract class MixinClass_66 implements ExClass_66 {
 
         this.skyLit = builder.region.touchedSky;
         this.compiled = true;
+        this.markEmptinessChanged();
 
         StringBuilder traceBuilder = builder.getTraceBuilder();
         if (traceBuilder != null) {
@@ -377,6 +427,32 @@ public abstract class MixinClass_66 implements ExClass_66 {
     @Override
     public boolean isInFrustrumFully() {
         return this.isInFrustrumFully;
+    }
+
+    @Override
+    public void ac$setInFrustumFully(boolean value) {
+        this.isInFrustrumFully = value;
+    }
+
+    @Override
+    public void ac$setRenderBox(@Nullable RenderSectionTree.Box box) {
+        this.renderBox = box;
+    }
+
+    /** A dirty section is culled even when empty (for its rebuild priority), so this counts too. */
+    @Inject(
+        method = "setDirty",
+        at = @At("HEAD")
+    )
+    private void onSetDirty(CallbackInfo ci) {
+        this.markEmptinessChanged();
+    }
+
+    @Unique
+    private void markEmptinessChanged() {
+        if (this.renderBox != null) {
+            this.renderBox.skipMaskStale = true;
+        }
     }
 
     public @Override @Nullable List<ChunkMesh> getRenderList(int layer) {

@@ -19,10 +19,6 @@ public interface ExGameOptions {
 
     GLMipMode ofMipmapMode();
 
-    boolean ofLoadFar();
-
-    int ofPreloadedChunks();
-
     int ofChunkRenderDistance();
 
     int ofChunkSimulationDistance();

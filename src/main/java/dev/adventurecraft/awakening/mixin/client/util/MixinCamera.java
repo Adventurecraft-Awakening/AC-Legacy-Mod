@@ -28,4 +28,39 @@ public abstract class MixinCamera implements ExCameraView {
     public boolean isBoundingBoxInFrustumFully(AABB var1) {
         return this.isBoxInFrustumFully(var1.x0, var1.y0, var1.z0, var1.x1, var1.y1, var1.z1);
     }
+
+    @Override
+    public int classifyBox(long minX, long minY, long minZ, long maxX, long maxY, long maxZ) {
+        return ((ExFrustum) this.frustum).classifyBox(
+            minX - this.xOff, minY - this.yOff, minZ - this.zOff,
+            maxX - this.xOff, maxY - this.yOff, maxZ - this.zOff
+        );
+    }
+
+    @Override
+    public boolean isBoxWithinDepth(long minX, long minY, long minZ, long maxX, long maxY, long maxZ, double depth) {
+        return ((ExFrustum) this.frustum).isBoxWithinDepth(
+            minX - this.xOff, minY - this.yOff, minZ - this.zOff,
+            maxX - this.xOff, maxY - this.yOff, maxZ - this.zOff,
+            depth
+        );
+    }
+
+    @Override
+    public boolean isBoxBeyondDepth(long minX, long minY, long minZ, long maxX, long maxY, long maxZ, double depth) {
+        return ((ExFrustum) this.frustum).isBoxBeyondDepth(
+            minX - this.xOff, minY - this.yOff, minZ - this.zOff,
+            maxX - this.xOff, maxY - this.yOff, maxZ - this.zOff,
+            depth
+        );
+    }
+
+    @Override
+    public boolean isBoundingBoxBeyondDepth(AABB box, double depth) {
+        return ((ExFrustum) this.frustum).isBoxBeyondDepth(
+            box.x0 - this.xOff, box.y0 - this.yOff, box.z0 - this.zOff,
+            box.x1 - this.xOff, box.y1 - this.yOff, box.z1 - this.zOff,
+            depth
+        );
+    }
 }

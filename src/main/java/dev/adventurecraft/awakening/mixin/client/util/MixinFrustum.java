@@ -81,4 +81,53 @@ public abstract class MixinFrustum implements ExFrustum {
         }
         return true;
     }
+
+    @Override
+    public int classifyBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        int result = INSIDE;
+        float[][] frustum = this.m_Frustum;
+        for (int i = 0; i < 6; ++i) {
+            float[] plane = frustum[i];
+            // The plane's value at the box's nearest and farthest corners.
+            double x0 = plane[0] * minX;
+            double x1 = plane[0] * maxX;
+            double y0 = plane[1] * minY;
+            double y1 = plane[1] * maxY;
+            double z0 = plane[2] * minZ;
+            double z1 = plane[2] * maxZ;
+            double max = plane[3] + Math.max(x0, x1) + Math.max(y0, y1) + Math.max(z0, z1);
+            if (max < 0.0) {
+                return OUTSIDE;
+            }
+            double min = plane[3] + Math.min(x0, x1) + Math.min(y0, y1) + Math.min(z0, z1);
+            if (min <= 0.0) {
+                result = PARTIAL;
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public boolean isBoxBeyondDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth) {
+        // Plane 5 is the near plane (clip column 3 + column 2), normalized: its value at a point is
+        // the point's eye depth minus the near distance. The box's nearest corner takes the
+        // smaller term on each axis.
+        float[] near = this.m_Frustum[5];
+        double nearest = near[3] +
+            Math.min(near[0] * minX, near[0] * maxX) +
+            Math.min(near[1] * minY, near[1] * maxY) +
+            Math.min(near[2] * minZ, near[2] * maxZ);
+        return nearest > depth;
+    }
+
+    @Override
+    public boolean isBoxWithinDepth(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double depth) {
+        // As isBoxBeyondDepth, with the farthest corner: the larger term on each axis.
+        float[] near = this.m_Frustum[5];
+        double farthest = near[3] +
+            Math.max(near[0] * minX, near[0] * maxX) +
+            Math.max(near[1] * minY, near[1] * maxY) +
+            Math.max(near[2] * minZ, near[2] * maxZ);
+        return farthest <= depth;
+    }
 }

@@ -14,7 +14,6 @@ public class GuiWorldSettingsOF extends GuiBaseSettingsOF {
     @Override
     public Option[] getOptions() {
         return new Option[]{
-            OptionOF.LOAD_FAR, OptionOF.PRELOADED_CHUNKS,
             OptionOF.CHUNK_UPDATES_DYNAMIC,
             OptionOF.AUTOSAVE_TICKS, OptionOF.TIME,
             OptionOF.WEATHER,

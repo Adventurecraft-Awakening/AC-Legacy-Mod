@@ -17,7 +17,7 @@ default 6 GiB heap at all.
 
 - `MixinChunkCache` stores chunks in a wrap-around array `chunksWide` × `chunksWide`, indexed
   by `x & mask`, `z & mask`. `resize()` makes it the next power of two of
-  `2 × ofChunkLoadDistance()` (load distance = max(render, simulation + preload) + border), so
+  `2 × ofChunkLoadDistance()` (load distance = render + border), so
   at render distance 64 it is 256 wide: about twice the width that is needed.
 - A chunk leaves the cache only in `putChunk`, when a different chunk lands in the same slot
   (`prevChunk.unload()`, `saveChunk`, `saveEntities`). Nothing else ever unloads. Moving away

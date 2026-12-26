@@ -9,8 +9,6 @@ public final class OptionOF {
     public static final Option FOG_START = ClassTinkerers.getEnum(Option.class, "FOG_START");
     public static final Option MIPMAP_LEVEL = ClassTinkerers.getEnum(Option.class, "MIPMAP_LEVEL");
     public static final Option MIPMAP_TYPE = ClassTinkerers.getEnum(Option.class, "MIPMAP_TYPE");
-    public static final Option LOAD_FAR = ClassTinkerers.getEnum(Option.class, "LOAD_FAR");
-    public static final Option PRELOADED_CHUNKS = ClassTinkerers.getEnum(Option.class, "PRELOADED_CHUNKS");
     public static final Option BRIGHTNESS = ClassTinkerers.getEnum(Option.class, "BRIGHTNESS");
     public static final Option CLOUDS = ClassTinkerers.getEnum(Option.class, "CLOUDS");
     public static final Option CLOUD_HEIGHT = ClassTinkerers.getEnum(Option.class, "CLOUD_HEIGHT");

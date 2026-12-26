@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.extension;
 
+import dev.adventurecraft.awakening.client.renderer.RenderSectionTree;
 import dev.adventurecraft.awakening.client.renderer.ChunkBuilder;
 import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
 import net.minecraft.client.renderer.Tesselator;
@@ -29,6 +30,13 @@ public interface ExClass_66 {
      */
     boolean ac$retryFailedBuild(int build);
 
+    /**
+     * If the section has been all air since its chunk was loaded, builds it as empty without
+     * reading or meshing it, clears {@code dirty} and returns true; else does nothing and returns
+     * false. An older build still in flight is dropped when it finishes. Main thread only.
+     */
+    boolean ac$buildIfAir();
+
     void ac$readWorldData(ChunkBuilder builder);
 
     void ac$generateMesh(ChunkBuilder builder);
@@ -48,6 +56,12 @@ public interface ExClass_66 {
     double visibleFromZ();
 
     boolean isInFrustrumFully();
+
+    /** Sets what {@code cull} would have, for a section whose box is wholly in the frustum. */
+    void ac$setInFrustumFully(boolean value);
+
+    /** The box holding this section, told when the section may have become empty or non-empty. */
+    void ac$setRenderBox(@Nullable RenderSectionTree.Box box);
 
     @Nullable
     List<ChunkMesh> getRenderList(int layer);

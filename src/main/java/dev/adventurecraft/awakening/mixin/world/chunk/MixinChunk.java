@@ -15,6 +15,7 @@ import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
 import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
+import dev.adventurecraft.awakening.world.level.chunk.AirSections;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkLight;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -73,6 +74,8 @@ public abstract class MixinChunk implements ExChunk {
      * with the chunk.
      */
     @Unique private boolean lightPending;
+    /** Bit {@code s} set while section {@code s} holds only air; see {@link #ac$findAirSections}. */
+    @Unique private byte airSections;
 
     @Shadow
     protected abstract void lightGaps(int x, int z);
@@ -457,6 +460,7 @@ public abstract class MixinChunk implements ExChunk {
 
         int newId = id & 0xff;
         this.blocks[x << 11 | z << 7 | y] = ExChunk.narrowByte(newId);
+        this.clearAirSection(y, newId);
         this.data.set(x, y, z, meta);
 
         int bX = (this.x << 4) + x;
@@ -549,6 +553,9 @@ public abstract class MixinChunk implements ExChunk {
                 System.arraycopy(chunkData, size, this.blocks, x << 11 | z << 7 | y0, y1 - y0);
                 size += y1 - y0;
             }
+        }
+        for (int y = y0; y < y1; y++) {
+            this.clearAirSection(y, -1);
         }
         this.recalcHeightmapOnly();
 
@@ -659,6 +666,7 @@ public abstract class MixinChunk implements ExChunk {
     @Override
     public boolean setBlockIDWithMetadataTemp(int x, int y, int z, int id, int meta) {
         this.blocks[x << 11 | z << 7 | y] = ExChunk.narrowByte(id);
+        this.clearAirSection(y, id & 0xff);
         this.data.set(x, y, z, meta);
         return true;
     }
@@ -803,6 +811,24 @@ public abstract class MixinChunk implements ExChunk {
         //hash = (7302013 * hash) + this.level.skyDarken * 1430287;
 
         return hash;
+    }
+
+    @Override
+    public void ac$findAirSections() {
+        this.airSections = (byte) AirSections.find(this.blocks);
+    }
+
+    @Override
+    public boolean ac$isSectionAir(int s) {
+        return (this.airSections & (1 << s)) != 0;
+    }
+
+    /** Clears the air flag of the section holding height {@code y}, unless {@code id} is air. */
+    @Unique
+    private void clearAirSection(int y, int id) {
+        if (id != 0) {
+            this.airSections &= (byte) ~(1 << (y >> 4));
+        }
     }
 
     @Override
