@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.extension.block.ExBlock;
+import dev.adventurecraft.awakening.layout.IntBox;
 import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -10,6 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -184,6 +186,20 @@ public final class AC_TriggerManager {
             }
         }
         return false;
+    }
+
+    /**
+     * Adds every trigger area that reaches into the box to {@code dst}. The areas are immutable, so
+     * the list can be handed to another thread, unlike this manager.
+     */
+    public void copyAreas(IntBox box, List<AC_TriggerArea> dst) {
+        for (var map : this.triggerAreas.values()) {
+            for (AC_TriggerArea area : map.values()) {
+                if (area.intersects(box)) {
+                    dst.add(area);
+                }
+            }
+        }
     }
 
     /**

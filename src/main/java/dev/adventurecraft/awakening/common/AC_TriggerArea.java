@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.layout.IntBox;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.util.HashCode;
 import dev.adventurecraft.awakening.world.BlockPos;
@@ -28,6 +29,13 @@ public final class AC_TriggerArea {
 
     public boolean isPointInside(IntVec3 vec) {
         return this.isPointInside(vec.x(), vec.y(), vec.z());
+    }
+
+    /** Whether any block of the area, whose max is inclusive, is in the box, whose end is exclusive. */
+    public boolean intersects(IntBox box) {
+        return this.min.x() < box.x1 && this.max.x() >= box.x0
+            && this.min.y() < box.y1 && this.max.y() >= box.y0
+            && this.min.z() < box.z1 && this.max.z() >= box.z0;
     }
 
     public @Override boolean equals(@Nullable Object o) {

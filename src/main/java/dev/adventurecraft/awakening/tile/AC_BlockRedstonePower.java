@@ -3,7 +3,7 @@ package dev.adventurecraft.awakening.tile;
 import java.util.Random;
 
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import net.minecraft.client.Minecraft;
+import dev.adventurecraft.awakening.world.AC_LevelSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
 import net.minecraft.world.level.material.Material;
@@ -25,7 +25,7 @@ public class AC_BlockRedstonePower extends Tile implements AC_ITriggerDebugBlock
     @Override
     public int getTexture(LevelSource var1, int var2, int var3, int var4, int var5) {
         if (var5 <= 1) {
-            if (((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(var2, var3, var4)) {
+            if (((AC_LevelSource) var1).ac$isTriggerActivated(var2, var3, var4)) {
                 return 185;
             }
             return 186;
@@ -83,7 +83,7 @@ public class AC_BlockRedstonePower extends Tile implements AC_ITriggerDebugBlock
 
     @Override
     public boolean getSignal(LevelSource var1, int var2, int var3, int var4, int var5) {
-        return ((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(var2, var3, var4);
+        return ((AC_LevelSource) var1).ac$isTriggerActivated(var2, var3, var4);
     }
 
     @Override
@@ -105,7 +105,7 @@ public class AC_BlockRedstonePower extends Tile implements AC_ITriggerDebugBlock
     @Override
     public int getBlockLightValue(LevelSource view, int x, int y, int z) {
         // TODO: isActivated is slow; find alternative
-        return ((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z) ? 14 : 0;
+        return ((AC_LevelSource) view).ac$isTriggerActivated(x, y, z) ? 14 : 0;
     }
 
     @Override

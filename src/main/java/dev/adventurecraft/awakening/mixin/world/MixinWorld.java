@@ -1799,6 +1799,11 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     }
 
     @Override
+    public boolean ac$isTriggerActivated(int x, int y, int z) {
+        return this.triggerManager.isActivated(x, y, z);
+    }
+
+    @Override
     public Script getScript() {
         return this.script;
     }

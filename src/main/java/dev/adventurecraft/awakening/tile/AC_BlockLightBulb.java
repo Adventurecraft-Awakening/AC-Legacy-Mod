@@ -2,8 +2,7 @@ package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.gui.AC_GuiLightBulb;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
-import net.minecraft.client.Minecraft;
+import dev.adventurecraft.awakening.world.AC_LevelSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
@@ -43,7 +42,7 @@ public class AC_BlockLightBulb extends Tile implements AC_ITriggerDebugBlock {
 
     @Override
     public int getBlockLightValue(LevelSource view, int x, int y, int z) {
-        if (((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z)) {
+        if (((AC_LevelSource) view).ac$isTriggerActivated(x, y, z)) {
             return 0;
         }
         return view.getData(x, y, z);

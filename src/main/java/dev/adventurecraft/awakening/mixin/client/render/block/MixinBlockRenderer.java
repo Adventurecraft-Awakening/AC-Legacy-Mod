@@ -13,8 +13,8 @@ import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.block.ExGrassBlock;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.block.ExBlockRenderer;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.Xoshiro128PP;
+import dev.adventurecraft.awakening.world.AC_LevelSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockShapes;
 import net.minecraft.client.renderer.Tesselator;
@@ -1103,8 +1103,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
     private @Unique boolean tesselateRedstonePower(Tile block, int x, int y, int z) {
         boolean hasFaces = this.tesselateBlockInWorld(block, x, y, z);
         // TODO: Change torch tile data on activation instead to rerender,
-        //       which will get rid of this hacky level access.
-        if (((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z)) {
+        //       which will get rid of this trigger lookup.
+        if (((AC_LevelSource) this.level).ac$isTriggerActivated(x, y, z)) {
             this.tesselator().color(1.0F, 1.0F, 1.0F);
             this.fixedTexture = 99;
         }

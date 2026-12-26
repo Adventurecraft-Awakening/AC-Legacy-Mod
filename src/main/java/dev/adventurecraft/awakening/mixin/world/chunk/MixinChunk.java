@@ -733,6 +733,10 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
+    public @Override boolean ac$isTriggerActivated(int x, int y, int z) {
+        return ((ExWorld) this.level).ac$isTriggerActivated((this.x << 4) + x, y, (this.z << 4) + z);
+    }
+
     public @Override void getTileColumn(ByteBuffer buffer, int x, int y0, int z, int y1) {
         // Fill the entire requested range with values; out of bounds is zero.
         if (y0 < 0) {
