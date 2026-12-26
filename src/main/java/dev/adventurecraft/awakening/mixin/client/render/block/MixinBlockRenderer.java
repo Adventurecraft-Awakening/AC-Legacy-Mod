@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.mixin.client.render.block;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
+import dev.adventurecraft.awakening.tile.AC_BlockHalfStep;
 import dev.adventurecraft.awakening.tile.AC_BlockOverlay;
 import dev.adventurecraft.awakening.tile.AC_BlockShapes;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
@@ -1038,7 +1039,10 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
 
         // Use renderShape checks first; they are faster than method calls.
         // Trapdoors, buttons and pressure plates have the BLOCK render shape, but not a cube's bounds.
-        if (renderShape == BlockShapes.LIQUID || block.isCubeShaped()) {
+        // Tables, chairs and AC half steps count as cubes, but change their shape while drawn.
+        boolean changesShape = renderShape == AC_BlockShapes.TABLE || renderShape == AC_BlockShapes.CHAIR ||
+            block instanceof AC_BlockHalfStep;
+        if (renderShape == BlockShapes.LIQUID || (block.isCubeShaped() && !changesShape)) {
             // Anything that is cube-shaped should not change shape.
             // Liquids don't change shape; their height is calculated in tessellation.
         }
@@ -3074,6 +3078,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
     }
 
     public @Unique boolean renderTable(Tile block, int x, int y, int z) {
+        // The top. Set here: the shape copied from the shared tile may be an inventory render's box.
+        block.setShape(0.0F, 14.0F / 16.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         boolean renderAny = this.tesselateBlockInWorld(block, x, y, z);
         boolean renderFront = this.level.getTile(x, y, z + 1) != AC_Blocks.tableBlocks.id;
         boolean renderBack = this.level.getTile(x, y, z - 1) != AC_Blocks.tableBlocks.id;
@@ -3100,11 +3106,12 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
             renderAny |= this.tesselateBlockInWorld(block, x, y, z);
         }
 
-        block.setShape(0.0F, 14.0F / 16.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         return renderAny;
     }
 
     public @Unique boolean renderChair(Tile block, int x, int y, int z) {
+        // The seat. Set here: the shape copied from the shared tile may be an inventory render's box.
+        block.setShape(2.0F / 16.0F, 0.5F, 2.0F / 16.0F, 14.0F / 16.0F, 10.0F / 16.0F, 14.0F / 16.0F);
         boolean renderAny = this.tesselateBlockInWorld(block, x, y, z);
         int meta = this.level.getData(x, y, z) % 4;
         renderAny |= switch (meta) {
@@ -3137,9 +3144,6 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
 
         block.setShape(2.0F / 16.0F, 0.0F, 12.0F / 16.0F, 0.25F, 0.5F, 14.0F / 16.0F);
         renderAny |= this.tesselateBlockInWorld(block, x, y, z);
-
-        // TODO: this doesn't look needed
-        block.setShape(2.0F / 16.0F, 0.5F, 2.0F / 16.0F, 14.0F / 16.0F, 10.0F / 16.0F, 14.0F / 16.0F);
 
         return renderAny;
     }
