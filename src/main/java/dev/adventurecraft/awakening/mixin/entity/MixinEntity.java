@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.mixin.entity;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.adventurecraft.awakening.entity.EntityStep;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExEntityRegistry;
 import dev.adventurecraft.awakening.extension.nbt.ExListTag;
@@ -23,6 +24,7 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -247,6 +249,21 @@ public abstract class MixinEntity implements ExEntity {
                 this.collisionZ = 0;
             }
         }
+    }
+
+    @ModifyVariable(
+        method = "move",
+        at = @At(value = "STORE"),
+        index = 28
+    )
+    private double limitStepOffset(
+        double offset,
+        @Local(ordinal = 0) AABB start,
+        @Local(ordinal = 1) AABB withoutStep
+    ) {
+        // The lower of the two is the ground: a fall lands on it, and a jump starts from it.
+        double ground = Math.min(start.y0, withoutStep.y0);
+        return EntityStep.limitOffset(offset, this.bb.y0 - ground);
     }
 
     @Redirect(
