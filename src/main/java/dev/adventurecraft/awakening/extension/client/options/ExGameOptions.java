@@ -114,4 +114,11 @@ public interface ExGameOptions {
     boolean getAllowJavaInScript();
 
     float getChatWidth();
+
+    void setGuiHiddenByScript(boolean hidden);
+
+    void setThirdPersonByScript(boolean thirdPerson);
+
+    /** Turns off what scripts of the map being left turned on, but not what the player did. */
+    void resetScriptView();
 }

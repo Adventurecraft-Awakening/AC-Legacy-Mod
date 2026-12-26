@@ -1,17 +1,13 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
+import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.ScreenSizeCalculator;
 
 @SuppressWarnings("unused")
 public class ScriptUI {
-
-    // Whether a script turned these on, rather than the player with F1 or F5.
-    private static boolean guiHiddenByScript;
-    private static boolean thirdPersonByScript;
 
     Minecraft mc = Minecraft.instance;
 
@@ -38,8 +34,7 @@ public class ScriptUI {
     }
 
     public void setGUIHidden(boolean var1) {
-        this.mc.options.hideGui = var1;
-        guiHiddenByScript = var1;
+        ((ExGameOptions) this.mc.options).setGuiHiddenByScript(var1);
     }
 
     public boolean getThirdPerson() {
@@ -47,16 +42,7 @@ public class ScriptUI {
     }
 
     public void setThirdPerson(boolean var1) {
-        this.mc.options.thirdPersonView = var1;
-        thirdPersonByScript = var1;
-    }
-
-    /** Turns off what scripts of the map being left turned on, but not what the player did. */
-    public static void resetOnMapExit(Options options) {
-        options.hideGui &= !guiHiddenByScript;
-        options.thirdPersonView &= !thirdPersonByScript;
-        guiHiddenByScript = false;
-        thirdPersonByScript = false;
+        ((ExGameOptions) this.mc.options).setThirdPersonByScript(var1);
     }
 
     public boolean getFancyGraphics() {
