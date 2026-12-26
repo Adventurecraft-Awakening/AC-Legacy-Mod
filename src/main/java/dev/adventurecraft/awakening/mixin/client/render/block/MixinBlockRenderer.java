@@ -1037,7 +1037,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         }
 
         // Use renderShape checks first; they are faster than method calls.
-        if (renderShape == BlockShapes.BLOCK || renderShape == BlockShapes.LIQUID || block.isCubeShaped()) {
+        // Trapdoors, buttons and pressure plates have the BLOCK render shape, but not a cube's bounds.
+        if (renderShape == BlockShapes.LIQUID || block.isCubeShaped()) {
             // Anything that is cube-shaped should not change shape.
             // Liquids don't change shape; their height is calculated in tessellation.
         }
