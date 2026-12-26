@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.client.gui;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -36,7 +37,8 @@ public final class ChatHistory {
         if (this.file == null || !Files.exists(this.file)) {
             return;
         }
-        List<String> saved = Files.readAllLines(this.file);
+        // Not readAllLines: it throws on anything that is not UTF-8, such as an edit saved in another encoding.
+        List<String> saved = new String(Files.readAllBytes(this.file), StandardCharsets.UTF_8).lines().toList();
         List<String> newest = saved.subList(Math.max(0, saved.size() - this.limit), saved.size());
         this.lines.clear();
         for (String line : newest) {

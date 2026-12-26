@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -131,5 +132,16 @@ class ChatHistoryTest {
         Path file = dir.resolve("chat_history.txt");
         Files.write(file, List.of("C:\\queue"));
         assertEquals("C:\\queue", open(2, file).older(""));
+    }
+
+    @Test
+    void recallsTheOtherLinesOfAFileThatIsNotUtf8(@TempDir Path dir)
+        throws IOException {
+        Path file = dir.resolve("chat_history.txt");
+        Files.write(file, List.of("/a", "é", "/b"), StandardCharsets.ISO_8859_1);
+        var history = open(10, file);
+        assertEquals("/b", history.older(""));
+        assertEquals("\uFFFD", history.older(""));
+        assertEquals("/a", history.older(""));
     }
 }
