@@ -382,13 +382,10 @@ public abstract class MixinChunk implements ExChunk {
 
     @Unique
     private void upgradeFromVersion0() {
-        for (int x = 0; x < 16; x++) {
-            for (int z = 0; z < 16; z++) {
-                for (int y = 0; y < 16; y++) {
-                    int id = this.getTile(x, y, z);
-                    AC_Blocks.upgradeDoorMetadataTile(this.level, x, y, z, id);
-                }
-            }
+        for (int i = 0; i < this.blocks.length; i++) {
+            int x = (this.x << 4) + (i >> 11);
+            int z = (this.z << 4) + (i >> 7 & 15);
+            AC_Blocks.upgradeDoorMetadataTile(this.level, x, i & 127, z, ExChunk.widenByte(this.blocks[i]));
         }
     }
 
