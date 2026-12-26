@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.mixin.client.render;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.options.Config;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStore;
@@ -11,7 +10,6 @@ import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.ExGameRenderer;
 import dev.adventurecraft.awakening.extension.client.render.ExHeldItemRenderer;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
-import dev.adventurecraft.awakening.extension.entity.ExBlockEntity;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.player.ExPlayerEntity;
 import dev.adventurecraft.awakening.extension.inventory.ExPlayerInventory;
@@ -39,7 +37,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkCache;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
-import net.minecraft.world.level.tile.entity.TileEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.HitType;
@@ -56,7 +53,6 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.lang.ref.WeakReference;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,9 +79,6 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
     @Unique private boolean zoomMode = false;
 
     @Unique private ItemInHandRenderer offHandItemRenderer;
-
-    /** The last entity reported by {@link #reportStoreEntity}. Weak, to not keep its level alive. */
-    @Unique private WeakReference<TileEntity> reportedStoreEntity = new WeakReference<>(null);
 
     @Shadow
     protected abstract FloatBuffer getBuffer(float f, float g, float h, float i);
@@ -283,12 +276,9 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             return;
         }
 
-        // Maps can hold a store block with another block's entity; there is no trade to show then.
-        TileEntity entity = ((ExWorld) this.mc.level).ac$tryGetTileEntity(hit.x, hit.y, hit.z, null);
-        if (!(entity instanceof AC_TileEntityStore store)) {
-            if (entity != null) {
-                this.reportStoreEntity(entity);
-            }
+        // Maps can hold a store block without a store's entity; there is no trade to show then.
+        var store = ((ExWorld) this.mc.level).ac$tryGetTileEntity(hit.x, hit.y, hit.z, AC_TileEntityStore.class);
+        if (store == null) {
             return;
         }
 
@@ -300,18 +290,6 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             ((ExMinecraft) this.mc).updateStoreGUI();
             storeGUI.render(var16, var17, var1);
         }
-    }
-
-    /** Logs a store's wrong entity once, not every frame that the store is looked at. */
-    @Unique
-    private void reportStoreEntity(TileEntity entity) {
-        if (this.reportedStoreEntity.refersTo(entity)) {
-            return;
-        }
-        this.reportedStoreEntity = new WeakReference<>(entity);
-        ACMod.LOGGER.error(
-            "Store at XYZ {} {} {} has the entity of another block ({}).",
-            entity.x, entity.y, entity.z, ((ExBlockEntity) entity).getClassName());
     }
 
     /**
