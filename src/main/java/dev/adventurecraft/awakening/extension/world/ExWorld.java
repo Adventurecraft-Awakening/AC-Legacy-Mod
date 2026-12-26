@@ -16,6 +16,7 @@ import net.minecraft.world.level.dimension.Dimension;
 import net.minecraft.world.level.storage.LevelIO;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Scriptable;
 
 import java.io.File;
@@ -115,6 +116,9 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
     void resetCoordOrder();
 
     File getLevelDir();
+
+    /** The save's folder, or null on a server or without a save. */
+    @Nullable File getSaveDir();
 
     String[] getScriptFiles();
 

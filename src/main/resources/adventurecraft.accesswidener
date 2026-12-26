@@ -33,6 +33,7 @@ accessible field net/minecraft/world/level/Level saveInterval I
 accessible field net/minecraft/world/level/Level chunkSource Lnet/minecraft/world/level/chunk/ChunkSource;
 accessible field net/minecraft/world/level/Level levelData Lnet/minecraft/world/level/storage/LevelData;
 accessible method net/minecraft/world/level/Level tileUpdated (IIII)V
+accessible method net/minecraft/world/level/storage/LevelStorage getFolder ()Ljava/io/File;
 
 accessible field net/minecraft/world/entity/Entity ENTITY_COUNTER I # field_1590
 accessible field net/minecraft/world/entity/Entity nextStep I

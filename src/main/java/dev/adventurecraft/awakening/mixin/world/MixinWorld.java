@@ -56,6 +56,7 @@ import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.storage.DimensionDataStorage;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelIO;
+import net.minecraft.world.level.storage.LevelStorage;
 import net.minecraft.world.level.storage.McRegionLevelStorageSource;
 import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.Tile;
@@ -64,6 +65,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.NotImplementedException;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Scriptable;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
@@ -1749,6 +1751,11 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     @Override
     public File getLevelDir() {
         return this.levelDir;
+    }
+
+    @Override
+    public @Nullable File getSaveDir() {
+        return this.levelIo instanceof LevelStorage storage ? storage.getFolder() : null;
     }
 
     @Override

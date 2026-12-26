@@ -2,34 +2,89 @@ package dev.adventurecraft.awakening.client.gui;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The lines the player submitted in chat, and the position while stepping through them.
- * Never written to disk, since lines can hold private messages.
+ * With a file, each new line is added to its end as UTF-8, with line breaks and backslashes escaped.
  */
 public final class ChatHistory {
 
     private final int limit;
+    private final @Nullable Path file;
     private final ArrayList<String> lines = new ArrayList<>();
 
     /** The line shown; the size of the list stands for the draft. */
     private int index;
     private String draft = "";
 
-    public ChatHistory(int limit) {
+    /** @param file where to keep the lines, or null to keep them only in memory */
+    public ChatHistory(int limit, @Nullable Path file) {
         this.limit = limit;
+        this.file = file;
     }
 
-    /** Stores a submitted line, unless it is blank or repeats the last one, and starts over from the newest. */
-    public void add(String line) {
-        if (!line.isBlank() && (this.lines.isEmpty() || !this.lines.getLast().equals(line))) {
+    /** Reads the newest lines of the file, if there is one, and cuts it down to them if it has more. */
+    public void load()
+        throws IOException {
+        if (this.file == null || !Files.exists(this.file)) {
+            return;
+        }
+        List<String> saved = Files.readAllLines(this.file);
+        List<String> newest = saved.subList(Math.max(0, saved.size() - this.limit), saved.size());
+        this.lines.clear();
+        for (String line : newest) {
+            this.lines.add(unescape(line));
+        }
+        this.rewind();
+
+        if (newest.size() < saved.size()) {
+            Path temp = this.file.resolveSibling(this.file.getFileName() + ".tmp");
+            Files.write(temp, newest);
+            Files.move(temp, this.file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /**
+     * Stores a submitted line, unless it is blank or repeats the last one, and starts over from the newest.
+     *
+     * @throws IOException if the line could not be written to the file; it can still be recalled
+     */
+    public void add(String line)
+        throws IOException {
+        boolean isNew = !line.isBlank() && (this.lines.isEmpty() || !this.lines.getLast().equals(line));
+        if (isNew) {
             if (this.lines.size() >= this.limit) {
                 this.lines.removeFirst();
             }
             this.lines.add(line);
         }
         this.rewind();
+
+        if (isNew && this.file != null) {
+            Files.createDirectories(this.file.toAbsolutePath().getParent());
+            Files.write(this.file, List.of(escape(line)), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+    }
+
+    private static String escape(String line) {
+        return line.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r");
+    }
+
+    private static String unescape(String line) {
+        try {
+            return line.translateEscapes();
+        }
+        catch (IllegalArgumentException ex) {
+            // Not written by escape, so someone edited the file. Take the line as it is.
+            return line;
+        }
     }
 
     /** Goes back to an empty draft, after the newest line. */

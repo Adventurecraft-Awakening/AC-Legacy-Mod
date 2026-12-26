@@ -4,6 +4,7 @@ import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.common.ServerCommandSource;
 import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
@@ -18,14 +19,19 @@ import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.StringUtil;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 import org.mozilla.javascript.*;
 import org.mozilla.javascript.ast.*;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -36,10 +42,14 @@ public class AC_ChatScreen extends Screen {
 
     public static final String JS_PROMPT = ""; // TODO: change to "$" ???
 
-    /** Shared by all chat screens until the game closes. */
-    private static final ChatHistory HISTORY = new ChatHistory(100);
+    private static final int HISTORY_LIMIT = 1000;
+
+    /** Kept until the game closes, but never written to disk: chat on servers can hold passwords. */
+    private static final ChatHistory SERVER_HISTORY = new ChatHistory(HISTORY_LIMIT, null);
 
     protected final LocalPlayer player;
+
+    private final ChatHistory history;
 
     protected AC_EditBox messageBox;
 
@@ -47,7 +57,36 @@ public class AC_ChatScreen extends Screen {
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
-        HISTORY.rewind();
+        this.history = openHistory(player.level);
+    }
+
+    private static ChatHistory openHistory(Level level) {
+        Path file = getHistoryFile((ExWorld) level);
+        if (file == null) {
+            SERVER_HISTORY.rewind();
+            return SERVER_HISTORY;
+        }
+
+        var history = new ChatHistory(HISTORY_LIMIT, file);
+        try {
+            history.load();
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to load chat history \"{}\".", file, ex);
+        }
+        return history;
+    }
+
+    /** One file per save, or per map when it is edited without a save. Null on servers. */
+    private static @Nullable Path getHistoryFile(ExWorld level) {
+        File saveDir = level.getSaveDir();
+        File dir = saveDir != null ? saveDir : level.getLevelDir();
+        if (dir == null) {
+            return null;
+        }
+        // Not in the save or map itself, so that sharing one doesn't share what was typed in it.
+        return Minecraft.getWorkingDirectory().toPath()
+            .resolve("chat_history", saveDir != null ? "saves" : "maps", dir.getName() + ".txt");
     }
 
     public @Override void init() {
@@ -81,7 +120,12 @@ public class AC_ChatScreen extends Screen {
 
     protected void submitMessage() {
         String text = this.messageBox.getValue().trim();
-        HISTORY.add(text);
+        try {
+            this.history.add(text);
+        }
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to save a line of chat history.", ex);
+        }
         if (text.isEmpty()) {
             return;
         }
@@ -110,8 +154,8 @@ public class AC_ChatScreen extends Screen {
         else {
             if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
                 String line = eventKey == Keyboard.KEY_UP
-                    ? HISTORY.older(this.messageBox.getValue())
-                    : HISTORY.newer();
+                    ? this.history.older(this.messageBox.getValue())
+                    : this.history.newer();
                 if (line == null) {
                     return;
                 }
