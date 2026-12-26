@@ -184,6 +184,7 @@
     "world.level.levelgen.MixinRandomLevelSource$clone",
     "world.level.storage.MixinMcRegionLevelStorageSource",
     "world.level.tile.MixinChestTile",
+    "world.level.tile.MixinRecordPlayerTile",
     "world.level.tile.MixinRedstoneTorchTile",
     "world.level.tile.MixinSignTile",
     "world.level.tile.MixinTileEntityTile",

@@ -80,6 +80,6 @@ public final class BlockEntityLayer extends BlockMetaLayer {
     }
 
     private static void logMissingTileEntity(Level level, int index, int x, int y, int z) {
-        ACMod.LOGGER.error("Missing tile entity during block region copy.");
+        ACMod.LOGGER.error("Missing tile entity during block region copy at XYZ {} {} {}.", x, y, z);
     }
 }

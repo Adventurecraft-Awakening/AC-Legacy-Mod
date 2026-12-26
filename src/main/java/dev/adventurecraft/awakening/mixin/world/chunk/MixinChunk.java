@@ -731,6 +731,10 @@ public abstract class MixinChunk implements ExChunk {
                 return null;
             }
 
+            if (entity != null) {
+                ACMod.LOGGER.error("Replacing entity {} of {} (#{}) at XYZ {} {} {}, which belongs to another tile",
+                    ((ExBlockEntity) entity).getClassName(), Tile.tiles[id].getName(), id, eX, y, eZ);
+            }
             Tile.tiles[id].onPlace(this.level, eX, y, eZ);
             entity = map.get(key);
             if (type != null && !type.isInstance(entity)) {

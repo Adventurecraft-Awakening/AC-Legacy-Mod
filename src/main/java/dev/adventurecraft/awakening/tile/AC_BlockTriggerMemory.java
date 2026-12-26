@@ -72,8 +72,9 @@ public class AC_BlockTriggerMemory extends TileEntityTile implements AC_ITrigger
 
     @Override
     public void onRemove(Level world, int x, int y, int z) {
-        var entity = ((ExWorld) world).ac$getTileEntity(x, y, z, AC_TileEntityTriggerMemory.class);
-        if (entity.isSet()) {
+        // Another tile is here already, so a missing entity can't be made anymore.
+        var entity = ((ExWorld) world).ac$tryGetTileEntity(x, y, z, AC_TileEntityTriggerMemory.class);
+        if (entity != null && entity.isSet()) {
             if (world.getData(x, y, z) > 0) {
                 this.onTriggerDeactivated(world, x, y, z);
             }

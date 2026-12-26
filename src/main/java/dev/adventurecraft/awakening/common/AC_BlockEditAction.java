@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.world.history.AC_EditAction;
 import net.minecraft.nbt.CompoundTag;
@@ -67,6 +68,11 @@ public final class AC_BlockEditAction implements AC_EditAction {
 
     private void loadEntity(Level level, CompoundTag tag) {
         var entity = ((ExWorld) level).ac$getTileEntity(this.x, this.y, this.z, null);
+        if (entity == null) {
+            ACMod.LOGGER.error("Can't restore entity {} at XYZ {} {} {}: the tile there makes none",
+                tag.getString("id"), this.x, this.y, this.z);
+            return;
+        }
         entity.load(tag);
         entity.level = level;
         entity.x = this.x;
