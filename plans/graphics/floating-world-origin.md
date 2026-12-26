@@ -1,84 +1,76 @@
 # Terrain jitter and gaps far from the origin
 
-Do this when the renderer moves to modern OpenGL with our own shaders.
+Make rendering camera-relative so precision no longer depends on world position. Do this when the
+renderer moves to modern OpenGL with our own shaders.
 
-## Symptom
+**Status:** nothing done. Chunk meshes still store absolute positions.
 
-At X ≈ -12,712,872 (2026-12-16 screenshot), terrain shows a grid of seams between blocks.
-Thin geometry (snow layers, slabs) snaps to whole-block heights or edges, and the view
-probably jitters as the camera moves. At 87 fps it isn't a performance problem, only a
-visual one.
+## Symptom and cause
 
-## Cause
-
-- Chunk meshes store **world-absolute** positions as `GL_FLOAT`. `LevelRegion.forEach`
-  passes `x + origin.x()` to `tesselateInWorld`, so these absolute positions go into
-  `MemoryTesselator` with no per-chunk offset. `ChunkMesh.draw` sets
-  `glVertexPointer(3, GL_FLOAT, ...)`.
-- `MixinWorldEventRenderer.renderChunks` draws every chunk under one
-  `glTranslated(-cameraX, -cameraY, -cameraZ)`. The fixed-function modelview matrix is
-  float on the driver side, so the double doesn't help.
-- In [2^23, 2^24) = [8,388,608, 16,777,216) a float can only hold whole numbers (ulp = 1).
-  Every vertex coordinate and the camera translation round to whole blocks. The big
-  vertex value and the big translation cancel in float, which leaves errors of about one
-  block. Those errors show up as the seams.
-- Precision degrades gradually before this, too. ulp is 1/16 at 1M (2^20) and 1/128
-  at 65k, so some shimmer may already show at far smaller distances.
+- At X ≈ -12,712,872 (2026-12-16 screenshot): a grid of seams between blocks, and thin geometry
+  (snow layers, slabs) snaps to whole-block heights or edges. The view probably jitters as the
+  camera moves. It isn't a performance problem.
+- Chunk meshes hold **world-absolute** `GL_FLOAT` positions
+  ([MixinClass_66](../../src/main/java/dev/adventurecraft/awakening/mixin/MixinClass_66.java)
+  `ac$generateMesh`, [ChunkMesh](../../src/main/java/dev/adventurecraft/awakening/client/renderer/ChunkMesh.java)
+  `draw`), and
+  [MixinWorldEventRenderer](../../src/main/java/dev/adventurecraft/awakening/mixin/client/render/MixinWorldEventRenderer.java)
+  `renderChunks` draws them all under one translate by the negated camera position, which the
+  driver holds in float.
+- From 8,388,608 to 16,777,216 (2^23 to 2^24) a float holds only whole numbers, leaving errors of
+  about one block. It degrades gradually before that: ulp is 1/16 at 1M and 1/128 at 65k, so some
+  shimmer may show much closer.
 
 ## Fix with shaders
 
-1. Build chunk vertices **relative to the chunk origin** (0..16 plus padding). They then
-   fit in small types, for example `u16`/`snorm16` positions in a compact vertex format,
-   which also shrinks VBOs (see "GL Buffers" in the F3 screen).
-2. For each chunk, upload `chunkOrigin - cameraPos` as a uniform, computed in **double
-   on the CPU** and only then cast to float. The vertex shader computes
-   `view_rotation * (local + chunkOffset)`. Every value stays small, so precision no
-   longer depends on world position.
-3. Pass the camera rotation separately from its translation, so the view matrix never
-   holds large values.
-4. Do the same for everything else drawn in world space: entities, tile entities,
-   particles, the selection box, `AC_MapEditing` previews, and sky/clouds/weather.
-   Many of these already subtract the camera position in double on the CPU, like vanilla
-   does. Check each one rather than assuming.
+1. Build chunk vertices **relative to the chunk origin** (0..16 plus padding). They then fit small
+   types, for example `u16`/`snorm16`, which also shrinks VBOs.
+2. Per chunk, upload `chunkOrigin - cameraPos` as a uniform, computed in **double on the CPU**,
+   then cast to float. Vertex shader: `view_rotation * (local + chunkOffset)`.
+3. Pass the camera rotation separately from its translation, so the view matrix never holds large
+   values.
+4. Do the same for everything else drawn in world space: entities, tile entities, particles, the
+   selection box, `AC_MapEditing` previews, sky, clouds and weather. Many already subtract the
+   camera position in double on the CPU; check each one.
 
-## Interim fix without shaders (if needed sooner)
-
-Vanilla b1.7.3 did the same thing with chunk-relative vertices plus a per-chunk
-`glTranslatef` relative to a render origin near the camera. We could:
-`glPushMatrix` → `glTranslated(chunkOrigin - camera)` → draw → `glPopMatrix` for each
-mesh, with `MemoryTesselator.offset(-chunkOrigin)` during the build. It costs one matrix
-push and translate per mesh draw. Check the impact with the F3 frame time before keeping
-it.
+**Interim fix without shaders, if needed sooner** (as vanilla b1.7.3 did): `MemoryTesselator`
+`offset(-chunkOrigin)` during the build, then per mesh `glPushMatrix` →
+`glTranslated(chunkOrigin - camera)` → draw → `glPopMatrix`. Check the F3 frame time before
+keeping it.
 
 ## Possible: frustum culling in float or int32
 
-Today `ExCameraView` takes `long` world corners, `MixinCamera` subtracts the `double` camera
-position, and `MixinFrustum` tests the float planes in double. With a render origin near the
-camera, corners could be `int`s relative to that origin, with the camera's offset from it
-computed once per frame as a `float`. The tests could then run in float, or in int32 16.16 fixed
-point (3 terms of 2^16 × 2^12 fit in an int, so ±4096 blocks).
+Today [MixinCamera](../../src/main/java/dev/adventurecraft/awakening/mixin/client/util/MixinCamera.java)
+subtracts the `double` camera position and
+[MixinFrustum](../../src/main/java/dev/adventurecraft/awakening/mixin/client/util/MixinFrustum.java)
+tests the float planes in double. With a render origin near the camera, box corners could be `int`s
+relative to it, with the camera's offset computed once per frame as a `float`. Tests could then run
+in float, or int32 16.16 fixed point (3 terms of 2^16 × 2^12 fit in an int, so ±4096 blocks).
 
-- **Measured on the M4 Pro only (2026-12-20), no gain.** `scripts/FrustumBench.java`, ns per
-  64-block box over 6 random plane sets, two runs: double (current code) 5.0–9.5, float
-  5.2–8.8, int32 with each plane's corners picked once per frame 6.4–10.3. Picking the corners
-  once per frame was slower in double too. Float and double classified all 8192 boxes the same.
-  Scalar float and double cost the same there; the time goes to the early-exit branches.
-- **Not measured elsewhere.** On other CPUs (x86 desktops, low-end ARM) float might win: some
-  cores have slower FP64, and float packs twice the lanes if the JIT or the Vector API
-  vectorizes the loop. That's a guess.
-- **Precision is no obstacle.** A float step at 2048 blocks is about 1e-4 blocks.
-- **Vanilla's own float planes are the weak part.** `scripts/FrustumPrecision.java <far>`
-  replicates `Frustum.calculateFrustum` in float against exact double planes over 200k random
-  views: the far plane comes from the difference of two nearly equal floats and is off by up to
-  0.12 blocks at a far distance of 415 and by several blocks (4.7 at 1607) at large ones, while
-  the side and near planes stay within 0.0003 blocks. `MixinFrustum`'s double tests don't have
-  this error. The script's model of the driver-side rotation math is a guess.
-- **To act on it:** run `java scripts/FrustumBench.java` on an x86 machine and a low-end ARM
-  one. Switch to float only if it wins 10% or more there and the frustum calls show up in a
-  profile (`scripts/JfrProfile.java` self time of `classifyBox`, `cubeInFrustum` and
+- **No gain on the M4 Pro (2026-12-20).** [FrustumBench](../../scripts/FrustumBench.java), ns per
+  64-block box, 6 random plane sets, two runs: double (current) 5.0–9.5, float 5.2–8.8, int32 with
+  each plane's corners picked once per frame 6.4–10.3. Picking corners once per frame was slower in
+  double too. Float and double classified all 8192 boxes the same. Time goes to the early-exit
+  branches.
+- **Not measured elsewhere.** Guess: float might win on cores with slower FP64, or if the loop gets
+  vectorized (twice the lanes).
+- **Precision is no obstacle:** a float step at 2048 blocks is about 1e-4 blocks.
+- **The float planes are the weak part.** [FrustumPrecision](../../scripts/FrustumPrecision.java)
+  `<far>` compares vanilla's `Frustum.calculateFrustum` in float against exact double planes over
+  200k random views. The far plane, a difference of two nearly equal floats, is off by up to 0.12
+  blocks at a far distance of 415 and by several blocks (4.7 at 1607) at large ones; side and near
+  planes stay within 0.0003 blocks. `MixinFrustum` tests against these planes, so its far test
+  carries the error. The script's model of the driver's rotation math is a guess. Possible
+  fix, not decided (~15 lines): at the end of `Frustum.calculateFrustum`, set the far plane to the
+  negated near plane with offset `(f − n) − near[3]`, where `f = P[14] / (P[10] + 1)` and
+  `n = P[14] / (P[10] − 1)`, in double from the float projection matrix. It matters only without
+  fog, or with a map fog end beyond ~far/1.2.
+- **To act on it:** run `java scripts/FrustumBench.java` on an x86 machine and a low-end ARM one.
+  Switch to float only if it wins 10% or more there and the frustum calls show in a profile
+  ([JfrProfile](../../scripts/JfrProfile.java) self time of `classifyBox`, `cubeInFrustum`,
   `isBoxInFrustumFully`).
 
 ## Verify
 
-Teleport to about ±12.7M, ±1M and ±100k on X and Z, then compare seams, snow-layer
-heights and camera jitter against a build from before the change.
+Teleport to about ±12.7M, ±1M and ±100k on X and Z, then compare seams, snow-layer heights and
+camera jitter against a build from before the change.

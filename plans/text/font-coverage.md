@@ -2,14 +2,15 @@
 
 The font draws ASCII and `¡£ª«¬®ÄÖÜßäöü`. Everything else shows another glyph or nothing.
 
-**Status:** not started. Until then `NodeBuilderTagVisitor` escapes what `ExTextRenderer.hasGlyph`
-rejects, so `/data get` shows `\u00e9` for `é`. Other text in chat and menus is still drawn wrong.
+**Status:** not started. Until then [NodeBuilderTagVisitor](../../src/main/java/dev/adventurecraft/awakening/nbt/NodeBuilderTagVisitor.java)
+escapes what `ExTextRenderer.hasGlyph` rejects, so `/data get` shows `\u00e9` for `é`. Other text in chat and menus is still drawn wrong.
 
 ## Now
 
 - `font/default.png` has 16×16 cells of 8×8 pixels in an order close to code page 437, not Latin-1.
   `font.txt` lists the chars of the cells from 32 on.
-- `ExTextRenderer.getCharIndex` uses `font.txt` only for chars below 176. From 176 to 255 it takes
+- [ExTextRenderer](../../src/main/java/dev/adventurecraft/awakening/extension/client/render/ExTextRenderer.java)
+  `.getCharIndex` uses `font.txt` only for chars below 176. From 176 to 255 it takes
   the char's code as the cell, so `é` draws a theta. From 256 on nothing is drawn.
 - AdventureCraft's font has `ÄÖÜßäöü` at their own codes, in place of box drawing glyphs. It also
   replaced the cells of `ñ` and `Ñ` with umlauts, so those two glyphs are gone.
