@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatHistoryTest {
 
@@ -55,6 +57,28 @@ class ChatHistoryTest {
         Files.write(file, List.of("/a", "/b", "/c"));
         open(2, file);
         assertEquals(List.of("/b", "/c"), Files.readAllLines(file));
+    }
+
+    @Test
+    void turningOffKeepsTheLinesUntilCleared(@TempDir Path dir)
+        throws IOException {
+        Path file = dir.resolve("chat_history", "Some save.txt");
+        assertTrue(ChatHistory.isOn(file, true));
+        assertFalse(ChatHistory.isOn(file, false));
+
+        ChatHistory.setOn(file, true);
+        open(10, file).add("/a");
+        ChatHistory.setOn(file, false);
+        assertFalse(ChatHistory.isOn(file, true));
+        ChatHistory.setOn(file, true);
+        assertTrue(ChatHistory.isOn(file, false));
+        assertEquals("/a", open(10, file).older(""));
+
+        ChatHistory.setOn(file, false);
+        ChatHistory.clear(file);
+        assertFalse(ChatHistory.isOn(file, true));
+        ChatHistory.setOn(file, true);
+        assertNull(open(10, file).older(""));
     }
 
     @Test

@@ -1744,6 +1744,14 @@ public abstract class MixinMinecraft implements ExMinecraft {
         return null;
     }
 
+    /**
+     * Runs commands of the game itself. Chat asks this first, and sends the message to the server if not.
+     */
+    @Overwrite
+    public boolean isCommand(String message) {
+        return ((ExAbstractClientPlayerEntity) this.player).ac$runCommand(message);
+    }
+
     @Override
     public void saveMapUsed(String worldName, String mapName) {
         File worldFolder = this.getWorldFolder(worldName);

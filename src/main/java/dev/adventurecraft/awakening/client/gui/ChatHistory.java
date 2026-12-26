@@ -31,6 +31,47 @@ public final class ChatHistory {
         this.file = file;
     }
 
+    /** The file that holds the lines while the history is off. */
+    private static Path getOffFile(Path file) {
+        return file.resolveSibling(file.getFileName() + ".off");
+    }
+
+    /** @param byDefault whether a history with no file yet is on */
+    public static boolean isOn(Path file, boolean byDefault) {
+        return Files.exists(file) || byDefault && !Files.exists(getOffFile(file));
+    }
+
+    /** Turns the history on or off by renaming its file, so its lines are there again when it is turned on. */
+    public static void setOn(Path file, boolean on)
+        throws IOException {
+        Path from = on ? getOffFile(file) : file;
+        Path to = on ? file : getOffFile(file);
+        if (Files.exists(from)) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
+        else if (!Files.exists(to)) {
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            Files.createFile(to);
+        }
+    }
+
+    /** Deletes the lines of a history, and leaves it on or off. */
+    public static void clear(Path file)
+        throws IOException {
+        for (Path path : List.of(file, getOffFile(file))) {
+            if (Files.exists(path)) {
+                Files.write(path, new byte[0]);
+            }
+        }
+    }
+
+    /** Deletes a history, and whether it was on. */
+    public static void delete(Path file)
+        throws IOException {
+        Files.deleteIfExists(file);
+        Files.deleteIfExists(getOffFile(file));
+    }
+
     /** Reads the newest lines of the file, if there is one, and cuts it down to them if it has more. */
     public void load()
         throws IOException {

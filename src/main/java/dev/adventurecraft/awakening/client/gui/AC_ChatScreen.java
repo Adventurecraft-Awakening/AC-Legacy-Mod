@@ -21,9 +21,9 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
-import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 import org.mozilla.javascript.*;
@@ -31,7 +31,7 @@ import org.mozilla.javascript.ast.*;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.*;
@@ -45,12 +45,10 @@ public class AC_ChatScreen extends Screen {
 
     private static final int HISTORY_LIMIT = 1000;
 
-    /** The folders in chat_history for saves, and for maps edited without a save. */
+    /** The folders in chat_history for saves, for maps edited without a save, and for servers. */
     private static final String SAVE_HISTORY_DIR = "saves";
     private static final String MAP_HISTORY_DIR = "maps";
-
-    /** Kept until the game closes, but never written to disk: chat on servers can hold passwords. */
-    private static final ChatHistory SERVER_HISTORY = new ChatHistory(HISTORY_LIMIT, null);
+    private static final String SERVER_HISTORY_DIR = "servers";
 
     protected final LocalPlayer player;
 
@@ -62,16 +60,11 @@ public class AC_ChatScreen extends Screen {
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
-        this.history = openHistory(player.level);
+        this.history = openHistory(player);
     }
 
-    private static ChatHistory openHistory(Level level) {
-        Path file = getHistoryFile((ExWorld) level);
-        if (file == null) {
-            SERVER_HISTORY.rewind();
-            return SERVER_HISTORY;
-        }
-
+    private static ChatHistory openHistory(LocalPlayer player) {
+        Path file = isHistoryOn(player) ? getHistoryFile(player) : null;
         var history = new ChatHistory(HISTORY_LIMIT, file);
         try {
             history.load();
@@ -82,25 +75,35 @@ public class AC_ChatScreen extends Screen {
         return history;
     }
 
-    /** One file per save, or per map when it is edited without a save. Null on servers. */
-    private static @Nullable Path getHistoryFile(ExWorld level) {
-        File saveDir = level.getSaveDir();
-        File dir = saveDir != null ? saveDir : level.getLevelDir();
-        if (dir == null) {
-            return null;
-        }
-        return getHistoryFile(saveDir != null ? SAVE_HISTORY_DIR : MAP_HISTORY_DIR, dir);
+    /** On by default in local worlds, but not on servers, where commands to log in are typed in chat. */
+    public static boolean isHistoryOn(LocalPlayer player) {
+        return ChatHistory.isOn(getHistoryFile(player), !(player instanceof MultiplayerLocalPlayer));
     }
 
-    private static Path getHistoryFile(String kind, File dir) {
+    /** One file per save, per map edited without a save, and per server. */
+    public static Path getHistoryFile(LocalPlayer player) {
+        if (player instanceof MultiplayerLocalPlayer remotePlayer) {
+            var address = (InetSocketAddress) remotePlayer.connection.connection.getRemoteAddress();
+            // Windows doesn't allow the colons of an IPv6 address.
+            String host = address.getHostString().toLowerCase(Locale.ROOT).replace(':', '-');
+            return getHistoryFile(SERVER_HISTORY_DIR, host + "_" + address.getPort());
+        }
+
+        var level = (ExWorld) player.level;
+        File saveDir = level.getSaveDir();
+        File dir = saveDir != null ? saveDir : level.getLevelDir();
+        return getHistoryFile(saveDir != null ? SAVE_HISTORY_DIR : MAP_HISTORY_DIR, dir.getName());
+    }
+
+    private static Path getHistoryFile(String kind, String name) {
         // Not in the save or map itself, so that sharing one doesn't share what was typed in it.
-        return Minecraft.getWorkingDirectory().toPath().resolve("chat_history", kind, dir.getName() + ".txt");
+        return Minecraft.getWorkingDirectory().toPath().resolve("chat_history", kind, name + ".txt");
     }
 
     /** Deletes the history of a save, for a new save that gets the folder name of a deleted one. */
     public static void deleteSaveHistory(File saveDir)
         throws IOException {
-        Files.deleteIfExists(getHistoryFile(SAVE_HISTORY_DIR, saveDir));
+        ChatHistory.delete(getHistoryFile(SAVE_HISTORY_DIR, saveDir.getName()));
     }
 
     public @Override void init() {
