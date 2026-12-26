@@ -1520,6 +1520,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
 
         if (level == null) {
             ((ExSoundHelper) this.soundEngine).stopMusic(null);
+            ScriptUI.resetOnMapExit(this.options);
+            this.gameRenderer.fov = 0.0F;
         }
     }
 
