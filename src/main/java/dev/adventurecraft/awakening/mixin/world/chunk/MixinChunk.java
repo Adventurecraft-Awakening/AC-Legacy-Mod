@@ -699,7 +699,10 @@ public abstract class MixinChunk implements ExChunk {
         if (entity == null || (type != null && !type.isInstance(entity))) {
             int id = this.getTile(x, y, z);
             if (!Tile.isEntityTile[id]) {
-                logUnexpectedTileEntityError(eX, y, eZ, id, entity);
+                // Asking for a tile without an entity is fine; pistons do it for each tile they push.
+                if (entity != null) {
+                    logUnexpectedTileEntityError(eX, y, eZ, id, entity);
+                }
                 return null;
             }
 
