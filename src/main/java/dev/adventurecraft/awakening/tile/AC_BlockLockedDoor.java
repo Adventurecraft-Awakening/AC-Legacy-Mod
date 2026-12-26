@@ -45,7 +45,8 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
 
     @Override
     public int getRenderShape(LevelSource view, int x, int y, int z) {
-        if (AC_DebugMode.active || view.getData(x, y, z) == 0) {
+        boolean unlocked = (view.getData(x, y, z) & 1) != 0;
+        if (AC_DebugMode.active || !unlocked) {
             return this.getRenderShape();
         }
         return BlockShapes.NONE;
