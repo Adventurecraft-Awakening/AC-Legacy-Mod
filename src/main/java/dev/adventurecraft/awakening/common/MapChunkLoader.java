@@ -56,6 +56,8 @@ public class MapChunkLoader implements AsyncChunkStorage {
     }
 
     public void tick() {
+        this.saveRegion.tick();
+        this.mapRegion.tick();
     }
 
     @Override

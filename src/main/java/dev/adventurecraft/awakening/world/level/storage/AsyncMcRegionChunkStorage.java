@@ -4,8 +4,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.level.chunk.storage.ExRegionFileCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.Level;
@@ -17,30 +16,47 @@ import net.minecraft.world.level.storage.LevelData;
 
 import javax.annotation.Nullable;
 import java.io.*;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.*;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 
 public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
     private static final CompletableFuture<LevelChunk> NULL_CHUNK_FUTURE = CompletableFuture.completedFuture(null);
 
+    /**
+     * Failed saves of levels that were left, by folder; the next storage of the folder takes them
+     * over. Added by flush rather than on failure, since leaving a level that another game has
+     * opened skips the flush, and that game's chunks must stay. Main thread only.
+     */
+    private static final Map<File, ConcurrentMap<Long, byte[]>> UNSAVED = new HashMap<>();
+
     private final ExecutorService executor;
     private final File basePath;
+    private final ChunkSaveQueue saves;
 
-    private final ReadWriteLock saveQueueLock = new ReentrantReadWriteLock();
-    private final Long2ObjectMap<CompletableFuture<Void>> saveQueue = new Long2ObjectOpenHashMap<>();
+    /** The level this storage belongs to; saves taken over from an earlier one are written for it. */
+    private volatile Level level;
+
+    private boolean wasFailing;
 
     public AsyncMcRegionChunkStorage(ExecutorService executor, File path) {
         this.executor = executor;
         this.basePath = path;
+        if (!new File(path, "region").isDirectory()) {
+            // The level was deleted; its chunks don't belong to a new one of the same name.
+            UNSAVED.remove(path);
+        }
+        this.saves = new ChunkSaveQueue(
+            executor, this::write, UNSAVED.getOrDefault(path, new ConcurrentHashMap<>()));
     }
 
     @Override
     public CompletionStage<LevelChunk> loadAsync(Level level, int x, int z) {
+        this.level = level;
         var loader = new LevelChunkLoader(level, x, z);
-        var saveFuture = this.getSaveFuture(x, z);
+        var saveFuture = this.saves.getPending(x, z);
         if (saveFuture != null) {
             return saveFuture.thenCompose(_ -> {
                 if (!loader.hasChunk()) {
@@ -58,18 +74,12 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
     @Override
     public LevelChunk load(Level level, int x, int z) {
-        var saveFuture = this.getSaveFuture(x, z);
+        this.level = level;
+        var saveFuture = this.saves.getPending(x, z);
         if (saveFuture != null) {
             saveFuture.join();
         }
         return new LevelChunkLoader(level, x, z).get();
-    }
-
-    private @Nullable CompletableFuture<Void> getSaveFuture(int x, int z) {
-        this.saveQueueLock.readLock().lock();
-        CompletableFuture<Void> saveFuture = this.saveQueue.get(ChunkCoord.pack(x, z));
-        this.saveQueueLock.readLock().unlock();
-        return saveFuture;
     }
 
     public void save(Level level, LevelChunk chunk) {
@@ -83,71 +93,52 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         // so the finished tag is deep-copied before the worker gets it.
         CompoundTag liveTag = new CompoundTag();
         OldChunkStorage.save(chunk, level, liveTag);
-        CompoundTag levelTag = ((ExCompoundTag) liveTag).copy();
+        CompoundTag chunkTag = new CompoundTag();
+        chunkTag.putTag("Level", ((ExCompoundTag) liveTag).copy());
 
-        var saver = new LevelChunkSaver(level, chunk, levelTag);
-        long key = ChunkCoord.pack(chunk.x, chunk.z);
-        CompletableFuture<Void> future;
-        this.saveQueueLock.writeLock().lock();
-        try {
-            future = this.saveQueue.compute(
-                key, (_, entry) -> {
-                    if (entry != null) {
-                        return entry.thenRunAsync(saver, this.executor);
-                    }
-                    return CompletableFuture.runAsync(saver, this.executor);
-                }
-            );
-        }
-        finally {
-            this.saveQueueLock.writeLock().unlock();
-        }
+        this.level = level;
+        this.saves.save(chunk.x, chunk.z, chunkTag);
+    }
 
-        // Saves of one chunk chain onto each other; only the last one may take the chunk out of
-        // the queue, so that loads and flush still wait for the saves chained after this one.
-        int x = chunk.x;
-        int z = chunk.z;
-        future.whenComplete((_, error) -> {
-            // Thrown past the saver's own catch, such as a session conflict; nothing else reports it
-            // unless a load or flush happens to wait for this save.
-            if (error != null) {
-                ACMod.LOGGER.error("Failed to save chunk at {} {}", x, z, error);
-            }
-            this.saveQueueLock.writeLock().lock();
-            try {
-                this.saveQueue.remove(key, future);
-            }
-            finally {
-                this.saveQueueLock.writeLock().unlock();
-            }
-        });
+    /** Runs on a worker. */
+    private void write(int x, int z, CompoundTag chunkTag) throws IOException {
+        Level level = this.level;
+        // Before every attempt: once another game has opened the save, its chunks must stay.
+        level.checkSession();
+        DataOutputStream dataOutputStream = RegionFileCache.getChunkDataOutputStream(this.basePath, x, z);
+        NbtIo.write(chunkTag, (DataOutput) dataOutputStream);
+        dataOutputStream.close();
+
+        LevelData levelData = level.getLevelData();
+        long sizeDelta = RegionFileCache.getSizeDelta(this.basePath, x, z);
+        levelData.setSize(levelData.getSize() + sizeDelta);
     }
 
     public void saveEntities(Level level, LevelChunk chunk) {
     }
 
+    /** Tells the player when saving starts to fail, and when nothing is left unsaved. */
     public void tick() {
+        boolean failing = !this.saves.failed.isEmpty();
+        if (failing != this.wasFailing) {
+            this.wasFailing = failing;
+            Minecraft.instance.gui.addMessage(failing
+                ? "Failed to save chunks (see the log). They are kept until they can be saved."
+                : "The chunks that failed to save are saved now.");
+        }
     }
 
-    /**
-     * Waits for all queued saves. The lock is not held while waiting: finished saves take it to
-     * leave the queue.
-     */
+    /** Waits for all queued saves. Doesn't throw for those that failed: they are kept and logged. */
     public void flush() {
-        while (true) {
-            CompletableFuture<?>[] pending;
-            this.saveQueueLock.readLock().lock();
-            try {
-                pending = this.saveQueue.values().toArray(CompletableFuture[]::new);
-            }
-            finally {
-                this.saveQueueLock.readLock().unlock();
-            }
-            if (pending.length == 0) {
-                return;
-            }
-            CompletableFuture.allOf(pending).join();
+        this.saves.flush();
+        if (this.saves.failed.isEmpty()) {
+            UNSAVED.remove(this.basePath);
+            return;
         }
+        UNSAVED.put(this.basePath, this.saves.failed);
+        ACMod.LOGGER.error(
+            "{} chunks are not saved in {}. Until the game closes, opening and leaving the level tries again.",
+            this.saves.failed.size(), this.basePath);
     }
 
     /**
@@ -174,9 +165,12 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         }
 
         /**
-         * Opens the region and checks if it has the chunk.
+         * Opens the region and checks if it has the chunk, unless its last save failed.
          */
         public boolean hasChunk() {
+            if (saves.failed.containsKey(ChunkCoord.pack(x, z))) {
+                return true;
+            }
             RegionFile regionFile = RegionFileCache.getRegionFile(basePath, x, z);
             return regionFile.hasChunk(x & 0x1F, z & 0x1F);
         }
@@ -185,6 +179,9 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
          * Checks if the chunk exists only if the region is already open.
          */
         public boolean hasRegionButNotChunk() {
+            if (saves.failed.containsKey(ChunkCoord.pack(x, z))) {
+                return false;
+            }
             RegionFile regionFile = ExRegionFileCache.tryGetRegionFile(basePath, x, z);
             return regionFile != null && !regionFile.hasChunk(x & 0x1F, z & 0x1F);
         }
@@ -192,11 +189,16 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         @Override
         public LevelChunk get() {
             var storage = AsyncMcRegionChunkStorage.this;
-            DataInputStream dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z);
-            if (dataInputStream == null) {
-                return null;
+            // Newer than what the region has. Checked first: a retry writes the region before it
+            // drops this data.
+            CompoundTag compoundTag = saves.readFailed(x, z);
+            if (compoundTag == null) {
+                DataInputStream dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z);
+                if (dataInputStream == null) {
+                    return null;
+                }
+                compoundTag = NbtIo.read((DataInput) dataInputStream);
             }
-            CompoundTag compoundTag = NbtIo.read((DataInput) dataInputStream);
             if (!compoundTag.hasKey("Level")) {
                 System.out.println("Chunk file at " + x + "," + z + " is missing level data, skipping");
                 return null;
@@ -217,43 +219,4 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             return chunk;
         }
     }
-
-    private class LevelChunkSaver implements Runnable {
-        private final Level level;
-        private final int x;
-        private final int z;
-        private final CompoundTag levelTag;
-
-        public LevelChunkSaver(Level level, LevelChunk chunk, CompoundTag levelTag) {
-            this.level = level;
-            this.x = chunk.x;
-            this.z = chunk.z;
-            this.levelTag = levelTag;
-        }
-
-        @Override
-        public void run() {
-            level.checkSession();
-            var storage = AsyncMcRegionChunkStorage.this;
-            try {
-                DataOutputStream dataOutputStream = RegionFileCache.getChunkDataOutputStream(
-                    storage.basePath,
-                    x,
-                    z
-                );
-                CompoundTag chunkTag = new CompoundTag();
-                chunkTag.putTag("Level", levelTag);
-                NbtIo.write(chunkTag, (DataOutput) dataOutputStream);
-                dataOutputStream.close();
-
-                LevelData levelData = level.getLevelData();
-                long sizeDelta = RegionFileCache.getSizeDelta(storage.basePath, x, z);
-                levelData.setSize(levelData.getSize() + sizeDelta);
-            }
-            catch (Exception exception) {
-                exception.printStackTrace();
-            }
-        }
-    }
 }
-
