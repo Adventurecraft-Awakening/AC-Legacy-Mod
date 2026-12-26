@@ -63,9 +63,16 @@ public class Script implements Closeable {
             Context cx = super.makeContext();
             cx.setLanguageVersion(Context.VERSION_ECMASCRIPT);
             cx.setInterpretedMode(true);
-            cx.setClassShutter(fullClassName -> fullClassName.startsWith(SCRIPT_PACKAGE) ||
-                allowedClassNames.contains(fullClassName));
+            cx.setClassShutter(CustomContextFactory::isVisibleToScripts);
             return cx;
+        }
+
+        private static boolean isVisibleToScripts(String className) {
+            // Rhino also asks for the classes of arrays, such as "[Ljava.lang.Object;".
+            String name = className.startsWith("[L")
+                ? className.substring(2, className.length() - 1)
+                : className;
+            return name.startsWith(SCRIPT_PACKAGE) || allowedClassNames.contains(name);
         }
     }
 
