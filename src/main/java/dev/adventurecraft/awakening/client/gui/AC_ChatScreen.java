@@ -52,7 +52,7 @@ public class AC_ChatScreen extends Screen {
 
     protected final LocalPlayer player;
 
-    private final ChatHistory history;
+    private ChatHistory history;
 
     protected AC_EditBox messageBox;
 
@@ -60,7 +60,11 @@ public class AC_ChatScreen extends Screen {
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
-        this.history = openHistory(player);
+        this.reloadHistory();
+    }
+
+    protected void reloadHistory() {
+        this.history = openHistory(this.player);
     }
 
     private static ChatHistory openHistory(LocalPlayer player) {

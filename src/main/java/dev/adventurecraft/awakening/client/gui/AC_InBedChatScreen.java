@@ -28,7 +28,10 @@ public class AC_InBedChatScreen extends AC_ChatScreen {
         }
         else if (eventKey == 28) {
             this.submitMessage();
+
+            // Start over like a newly opened chat, since this one stays open.
             this.messageBox.setValue("");
+            this.reloadHistory();
         }
         else {
             super.keyPressed(eventCharacter, eventKey);
