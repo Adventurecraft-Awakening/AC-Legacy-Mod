@@ -342,7 +342,7 @@ public final class AC_TriggerManager {
             for (int j = 0; j < areaCount; ++j) {
                 CompoundTag areaTag = posTag.getCompoundTag(String.format("area%d", j));
                 AC_TriggerArea area = AC_TriggerArea.getFromTagCompound(areaTag);
-                areaMap.put(posTag.getInt("areaID"), area);
+                areaMap.put(areaTag.getInt("areaID"), area);
             }
         }
     }
