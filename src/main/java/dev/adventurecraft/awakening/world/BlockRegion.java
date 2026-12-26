@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
  * Represents a copied block region containing block IDs, metadata, and dimensional information.
  * <p>
  * This immutable data structure stores a 3D array of blocks in a flattened format
- * using the formula: <code>index = depth * (height * x + y) + z</code>
+ * using the formula: <code>index = height * (depth * x + z) + y</code>
  *
  * @author Adventurecraft Team
  */
@@ -107,7 +107,7 @@ public final class BlockRegion implements BlockLayer {
      */
     public int makeIndex(int x, int y, int z) {
         Coord dim = this.size;
-        return makeIndex(x, y, z, dim.x, dim.y, dim.z);
+        return makeIndex(x, y, z, dim.y, dim.z);
     }
 
     public long readBlocks(Level level, BlockPos min, BlockPos max) {
@@ -181,14 +181,13 @@ public final class BlockRegion implements BlockLayer {
      * @param x X coordinate within the region
      * @param y Y coordinate within the region
      * @param z Z coordinate within the region
-     * @param width Width dimension of the region
      * @param height Height dimension of the region
      * @param depth Depth dimension of the region
      * @return The calculated array index
-     * @implNote Uses the formula: {@code index = depth * (height * x + y) + z}
+     * @implNote Uses the formula: {@code index = height * (depth * x + z) + y}, the order storage blocks are saved in
      */
-    public static int makeIndex(int x, int y, int z, int width, int height, int depth) {
-        return width * (depth * x + z) + y;
+    public static int makeIndex(int x, int y, int z, int height, int depth) {
+        return height * (depth * x + z) + y;
     }
 
     @FunctionalInterface
