@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.world.level.storage;
 
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.level.chunk.storage.ExRegionFileCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
@@ -100,7 +101,14 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
 
         // Saves of one chunk chain onto each other; only the last one may take the chunk out of
         // the queue, so that loads and flush still wait for the saves chained after this one.
-        future.whenComplete((_, _) -> {
+        int x = chunk.x;
+        int z = chunk.z;
+        future.whenComplete((_, error) -> {
+            // Thrown past the saver's own catch, such as a session conflict; nothing else reports it
+            // unless a load or flush happens to wait for this save.
+            if (error != null) {
+                ACMod.LOGGER.error("Failed to save chunk at {} {}", x, z, error);
+            }
             this.saveQueueLock.writeLock().lock();
             try {
                 this.saveQueue.remove(key, future);
