@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.mixin.world;
 
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.common.AC_PlayerTorch;
+import dev.adventurecraft.awakening.common.AC_TriggerManager;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.level.ExRegion;
@@ -120,8 +121,8 @@ public abstract class MixinWorldPopulationRegion implements ExRegion {
         return ((ExChunk) this.chunks[n][n2]).ac$tryGetTileEntity(x & 0xF, y, z & 0xF, type);
     }
 
-    public @Override boolean ac$isTriggerActivated(int x, int y, int z) {
-        return ((ExWorld) this.level).ac$isTriggerActivated(x, y, z);
+    public @Override AC_TriggerManager getTriggerManager() {
+        return ((ExWorld) this.level).getTriggerManager();
     }
 
     public @Override void getTileColumn(ByteBuffer buffer, int x, int y0, int z, int y1) {

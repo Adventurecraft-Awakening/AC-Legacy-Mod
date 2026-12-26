@@ -132,8 +132,6 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
 
     ArrayList<String> getSoundList();
 
-    AC_TriggerManager getTriggerManager();
-
     Script getScript();
 
     AC_JScriptHandler getScriptHandler();

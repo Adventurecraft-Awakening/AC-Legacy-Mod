@@ -42,7 +42,7 @@ public class AC_BlockLightBulb extends Tile implements AC_ITriggerDebugBlock {
 
     @Override
     public int getBlockLightValue(LevelSource view, int x, int y, int z) {
-        if (((AC_LevelSource) view).ac$isTriggerActivated(x, y, z)) {
+        if (((AC_LevelSource) view).getTriggerManager().isActivated(x, y, z)) {
             return 0;
         }
         return view.getData(x, y, z);

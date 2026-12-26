@@ -11,7 +11,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -189,14 +188,16 @@ public final class AC_TriggerManager {
     }
 
     /**
-     * Adds every trigger area that reaches into the box to {@code dst}. The areas are immutable, so
-     * the list can be handed to another thread, unlike this manager.
+     * Adds every trigger area that reaches into the box to {@code dst}, without activating blocks.
+     * The areas are immutable, so another thread can read {@code dst} while this manager changes.
      */
-    public void copyAreas(IntBox box, List<AC_TriggerArea> dst) {
-        for (var map : this.triggerAreas.values()) {
-            for (AC_TriggerArea area : map.values()) {
-                if (area.intersects(box)) {
-                    dst.add(area);
+    public void copyAreas(IntBox box, AC_TriggerManager dst) {
+        for (var entry : this.triggerAreas.entrySet()) {
+            for (var areaEntry : entry.getValue().int2ObjectEntrySet()) {
+                if (areaEntry.getValue().intersects(box)) {
+                    dst.triggerAreas
+                        .computeIfAbsent(entry.getKey(), _ -> new Int2ObjectOpenHashMap<>())
+                        .put(areaEntry.getIntKey(), areaEntry.getValue());
                 }
             }
         }

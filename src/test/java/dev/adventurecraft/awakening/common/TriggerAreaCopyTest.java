@@ -5,8 +5,6 @@ import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,18 +53,15 @@ class TriggerAreaCopyTest {
                 x, y, z, x + random.nextInt(6), y + random.nextInt(6), z + random.nextInt(6)));
         }
 
-        List<AC_TriggerArea> copy = new ArrayList<>();
+        var copy = new AC_TriggerManager(null);
         manager.copyAreas(BOX, copy);
-        assertFalse(copy.isEmpty());
-        assertTrue(copy.size() < 40);
+        int copied = copy.triggerAreas.values().stream().mapToInt(Int2ObjectOpenHashMap::size).sum();
+        assertTrue(copied > 0 && copied < 40);
 
         for (int x = BOX.x0; x < BOX.x1; x++) {
             for (int y = BOX.y0; y < BOX.y1; y++) {
                 for (int z = BOX.z0; z < BOX.z1; z++) {
-                    int bx = x, by = y, bz = z;
-                    assertEquals(
-                        manager.isActivated(x, y, z),
-                        copy.stream().anyMatch(a -> a.isPointInside(bx, by, bz)));
+                    assertEquals(manager.isActivated(x, y, z), copy.isActivated(x, y, z));
                 }
             }
         }
@@ -77,10 +72,11 @@ class TriggerAreaCopyTest {
         var manager = new AC_TriggerManager(null);
         put(manager, 0, 0, area(1, 1, 1, 2, 2, 2));
 
-        List<AC_TriggerArea> copy = new ArrayList<>();
+        var copy = new AC_TriggerManager(null);
         manager.copyAreas(BOX, copy);
+        manager.triggerAreas.values().forEach(Int2ObjectOpenHashMap::clear);
         manager.triggerAreas.clear();
 
-        assertEquals(List.of(area(1, 1, 1, 2, 2, 2)), copy);
+        assertTrue(copy.isActivated(2, 2, 2));
     }
 }

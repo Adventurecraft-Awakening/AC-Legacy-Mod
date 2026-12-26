@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.common.AC_BlockEditAction;
+import dev.adventurecraft.awakening.common.AC_TriggerManager;
 import dev.adventurecraft.awakening.common.AC_UndoStack;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.entity.ExBlockEntity;
@@ -731,8 +732,8 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
-    public @Override boolean ac$isTriggerActivated(int x, int y, int z) {
-        return ((ExWorld) this.level).ac$isTriggerActivated((this.x << 4) + x, y, (this.z << 4) + z);
+    public @Override AC_TriggerManager getTriggerManager() {
+        return ((ExWorld) this.level).getTriggerManager();
     }
 
     public @Override void getTileColumn(ByteBuffer buffer, int x, int y0, int z, int y1) {

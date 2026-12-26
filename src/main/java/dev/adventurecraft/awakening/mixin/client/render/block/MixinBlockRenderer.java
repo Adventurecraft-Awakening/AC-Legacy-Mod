@@ -1106,7 +1106,7 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         boolean hasFaces = this.tesselateBlockInWorld(block, x, y, z);
         // TODO: Change torch tile data on activation instead to rerender,
         //       which will get rid of this trigger lookup.
-        if (((AC_LevelSource) this.level).ac$isTriggerActivated(x, y, z)) {
+        if (((AC_LevelSource) this.level).getTriggerManager().isActivated(x, y, z)) {
             this.tesselator().color(1.0F, 1.0F, 1.0F);
             this.fixedTexture = 99;
         }

@@ -2,7 +2,7 @@ package dev.adventurecraft.awakening.client.renderer;
 
 import dev.adventurecraft.awakening.collections.BitArray;
 import dev.adventurecraft.awakening.common.AC_PlayerTorch;
-import dev.adventurecraft.awakening.common.AC_TriggerArea;
+import dev.adventurecraft.awakening.common.AC_TriggerManager;
 import dev.adventurecraft.awakening.common.Coord;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -30,7 +30,6 @@ import org.apache.commons.lang3.NotImplementedException;
 
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 
 public final class LevelRegion implements AC_LevelSource, LevelSource {
 
@@ -44,8 +43,8 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
     private final NibbleBuffer lightBuffer;
     private final NibbleBuffer skyLightBuffer;
     private final Int2ObjectMap<TileEntity> tileEntities;
-    /** The trigger areas that reach into the region. */
-    private final ArrayList<AC_TriggerArea> triggerAreas = new ArrayList<>();
+    /** A copy of the trigger areas that reach into the region. It has no level, so it can only be read. */
+    private final AC_TriggerManager triggerManager = new AC_TriggerManager(null);
     private final BitArray solidTileBitSet;
 
     private final float[] brightnessRamp;
@@ -82,7 +81,7 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
 
     public void clear() {
         this.tileEntities.clear();
-        this.triggerAreas.clear();
+        this.triggerManager.triggerAreas.clear();
         this.touchedSky = false;
     }
 
@@ -148,7 +147,7 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
         );
 
         // After the chunks: getting one may generate it, and generation can change triggers.
-        ((ExWorld) level).getTriggerManager().copyAreas(readBox, this.triggerAreas);
+        ((ExWorld) level).getTriggerManager().copyAreas(readBox, this.triggerManager);
 
         System.arraycopy(level.dimension.brightnessRamp, 0, this.brightnessRamp, 0, this.brightnessRamp.length);
         this.skyDarken = level.skyDarken;
@@ -283,13 +282,8 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
         return this.ac$tryGetTileEntity(x, y, z, type);
     }
 
-    public @Override boolean ac$isTriggerActivated(int x, int y, int z) {
-        for (AC_TriggerArea area : this.triggerAreas) {
-            if (area.isPointInside(x, y, z)) {
-                return true;
-            }
-        }
-        return false;
+    public @Override AC_TriggerManager getTriggerManager() {
+        return this.triggerManager;
     }
 
     // TODO: store a "torch light offset" in LevelRegion so light is baked at fetch time

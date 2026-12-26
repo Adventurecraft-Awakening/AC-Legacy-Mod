@@ -31,7 +31,7 @@ public class AC_BlockTriggeredDoor extends Tile implements AC_ITriggerDebugBlock
 
     @Override
     public int getRenderShape(LevelSource view, int x, int y, int z) {
-        if (AC_DebugMode.active || ((AC_LevelSource) view).ac$isTriggerActivated(x, y, z)) {
+        if (AC_DebugMode.active || ((AC_LevelSource) view).getTriggerManager().isActivated(x, y, z)) {
             return this.getRenderShape();
         }
         return BlockShapes.NONE;
