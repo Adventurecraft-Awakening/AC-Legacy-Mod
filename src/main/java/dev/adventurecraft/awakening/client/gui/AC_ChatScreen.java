@@ -36,6 +36,9 @@ public class AC_ChatScreen extends Screen {
 
     public static final String JS_PROMPT = ""; // TODO: change to "$" ???
 
+    /** Shared by all chat screens until the game closes. */
+    private static final ChatHistory HISTORY = new ChatHistory(100);
+
     protected final LocalPlayer player;
 
     protected AC_EditBox messageBox;
@@ -44,6 +47,7 @@ public class AC_ChatScreen extends Screen {
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
+        HISTORY.rewind();
     }
 
     public @Override void init() {
@@ -77,6 +81,7 @@ public class AC_ChatScreen extends Screen {
 
     protected void submitMessage() {
         String text = this.messageBox.getValue().trim();
+        HISTORY.add(text);
         if (text.isEmpty()) {
             return;
         }
@@ -103,7 +108,20 @@ public class AC_ChatScreen extends Screen {
 
         }
         else {
-            this.messageBox.charTyped(eventCharacter, eventKey);
+            if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
+                String line = eventKey == Keyboard.KEY_UP
+                    ? HISTORY.older(this.messageBox.getValue())
+                    : HISTORY.newer();
+                if (line == null) {
+                    return;
+                }
+                // Appending to the emptied box leaves the caret at the end.
+                this.messageBox.setValue("");
+                this.messageBox.append(line);
+            }
+            else {
+                this.messageBox.charTyped(eventCharacter, eventKey);
+            }
 
             var message = this.messageBox.getValueSpan();
             String cmdPrompt = ServerCommandSource.COMMAND_PROMPT;
