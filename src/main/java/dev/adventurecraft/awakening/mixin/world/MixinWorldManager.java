@@ -31,7 +31,7 @@ public abstract class MixinWorldManager {
         at = @At("TAIL")
     )
     private static void markAsAC(LevelChunk chunk, Level world, CompoundTag tag, CallbackInfo ci) {
-        tag.putInt(ExWorldProperties.AC_VERSION_TAG, ExWorldProperties.AC_VERSION_CURRENT);
+        tag.putInt(ExWorldProperties.AC_VERSION_TAG, ((ExChunk) chunk).getAcVersion());
         if (((ExChunk) chunk).ac$isLightPending()) {
             tag.putBoolean(LIGHT_PENDING_TAG, true);
         }

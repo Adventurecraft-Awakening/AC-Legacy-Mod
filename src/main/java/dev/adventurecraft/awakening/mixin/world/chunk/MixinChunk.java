@@ -124,10 +124,6 @@ public abstract class MixinChunk implements ExChunk {
         at = @At("TAIL")
     )
     private void doPostLoad(CallbackInfo ci) {
-        if (this.getAcVersion() == ExWorldProperties.AC_VERSION_0) {
-            this.upgradeFromVersion0();
-        }
-
         this.worldGenLight.forEach(u -> this.level.updateLight(u.type, u.x0, u.y0, u.z0, u.x1, u.y1, u.z1));
         this.worldGenLight = null;
 
@@ -380,8 +376,10 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
-    @Unique
-    private void upgradeFromVersion0() {
+    @Override
+    public void ac$upgradeFromVersion0() {
+        // First, because a very wide door can load more chunks, and each looks for chunks to upgrade.
+        this.acVersion = ExWorldProperties.AC_VERSION_CURRENT;
         for (int i = 0; i < this.blocks.length; i++) {
             int x = (this.x << 4) + (i >> 11);
             int z = (this.z << 4) + (i >> 7 & 15);

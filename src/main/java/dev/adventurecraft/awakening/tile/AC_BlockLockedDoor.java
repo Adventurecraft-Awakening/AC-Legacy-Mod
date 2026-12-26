@@ -12,8 +12,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Random;
-
 public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
 
     int doorKeyToUse;
@@ -64,12 +62,22 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
         this.updateSegmentData(level, x, y, z);
     }
 
-    public @Override void tick(Level level, int x, int y, int z, Random random) {
-        // This is only needed for upgrading from older AC versions.
-        this.updateSegmentData(level, x, y, z);
+    /** Sets the segment of a door saved by an older AC version. Neighbours don't react; they saw no change. */
+    public void upgradeSegmentData(Level level, int x, int y, int z) {
+        if (level.setDataNoUpdate(x, y, z, this.getSegmentData(level, x, y, z))) {
+            level.sendTileUpdated(x, y, z);
+        }
     }
 
     private void updateSegmentData(Level level, int x, int y, int z) {
+        int newData = this.getSegmentData(level, x, y, z);
+        if (newData != level.getData(x, y, z)) {
+            level.setData(x, y, z, newData);
+        }
+    }
+
+    /** The block's metadata with the segment that fits its place in the door. */
+    private int getSegmentData(Level level, int x, int y, int z) {
         int c = 1;
         while (level.getTile(x, y + c, z) == this.id) {
             ++c;
@@ -112,11 +120,7 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
             }
         }
 
-        int data = level.getData(x, y, z);
-        int newData = (segment << 1) | (data & 1);
-        if (newData != data) {
-            level.setData(x, y, z, newData);
-        }
+        return (segment << 1) | (level.getData(x, y, z) & 1);
     }
 
     @Override

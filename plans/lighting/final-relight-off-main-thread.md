@@ -9,7 +9,7 @@ left to a worker thread, if a profile after part A still says it's worth it.
 ## Code
 
 - [MixinChunkCache](../../src/main/java/dev/adventurecraft/awakening/mixin/world/chunk/MixinChunkCache.java)
-  `finishLightAround`: calls `ac$finishLight` on the main thread once decoration is done.
+  `finishChunksAround`: calls `ac$finishLight` on the main thread once decoration is done.
 - [MixinChunk](../../src/main/java/dev/adventurecraft/awakening/mixin/world/chunk/MixinChunk.java)
   `ac$finishLight`, `ac$relight`, `updateLightAcrossBorder`.
 - [ChunkLight](../../src/main/java/dev/adventurecraft/awakening/world/level/chunk/ChunkLight.java):
@@ -77,7 +77,7 @@ column and `Arrays.fill` the rest.
      stays one per thread.
    - `MixinChunk` gets `@Unique boolean lightInFlight` (not saved). `lightPending` stays true until
      apply, so the border rule (a pending neighbour does both sides later), the heightmap-only
-     branch in `setTileAndData` and the saved `AcLightPending` keep working. `finishLightAround`
+     branch in `setTileAndData` and the saved `AcLightPending` keep working. `finishChunksAround`
      submits only chunks that are pending, not in flight and done decorating.
    - `MixinChunkCache` keeps an `ArrayDeque<CompletableFuture<FinalLight.Result>>` on the main
      thread. Submit with `CompletableFuture.supplyAsync(() -> FinalLight.compute(s), executor)`.

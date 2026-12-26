@@ -43,7 +43,7 @@ McRegion files), to replace wrap-around arrays sized for the worst case and cut 
 - Unloading (`sweepFarChunks` and `evict` in MixinChunkCache), never checked and worth doing with
   step 1:
   - unloads per second at the edge: no needless saves or reloads;
-  - unloading in the middle of a `finishLightAround` 3×3 neighbourhood doesn't leave edge chunks
+  - unloading in the middle of a `finishChunksAround` 3×3 neighbourhood doesn't leave edge chunks
     light-pending forever;
   - nothing in rendering keeps a reference to an unloaded `LevelChunk`;
   - guess: entities in far chunks keep ticking, because `Level.tick(Entity)` only asks whether the

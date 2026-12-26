@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.mixin.world.chunk;
 import dev.adventurecraft.awakening.ACMainThread;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
 import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
@@ -368,7 +369,7 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
             this.postProcess(this, x - 1, z - 1);
         }
 
-        this.finishLightAround(x, z);
+        this.finishChunksAround(x, z);
     }
 
     /** Unloads and saves the chunk in slot {@code ci}, if any, and empties the slot. */
@@ -447,24 +448,47 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
     }
 
     /**
-     * Finishes the light of chunks around a newly loaded one that world generation is now done
-     * with. Decorating chunk (x, z) writes into x..x+1 by z..z+1, so a chunk is done once it and
-     * its -x, -z and -x-z neighbours are decorated. Loading (x, z), and the decoration that follows,
-     * can complete that for the chunks in x-1..x+1 by z-1..z+1.
+     * Does what chunks had to put off until their neighbours were there. Loading (x, z), and the
+     * decoration that follows, can complete that for the chunks in x-1..x+1 by z-1..z+1.
+     * <ul>
+     * <li>Light is finished once world generation is done with the chunk. Decorating chunk (x, z)
+     * writes into x..x+1 by z..z+1, so that takes the chunk and its -x, -z and -x-z neighbours.
+     * <li>Blocks from older AC versions are upgraded once all 8 neighbours are loaded.
+     * </ul>
      */
     @Unique
-    private void finishLightAround(int x, int z) {
+    private void finishChunksAround(int x, int z) {
         for (int cz = z - 1; cz <= z + 1; cz++) {
             for (int cx = x - 1; cx <= x + 1; cx++) {
                 if (!this.hasChunk(cx, cz)) {
                     continue;
                 }
-                var chunk = (ExChunk) this.getChunk(cx, cz);
+                LevelChunk levelChunk = this.getChunk(cx, cz);
+                if (levelChunk == this.emptyChunk) {
+                    continue;
+                }
+                var chunk = (ExChunk) levelChunk;
                 if (chunk.ac$isLightPending() && this.isDoneDecorating(cx, cz)) {
                     chunk.ac$finishLight();
                 }
+                if (chunk.getAcVersion() == ExWorldProperties.AC_VERSION_0 && this.hasNeighbours(cx, cz)) {
+                    chunk.ac$upgradeFromVersion0();
+                }
             }
         }
+    }
+
+    /** Whether the 8 chunks around (x, z) are loaded. */
+    @Unique
+    private boolean hasNeighbours(int x, int z) {
+        for (int cz = z - 1; cz <= z + 1; cz++) {
+            for (int cx = x - 1; cx <= x + 1; cx++) {
+                if (!this.hasChunk(cx, cz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Whether no decoration can write into chunk (x, z) anymore. */

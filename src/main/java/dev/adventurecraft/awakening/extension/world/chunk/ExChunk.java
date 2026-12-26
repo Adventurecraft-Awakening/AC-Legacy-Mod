@@ -33,6 +33,13 @@ public interface ExChunk extends AC_LevelSource {
 
     void setAcVersion(int version);
 
+    /**
+     * Brings blocks saved by an older AC version up to date. Until then the chunk keeps its old version,
+     * also when saved. Called once all 8 neighbours are loaded, since doors can cross chunk borders.
+     * Main thread only.
+     */
+    void ac$upgradeFromVersion0();
+
     int ac$tileEntityKey(int x, int y, int z);
 
     /** Whether world generation may still change this chunk, so its light is not kept up to date yet. */
