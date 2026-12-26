@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
+import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ScreenSizeCalculator;
@@ -33,7 +34,7 @@ public class ScriptUI {
     }
 
     public void setGUIHidden(boolean var1) {
-        this.mc.options.hideGui = var1;
+        ((ExGameOptions) this.mc.options).setGuiHiddenByScript(var1);
     }
 
     public boolean getThirdPerson() {
@@ -41,7 +42,7 @@ public class ScriptUI {
     }
 
     public void setThirdPerson(boolean var1) {
-        this.mc.options.thirdPersonView = var1;
+        ((ExGameOptions) this.mc.options).setThirdPersonByScript(var1);
     }
 
     public boolean getFancyGraphics() {

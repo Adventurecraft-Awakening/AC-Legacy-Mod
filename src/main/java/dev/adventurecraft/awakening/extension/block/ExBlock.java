@@ -16,6 +16,10 @@ public interface ExBlock extends AC_TexturedBlock, AC_ITriggerBlock {
     //  * tile entity is removed from chunk.
     //  * inventory is dropped for vanilla blocks.
     //  * trigger regions are removed for AC blocks.
+    /**
+     * Called on the old tile once its block was replaced. As in vanilla, the level already has the new
+     * id at the position, but still the old metadata; the new metadata is written afterwards.
+     */
     void ac$onRemove(Level level, int x, int y, int z, boolean dropItems);
 
     Tile ac$clone();

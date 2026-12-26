@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.extension.block.ExBlock;
+import dev.adventurecraft.awakening.layout.IntBox;
 import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -187,6 +188,22 @@ public final class AC_TriggerManager {
     }
 
     /**
+     * Adds every trigger area that reaches into the box to {@code dst}, without activating blocks.
+     * The areas are immutable, so another thread can read {@code dst} while this manager changes.
+     */
+    public void copyAreas(IntBox box, AC_TriggerManager dst) {
+        for (var entry : this.triggerAreas.entrySet()) {
+            for (var areaEntry : entry.getValue().int2ObjectEntrySet()) {
+                if (areaEntry.getValue().intersects(box)) {
+                    dst.triggerAreas
+                        .computeIfAbsent(entry.getKey(), _ -> new Int2ObjectOpenHashMap<>())
+                        .put(areaEntry.getIntKey(), areaEntry.getValue());
+                }
+            }
+        }
+    }
+
+    /**
      * Outputs debug information about all trigger sources affecting the specified point.
      * This method prints messages to the game's chat/console listing all trigger areas
      * that contain the given coordinates.
@@ -326,7 +343,7 @@ public final class AC_TriggerManager {
             for (int j = 0; j < areaCount; ++j) {
                 CompoundTag areaTag = posTag.getCompoundTag(String.format("area%d", j));
                 AC_TriggerArea area = AC_TriggerArea.getFromTagCompound(areaTag);
-                areaMap.put(posTag.getInt("areaID"), area);
+                areaMap.put(areaTag.getInt("areaID"), area);
             }
         }
     }

@@ -2,7 +2,7 @@ package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import net.minecraft.client.Minecraft;
+import dev.adventurecraft.awakening.world.AC_LevelSource;
 import net.minecraft.client.renderer.BlockShapes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
@@ -31,7 +31,7 @@ public class AC_BlockTriggeredDoor extends Tile implements AC_ITriggerDebugBlock
 
     @Override
     public int getRenderShape(LevelSource view, int x, int y, int z) {
-        if (AC_DebugMode.active || ((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z)) {
+        if (AC_DebugMode.active || ((AC_LevelSource) view).getTriggerManager().isActivated(x, y, z)) {
             return this.getRenderShape();
         }
         return BlockShapes.NONE;

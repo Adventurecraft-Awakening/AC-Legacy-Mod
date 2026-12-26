@@ -26,6 +26,11 @@ public final class ImageMipmapper {
         return offset;
     }
 
+    /** The number of pixels in an image and all its mip levels together. */
+    public static int getChainSize(int width, int height) {
+        return getPixelOffset(width, height, clampLevel(width, height, Integer.MAX_VALUE) + 1);
+    }
+
     public static void generate(IntBuffer levelBuffer, int width, int height, int minLevel, int maxLevel) {
         if (minLevel < 1) {
             throw new IllegalArgumentException();

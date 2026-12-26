@@ -34,6 +34,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.ChunkCache;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.AABB;
@@ -275,7 +276,12 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             return;
         }
 
-        var store = (AC_TileEntityStore) this.mc.level.getTileEntity(hit.x, hit.y, hit.z);
+        // Maps can hold a store block without a store's entity; there is no trade to show then.
+        var store = ((ExWorld) this.mc.level).ac$tryGetTileEntity(hit.x, hit.y, hit.z, AC_TileEntityStore.class);
+        if (store == null) {
+            return;
+        }
+
         if (store.buySupplyLeft != 0) {
             AC_GuiStore storeGUI = ((ExMinecraft) this.mc).getStoreGUI();
             storeGUI.setBuyItem(store.buyItemID, store.buyItemAmount, store.buyItemDamage);
@@ -284,6 +290,22 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             ((ExMinecraft) this.mc).updateStoreGUI();
             storeGUI.render(var16, var17, var1);
         }
+    }
+
+    /**
+     * Centres the chunk cache where the sections to build are picked: at the camera entity, not between
+     * its last two positions as vanilla does, which is far off after a teleport.
+     */
+    @Redirect(
+        method = "render(FJ)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/level/chunk/ChunkCache;centerOn(II)V"
+        )
+    )
+    private void centerChunksOnCamera(ChunkCache cache, int x, int z) {
+        Mob camera = this.mc.cameraEntity;
+        cache.centerOn(Mth.floor(camera.x) >> 4, Mth.floor(camera.z) >> 4);
     }
 
     @Inject(

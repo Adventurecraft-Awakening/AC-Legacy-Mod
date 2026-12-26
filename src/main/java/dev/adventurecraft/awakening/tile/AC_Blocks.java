@@ -1,6 +1,5 @@
 package dev.adventurecraft.awakening.tile;
 
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.item.AC_ItemSubtypes;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
@@ -102,8 +101,8 @@ public class AC_Blocks {
     }
 
     public static void upgradeDoorMetadataTile(Level level, int x, int y, int z, int id) {
-        if (id == AC_Blocks.lockedDoor.id || id == AC_Blocks.lockedBossDoor.id) {
-            ((ExWorld) level).ac$addToTickNextTick(x, y, z, id, 0, 0);
+        if (Tile.tiles[id] instanceof AC_BlockLockedDoor door) {
+            door.updateSegment(level, x, y, z);
         }
     }
 

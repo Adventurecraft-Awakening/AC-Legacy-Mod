@@ -77,6 +77,8 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Shadow protected Minecraft minecraft;
     @Shadow public int difficulty;
     @Shadow public int guiScale;
+    @Shadow public boolean hideGui;
+    @Shadow public boolean thirdPersonView;
 
     @Unique private int loadedOptionsVersion = 0;
 
@@ -119,6 +121,10 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public int particleLimit = 1024 * 16;
     @Unique public boolean allowJavaInScript = false;
     @Unique public float chatWidth = 0.5f;
+
+    // Whether a script turned these on, rather than the player with F1 or F5. Never saved.
+    @Unique private boolean guiHiddenByScript;
+    @Unique private boolean thirdPersonByScript;
 
     @Shadow
     public abstract float getProgressValue(Option option);
@@ -1270,5 +1276,25 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Override
     public float getChatWidth() {
         return this.chatWidth;
+    }
+
+    @Override
+    public void setGuiHiddenByScript(boolean hidden) {
+        this.hideGui = hidden;
+        this.guiHiddenByScript = hidden;
+    }
+
+    @Override
+    public void setThirdPersonByScript(boolean thirdPerson) {
+        this.thirdPersonView = thirdPerson;
+        this.thirdPersonByScript = thirdPerson;
+    }
+
+    @Override
+    public void resetScriptView() {
+        this.hideGui &= !this.guiHiddenByScript;
+        this.thirdPersonView &= !this.thirdPersonByScript;
+        this.guiHiddenByScript = false;
+        this.thirdPersonByScript = false;
     }
 }

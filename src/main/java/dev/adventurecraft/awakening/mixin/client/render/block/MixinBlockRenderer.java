@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.mixin.client.render.block;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
+import dev.adventurecraft.awakening.tile.AC_BlockHalfStep;
 import dev.adventurecraft.awakening.tile.AC_BlockOverlay;
 import dev.adventurecraft.awakening.tile.AC_BlockShapes;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
@@ -12,8 +13,8 @@ import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.block.ExGrassBlock;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.client.render.block.ExBlockRenderer;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.Xoshiro128PP;
+import dev.adventurecraft.awakening.world.AC_LevelSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockShapes;
 import net.minecraft.client.renderer.Tesselator;
@@ -26,7 +27,6 @@ import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.RailTile;
 import net.minecraft.world.level.tile.Tile;
-import net.minecraft.world.level.tile.entity.TileEntity;
 import org.lwjgl.opengl.GL11;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -1036,12 +1036,21 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
             return false;
         }
 
+        // Whether the shared tile can be drawn as is, without changing its shape.
         // Use renderShape checks first; they are faster than method calls.
-        if (renderShape == BlockShapes.BLOCK || renderShape == BlockShapes.LIQUID || block.isCubeShaped()) {
-            // Anything that is cube-shaped should not change shape.
+        boolean keepsShape = switch (renderShape) {
             // Liquids don't change shape; their height is calculated in tessellation.
-        }
-        else {
+            // Crosses are drawn without their shape, and must not be copied: vanilla offsets
+            // tall grass only if the tile is Tile.TALL_GRASS itself.
+            case BlockShapes.LIQUID, BlockShapes.REEDS -> true;
+            // Tables and chairs count as cubes, but change their shape while drawn.
+            case AC_BlockShapes.TABLE, AC_BlockShapes.CHAIR -> false;
+            // Trapdoors, buttons and pressure plates have this render shape, but don't count as cubes.
+            // AC half steps do, but change their shape while drawn.
+            case BlockShapes.BLOCK -> block.isCubeShaped() && !(block instanceof AC_BlockHalfStep);
+            default -> block.isCubeShaped();
+        };
+        if (!keepsShape) {
             // Clone tiles that change shape to avoid concurrency issues in Tile singletons.
             // TODO: thread-local cache?
             block = ((ExBlock) block).ac$clone();
@@ -1095,8 +1104,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
     private @Unique boolean tesselateRedstonePower(Tile block, int x, int y, int z) {
         boolean hasFaces = this.tesselateBlockInWorld(block, x, y, z);
         // TODO: Change torch tile data on activation instead to rerender,
-        //       which will get rid of this hacky level access.
-        if (((ExWorld) Minecraft.instance.level).getTriggerManager().isActivated(x, y, z)) {
+        //       which will get rid of this trigger lookup.
+        if (((AC_LevelSource) this.level).getTriggerManager().isActivated(x, y, z)) {
             this.tesselator().color(1.0F, 1.0F, 1.0F);
             this.fixedTexture = 99;
         }
@@ -3073,6 +3082,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
     }
 
     public @Unique boolean renderTable(Tile block, int x, int y, int z) {
+        // The top. Set here: the shape copied from the shared tile may be an inventory render's box.
+        block.setShape(0.0F, 14.0F / 16.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         boolean renderAny = this.tesselateBlockInWorld(block, x, y, z);
         boolean renderFront = this.level.getTile(x, y, z + 1) != AC_Blocks.tableBlocks.id;
         boolean renderBack = this.level.getTile(x, y, z - 1) != AC_Blocks.tableBlocks.id;
@@ -3099,11 +3110,12 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
             renderAny |= this.tesselateBlockInWorld(block, x, y, z);
         }
 
-        block.setShape(0.0F, 14.0F / 16.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         return renderAny;
     }
 
     public @Unique boolean renderChair(Tile block, int x, int y, int z) {
+        // The seat. Set here: the shape copied from the shared tile may be an inventory render's box.
+        block.setShape(2.0F / 16.0F, 0.5F, 2.0F / 16.0F, 14.0F / 16.0F, 10.0F / 16.0F, 14.0F / 16.0F);
         boolean renderAny = this.tesselateBlockInWorld(block, x, y, z);
         int meta = this.level.getData(x, y, z) % 4;
         renderAny |= switch (meta) {
@@ -3137,9 +3149,6 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         block.setShape(2.0F / 16.0F, 0.0F, 12.0F / 16.0F, 0.25F, 0.5F, 14.0F / 16.0F);
         renderAny |= this.tesselateBlockInWorld(block, x, y, z);
 
-        // TODO: this doesn't look needed
-        block.setShape(2.0F / 16.0F, 0.5F, 2.0F / 16.0F, 14.0F / 16.0F, 10.0F / 16.0F, 14.0F / 16.0F);
-
         return renderAny;
     }
 
@@ -3163,11 +3172,8 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         float brightness = block.getBrightness(this.level, x, y, z);
         ts.color(brightness, brightness, brightness);
 
-        TileEntity entity = this.level.getTileEntity(x, y, z);
-        AC_TileEntityTree treeEntity = null;
-        if (entity instanceof AC_TileEntityTree tree) {
-            treeEntity = tree;
-        }
+        // The paste preview draws this tile where another one is, whose entity must stay.
+        var treeEntity = ((AC_LevelSource) this.level).ac$tryGetTileEntity(x, y, z, AC_TileEntityTree.class);
 
         int meta = this.level.getData(x, y, z);
         int texture = block.getTexture(Facing.DOWN, meta);

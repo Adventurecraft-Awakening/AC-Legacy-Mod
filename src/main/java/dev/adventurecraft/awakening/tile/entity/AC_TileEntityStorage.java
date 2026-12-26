@@ -71,21 +71,20 @@ public class AC_TileEntityStorage extends AC_TileEntityMinMax {
         var layer = (BlockEntityLayer) this.blockRegion.getLayer();
         layer.getBlockBuffer().put(blockIds);
 
-        if (versionTag.isPresent()) {
-            // Block update will fix door metadata later; no need to register ticks.
+        // Block update will fix door metadata later; no need to register ticks.
+        int metaLength = blockIds.length;
+        NibbleBuffer metaBuffer = layer.getMetaBuffer();
 
-            int metaLength = blockIds.length;
-            NibbleBuffer metaBuffer = layer.getMetaBuffer();
-
-            if (versionTag.get() == ExWorldProperties.AC_VERSION_0) {
-                // Convert 8bit to 4bit.
-                for (int i = 0; i < metaLength; i++) {
-                    metaBuffer.put(metadata[i]);
-                }
+        // Original AdventureCraft saved no version; its metadata is stored like version 0's.
+        int version = versionTag.orElse(ExWorldProperties.AC_VERSION_0);
+        if (version == ExWorldProperties.AC_VERSION_0) {
+            // Convert 8bit to 4bit.
+            for (int i = 0; i < metaLength; i++) {
+                metaBuffer.put(metadata[i]);
             }
-            else if (versionTag.get() == ExWorldProperties.AC_VERSION_CURRENT) {
-                metaBuffer.put(metadata, 0, metaLength);
-            }
+        }
+        else if (version == ExWorldProperties.AC_VERSION_CURRENT) {
+            metaBuffer.put(metadata, 0, metaLength);
         }
 
         var numTiles = exTag.findInt("numTiles");

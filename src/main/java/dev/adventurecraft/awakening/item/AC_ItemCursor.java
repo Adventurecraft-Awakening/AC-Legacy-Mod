@@ -14,6 +14,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
     public static boolean bothSet = false;
     public static boolean firstPosition = true;
 
+    // The getters return copies, since callers keep them while the cursor moves on.
     private static BlockPos.Mut one = BlockPos.mutZero();
     private static BlockPos.Mut two = BlockPos.mutZero();
     private static BlockPos.Mut min = BlockPos.mutZero();
@@ -62,7 +63,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
 
 
     public static BlockPos one() {
-        return one;
+        return one.freeze();
     }
 
     public static BlockPos setOne(@NotNull IntVec3 one) {
@@ -70,7 +71,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
     }
 
     public static BlockPos two() {
-        return two;
+        return two.freeze();
     }
 
     public static BlockPos setTwo(@NotNull IntVec3 two) {
@@ -78,7 +79,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
     }
 
     public static BlockPos min() {
-        return min;
+        return min.freeze();
     }
 
     public static BlockPos setMin(@NotNull IntVec3 min) {
@@ -86,7 +87,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
     }
 
     public static BlockPos max() {
-        return max;
+        return max.freeze();
     }
 
     public static BlockPos setMax(@NotNull IntVec3 max) {

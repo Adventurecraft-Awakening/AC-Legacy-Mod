@@ -12,8 +12,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Random;
-
 public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
 
     int doorKeyToUse;
@@ -45,7 +43,8 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
 
     @Override
     public int getRenderShape(LevelSource view, int x, int y, int z) {
-        if (AC_DebugMode.active || view.getData(x, y, z) == 0) {
+        boolean unlocked = (view.getData(x, y, z) & 1) != 0;
+        if (AC_DebugMode.active || !unlocked) {
             return this.getRenderShape();
         }
         return BlockShapes.NONE;
@@ -56,68 +55,63 @@ public class AC_BlockLockedDoor extends Tile implements AC_ITriggerDebugBlock {
     }
 
     public @Override void onPlace(Level level, int x, int y, int z) {
-        this.updateSegmentData(level, x, y, z);
+        this.updateSegments(level, x, y, z);
     }
 
     public @Override void neighborChanged(Level level, int x, int y, int z, int tile) {
-        this.updateSegmentData(level, x, y, z);
+        this.updateSegments(level, x, y, z);
     }
 
-    public @Override void tick(Level level, int x, int y, int z, Random random) {
-        // This is only needed for upgrading from older AC versions.
-        this.updateSegmentData(level, x, y, z);
+    /** Updates the blocks whose segment depends on this one: those in its column and its rows. */
+    private void updateSegments(Level level, int x, int y, int z) {
+        this.updateLine(level, x, y, z, 0, 1, 0);
+        this.updateLine(level, x, y, z, 1, 0, 0);
+        this.updateLine(level, x, y, z, 0, 0, 1);
     }
 
-    private void updateSegmentData(Level level, int x, int y, int z) {
-        int c = 1;
-        while (level.getTile(x, y + c, z) == this.id) {
-            ++c;
+    private void updateLine(Level level, int x, int y, int z, int dX, int dY, int dZ) {
+        int end = this.countDoor(level, x, y, z, dX, dY, dZ);
+        for (int i = -this.countDoor(level, x, y, z, -dX, -dY, -dZ); i <= end; i++) {
+            this.updateSegment(level, x + dX * i, y + dY * i, z + dZ * i);
         }
+    }
 
-        int b = 1;
-        while (level.getTile(x, y - b, z) == this.id) {
-            ++c;
-            ++b;
-        }
-
-        if (c <= 2) {
-            return;
-        }
-        int segment = 1;
-        if (c / 2 == b - 1) {
-            int a = 1;
-
-            b = 1;
-            while (level.getTile(x + a, y, z) == this.id) {
-                ++a;
-            }
-
-            while (level.getTile(x - b, y, z) == this.id) {
-                ++a;
-                ++b;
-            }
-
-            if (a == 1) {
-                while (level.getTile(x, y, z + a) == this.id) {
-                    ++a;
-                }
-
-                while (level.getTile(x, y, z - b) == this.id) {
-                    ++a;
-                    ++b;
-                }
-            }
-
-            if (a / 2 == b - 1) {
-                ++segment;
-            }
-        }
-
+    /** Sets the segment that fits the block's place in the door, without a reaction from its neighbours. */
+    public void updateSegment(Level level, int x, int y, int z) {
         int data = level.getData(x, y, z);
-        int newData = (segment << 1) | (data & 1);
-        if (newData != data) {
-            level.setData(x, y, z, newData);
+        int newData = (this.getSegment(level, x, y, z) << 1) | (data & 1);
+        if (newData != data && level.setDataNoUpdate(x, y, z, newData)) {
+            level.sendTileUpdated(x, y, z);
         }
+    }
+
+    /** 0 in doors up to two blocks high; in higher ones 2 for the keyhole in the middle, and 1 around it. */
+    private int getSegment(Level level, int x, int y, int z) {
+        int below = this.countDoor(level, x, y, z, 0, -1, 0);
+        int height = below + 1 + this.countDoor(level, x, y, z, 0, 1, 0);
+        if (height <= 2) {
+            return 0;
+        }
+        if (height / 2 != below) {
+            return 1;
+        }
+
+        int before = this.countDoor(level, x, y, z, -1, 0, 0);
+        int width = before + 1 + this.countDoor(level, x, y, z, 1, 0, 0);
+        if (width == 1) {
+            before = this.countDoor(level, x, y, z, 0, 0, -1);
+            width = before + 1 + this.countDoor(level, x, y, z, 0, 0, 1);
+        }
+        return width / 2 == before ? 2 : 1;
+    }
+
+    /** How many blocks of the same door follow this one in a direction. */
+    private int countDoor(Level level, int x, int y, int z, int dX, int dY, int dZ) {
+        int n = 0;
+        while (level.getTile(x + dX * (n + 1), y + dY * (n + 1), z + dZ * (n + 1)) == this.id) {
+            n++;
+        }
+        return n;
     }
 
     @Override

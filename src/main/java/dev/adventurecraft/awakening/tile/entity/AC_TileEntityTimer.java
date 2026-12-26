@@ -30,6 +30,9 @@ public class AC_TileEntityTimer extends AC_TileEntityMinMax {
             }
 
             if (!this.resetOnTrigger) {
+                // A reset during the delay leaves this area behind, since only an active timer
+                // removes it. Adding it again on top of that would not activate any block.
+                ((ExWorld) this.level).getTriggerManager().removeArea(this.x, this.y, this.z);
                 var area = new AC_TriggerArea(this.min(), this.max());
                 ((ExWorld) this.level).getTriggerManager().addArea(this.x, this.y, this.z, area);
             }

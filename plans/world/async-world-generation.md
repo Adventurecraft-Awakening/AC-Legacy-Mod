@@ -83,7 +83,7 @@ already computes FINAL.
    - Callers that need decorated terrain get a synchronous drain for the chunks they ask about:
      spawn search (`level.isFindingSpawn`), `ac$requestChunks(..., wait = true)`, possibly saving.
      Audit all `getChunk` callers during startup.
-   - `putChunk` ends with `finishLightAround`, which relies on decoration having just run.
+   - `putChunk` ends with `finishChunksAround`, which relies on decoration having just run.
 5. **Mesh only FINAL terrain** (~50 lines). `selectChunksToRebuild` in
    [MixinWorldEventRenderer](../../src/main/java/dev/adventurecraft/awakening/mixin/client/render/MixinWorldEventRenderer.java)
    leaves a section pending until its chunk is FINAL, so it isn't meshed again when trees appear.

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.common.AC_BlockEditAction;
+import dev.adventurecraft.awakening.common.AC_TriggerManager;
 import dev.adventurecraft.awakening.common.AC_UndoStack;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.extension.entity.ExBlockEntity;
@@ -139,10 +140,6 @@ public abstract class MixinChunk implements ExChunk {
         at = @At("TAIL")
     )
     private void doPostLoad(CallbackInfo ci) {
-        if (this.getAcVersion() == ExWorldProperties.AC_VERSION_0) {
-            this.upgradeFromVersion0();
-        }
-
         this.worldGenLight.forEach(u -> this.level.updateLight(u.type, u.x0, u.y0, u.z0, u.x1, u.y1, u.z1));
         this.worldGenLight = null;
 
@@ -405,15 +402,14 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
-    @Unique
-    private void upgradeFromVersion0() {
-        for (int x = 0; x < 16; x++) {
-            for (int z = 0; z < 16; z++) {
-                for (int y = 0; y < 16; y++) {
-                    int id = this.getTile(x, y, z);
-                    AC_Blocks.upgradeDoorMetadataTile(this.level, x, y, z, id);
-                }
-            }
+    @Override
+    public void ac$upgradeFromVersion0() {
+        // First, because a very wide door can load more chunks, and each looks for chunks to upgrade.
+        this.acVersion = ExWorldProperties.AC_VERSION_CURRENT;
+        for (int i = 0; i < this.blocks.length; i++) {
+            int x = (this.x << 4) + (i >> 11);
+            int z = (this.z << 4) + (i >> 7 & 15);
+            AC_Blocks.upgradeDoorMetadataTile(this.level, x, i & 127, z, ExChunk.widenByte(this.blocks[i]));
         }
     }
 
@@ -486,13 +482,15 @@ public abstract class MixinChunk implements ExChunk {
         int newId = id & 0xff;
         this.blocks[x << 11 | z << 7 | y] = ExChunk.narrowByte(newId);
         this.clearAirSection(y, newId);
-        this.data.set(x, y, z, meta);
 
         int bX = (this.x << 4) + x;
         int bZ = (this.z << 4) + z;
         if (prevId != 0 && !this.level.isClientSide) {
+            // Tiles that update their neighbours would remove themselves again and again if they still found their id.
+            // Levers, buttons, plates and piston heads read the old metadata to know which way they faced.
             ((ExBlock) Tile.tiles[prevId]).ac$onRemove(this.level, bX, y, bZ, dropItems);
         }
+        this.data.set(x, y, z, meta);
 
         int height = this.heightMap[z << 4 | x] & 0xff;
         if (this.lightPending) {
@@ -712,7 +710,7 @@ public abstract class MixinChunk implements ExChunk {
             //noinspection unchecked
             return (E) entity;
         }
-        return type.cast(entity);
+        return type.isInstance(entity) ? type.cast(entity) : null;
     }
 
     public @Override <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type) {
@@ -724,14 +722,20 @@ public abstract class MixinChunk implements ExChunk {
         TileEntity entity = map.get(key);
         if (entity == null || (type != null && !type.isInstance(entity))) {
             int id = this.getTile(x, y, z);
-            if (!Tile.isEntityTile[id]) {
+            // Asking for a tile without an entity is fine; pistons do it for each tile they push.
+            if (entity != null) {
                 logUnexpectedTileEntityError(eX, y, eZ, id, entity);
+            }
+            if (!Tile.isEntityTile[id]) {
                 return null;
             }
 
             Tile.tiles[id].onPlace(this.level, eX, y, eZ);
             entity = map.get(key);
-            // Skip type check; assume tile always creates correct type.
+            if (type != null && !type.isInstance(entity)) {
+                // The caller expects another tile than the one that is here.
+                return null;
+            }
         }
 
         if (entity != null && entity.isRemoved()) {
@@ -756,6 +760,10 @@ public abstract class MixinChunk implements ExChunk {
         if (entity != null) {
             entity.setRemoved();
         }
+    }
+
+    public @Override AC_TriggerManager getTriggerManager() {
+        return ((ExWorld) this.level).getTriggerManager();
     }
 
     public @Override void getTileColumn(ByteBuffer buffer, int x, int y0, int z, int y1) {

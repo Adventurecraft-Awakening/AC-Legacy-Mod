@@ -41,6 +41,8 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     private Entity pathToEntity;
     private final BlockPos.Mut pathToVec = BlockPos.mutZero();
     private boolean hasPathToVec;
+    /** Where the last path to the current target ended, or null. */
+    private BlockPos reachedPos;
     private float maxPathDistance = 64.0F;
     private int nextPathIn;
     private double prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -200,6 +202,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     public void pathToEntity(Entity entity) {
         this.pathToEntity = entity;
         this.hasPathToVec = false;
+        this.reachedPos = null;
         this.path = this.level.findPath(this, this.pathToEntity, this.maxPathDistance);
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -210,6 +213,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         this.pathToEntity = null;
         this.pathToVec.set(x, y, z);
         this.hasPathToVec = true;
+        this.reachedPos = null;
         this.path = this.level.findPath(this, x, y, z, this.maxPathDistance);
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
@@ -264,11 +268,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
             this.path.next();
             if (this.path.isDone()) {
                 this.path = null;
-                this.runPathCompletedScript();
-                var path = this.getTriggerOnPath();
-                if (path != null) {
-                    path.pathFinished();
-                }
+                this.onPathEnd(BlockPos.floor(point));
                 return;
             }
             point = this.path.current(this);
@@ -287,6 +287,22 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
             if (dY > 0.0D) {
                 this.jumping = true;
             }
+        }
+    }
+
+    private void onPathEnd(BlockPos pos) {
+        // The entity keeps its target, so that it stays there, and moves on once a blocked way opens.
+        // That finds a path which ends at once, every tick.
+        boolean again = this.reachedPos != null && pos.equals(this.reachedPos);
+        this.reachedPos = pos;
+        if (again && !((ExWorldProperties) this.level.levelData).getRepeatPathReached()) {
+            return;
+        }
+
+        this.runPathCompletedScript();
+        var path = this.getTriggerOnPath();
+        if (path != null) {
+            path.pathFinished();
         }
     }
 

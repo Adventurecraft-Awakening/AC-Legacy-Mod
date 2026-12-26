@@ -609,8 +609,8 @@ public abstract class MixinTextureManager implements ExTextureManager {
 
     @Unique
     private ByteBuffer getPixelBuffer(int width, int height) {
-        int level = MathF.roundUpToPow2Mask(Math.max(width, height) * 2);
-        int size = level * level * 4;
+        // Room for the image and its whole mip chain, as laid out by ImageMipmapper.
+        int size = Math.multiplyExact(ImageMipmapper.getChainSize(width, height), 4);
         if (this.pixels == null || this.pixels.capacity() < size) {
             this.pixels = MemoryTracker.createByteBuffer(size);
         }

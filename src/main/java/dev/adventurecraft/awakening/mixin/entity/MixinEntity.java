@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.adventurecraft.awakening.entity.EntityStep;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExEntityRegistry;
 import dev.adventurecraft.awakening.extension.nbt.ExListTag;
@@ -23,6 +25,7 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -56,6 +59,7 @@ public abstract class MixinEntity implements ExEntity {
     @Shadow public boolean stuckInBlock;
     @Shadow public boolean removed;
     @Shadow public float heightOffset;
+    @Shadow public float ySlideOffset;
     @Shadow public float bbWidth;
     @Shadow public float bbHeight;
     @Shadow public float walkDist;
@@ -249,6 +253,21 @@ public abstract class MixinEntity implements ExEntity {
         }
     }
 
+    @ModifyVariable(
+        method = "move",
+        at = @At(value = "STORE"),
+        index = 28
+    )
+    private double limitStepOffset(
+        double offset,
+        @Local(ordinal = 0) AABB start,
+        @Local(ordinal = 1) AABB withoutStep
+    ) {
+        // The lower of the two is the ground: a fall lands on it, and a jump starts from it.
+        double ground = Math.min(start.y0, withoutStep.y0);
+        return EntityStep.limitOffset(offset, this.bb.y0 - ground);
+    }
+
     @Redirect(
         method = "move",
         at = @At(
@@ -335,6 +354,19 @@ public abstract class MixinEntity implements ExEntity {
         else {
             this.push(-var2, var3, -var4);
         }
+    }
+
+    @ModifyExpressionValue(
+        method = "isInWall",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getHeadHeight()F"
+        )
+    )
+    private float checkWallAtRealHeight(float headHeight) {
+        // Y is lowered after a step up to smooth it, but the bounding box isn't.
+        // The head of a short mob would be in the block that it stepped from.
+        return headHeight + this.ySlideOffset;
     }
 
     @Redirect(

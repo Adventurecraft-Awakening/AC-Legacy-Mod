@@ -2,8 +2,10 @@ package dev.adventurecraft.awakening.client.renderer;
 
 import dev.adventurecraft.awakening.collections.BitArray;
 import dev.adventurecraft.awakening.common.AC_PlayerTorch;
+import dev.adventurecraft.awakening.common.AC_TriggerManager;
 import dev.adventurecraft.awakening.common.Coord;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
+import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.level.biome.ExBiomeSource;
 import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
@@ -41,6 +43,8 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
     private final NibbleBuffer lightBuffer;
     private final NibbleBuffer skyLightBuffer;
     private final Int2ObjectMap<TileEntity> tileEntities;
+    /** A copy of the trigger areas that reach into the region. It has no level, so it can only be read. */
+    private final AC_TriggerManager triggerManager = new AC_TriggerManager(null);
     private final BitArray solidTileBitSet;
 
     private final float[] brightnessRamp;
@@ -77,6 +81,7 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
 
     public void clear() {
         this.tileEntities.clear();
+        this.triggerManager.triggerAreas.clear();
         this.touchedSky = false;
     }
 
@@ -140,6 +145,9 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
                 this.readTileEntities(readBox, chunk);
             }
         );
+
+        // After the chunks: getting one may generate it, and generation can change triggers.
+        ((ExWorld) level).getTriggerManager().copyAreas(readBox, this.triggerManager);
 
         System.arraycopy(level.dimension.brightnessRamp, 0, this.brightnessRamp, 0, this.brightnessRamp.length);
         this.skyDarken = level.skyDarken;
@@ -267,11 +275,15 @@ public final class LevelRegion implements AC_LevelSource, LevelSource {
             //noinspection unchecked
             return (E) entity;
         }
-        return type.cast(entity);
+        return type.isInstance(entity) ? type.cast(entity) : null;
     }
 
     public @Override <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type) {
         return this.ac$tryGetTileEntity(x, y, z, type);
+    }
+
+    public @Override AC_TriggerManager getTriggerManager() {
+        return this.triggerManager;
     }
 
     // TODO: store a "torch light offset" in LevelRegion so light is baked at fetch time
