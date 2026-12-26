@@ -12,6 +12,7 @@ public class AC_EntityNPC extends AC_EntityLivingScript {
 
     public String npcName;
     public String chatMsg;
+    /** Whether the spawn position is set, by the first tick or from a save. */
     boolean initialSpot = false;
     public double spawnX;
     public double spawnY;
@@ -34,7 +35,8 @@ public class AC_EntityNPC extends AC_EntityLivingScript {
 
     @Override
     public void tick() {
-        if (this.pathToHome && !this.isPathing() && this.distanceToSqr(this.spawnX, this.spawnY, this.spawnZ) > 4.0D) {
+        if (this.initialSpot && this.pathToHome && !this.isPathing() &&
+            this.distanceToSqr(this.spawnX, this.spawnY, this.spawnZ) > 4.0D) {
             this.pathToPosition((int) this.spawnX, (int) this.spawnY, (int) this.spawnZ);
         }
 
@@ -99,9 +101,11 @@ public class AC_EntityNPC extends AC_EntityLivingScript {
         tag.putString("npcName", this.npcName);
         tag.putString("chatMsg", this.chatMsg);
         tag.putString("texture", this.textureName);
-        tag.putDouble("spawnX", this.spawnX);
-        tag.putDouble("spawnY", this.spawnY);
-        tag.putDouble("spawnZ", this.spawnZ);
+        if (this.initialSpot) {
+            tag.putDouble("spawnX", this.spawnX);
+            tag.putDouble("spawnY", this.spawnY);
+            tag.putDouble("spawnZ", this.spawnZ);
+        }
         tag.putBoolean("pathToHome", this.pathToHome);
         tag.putBoolean("trackPlayer", this.trackPlayer);
         tag.putBoolean("isAttackable", this.isAttackable);
@@ -120,6 +124,7 @@ public class AC_EntityNPC extends AC_EntityLivingScript {
             this.spawnX = tag.getDouble("spawnX");
             this.spawnY = tag.getDouble("spawnY");
             this.spawnZ = tag.getDouble("spawnZ");
+            this.initialSpot = true;
         }
 
         exTag.findBool("pathToHome").ifPresent(b -> this.pathToHome = b);
