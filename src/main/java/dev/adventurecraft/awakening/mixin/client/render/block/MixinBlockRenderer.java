@@ -1037,19 +1037,21 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
             return false;
         }
 
+        // Whether the shared tile can be drawn as is, without changing its shape.
         // Use renderShape checks first; they are faster than method calls.
-        // Trapdoors, buttons and pressure plates have the BLOCK render shape, but not a cube's bounds.
-        // Tables, chairs and AC half steps count as cubes, but change their shape while drawn.
-        boolean changesShape = renderShape == AC_BlockShapes.TABLE || renderShape == AC_BlockShapes.CHAIR ||
-            block instanceof AC_BlockHalfStep;
-        if (renderShape == BlockShapes.LIQUID || renderShape == BlockShapes.REEDS ||
-            (block.isCubeShaped() && !changesShape)) {
-            // Anything that is cube-shaped should not change shape.
+        boolean keepsShape = switch (renderShape) {
             // Liquids don't change shape; their height is calculated in tessellation.
             // Crosses are drawn without their shape, and must not be copied: vanilla offsets
             // tall grass only if the tile is Tile.TALL_GRASS itself.
-        }
-        else {
+            case BlockShapes.LIQUID, BlockShapes.REEDS -> true;
+            // Tables and chairs count as cubes, but change their shape while drawn.
+            case AC_BlockShapes.TABLE, AC_BlockShapes.CHAIR -> false;
+            // Trapdoors, buttons and pressure plates have this render shape, but don't count as cubes.
+            // AC half steps do, but change their shape while drawn.
+            case BlockShapes.BLOCK -> block.isCubeShaped() && !(block instanceof AC_BlockHalfStep);
+            default -> block.isCubeShaped();
+        };
+        if (!keepsShape) {
             // Clone tiles that change shape to avoid concurrency issues in Tile singletons.
             // TODO: thread-local cache?
             block = ((ExBlock) block).ac$clone();
