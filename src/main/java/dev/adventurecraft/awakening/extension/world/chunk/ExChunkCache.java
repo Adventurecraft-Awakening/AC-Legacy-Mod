@@ -5,7 +5,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
 
-public interface ExChunkCache {
+public interface ExChunkCache extends ExLoadedChunks {
 
     void init(Level level, ChunkStorage storage, ChunkSource source);
 

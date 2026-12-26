@@ -46,6 +46,20 @@ public interface ExChunk extends AC_LevelSource {
      */
     void ac$finishLight();
 
+    /**
+     * Recomputes the chunk's sky and block light from its blocks, as {@link #ac$finishLight} does,
+     * but without the light updates across its borders: follow with
+     * {@link #ac$updateLightAcrossBorder} once the neighbours are relit too. Main thread only.
+     */
+    void ac$relight();
+
+    /**
+     * Queues light updates where light has to cross the border with the neighbour at
+     * ({@code dx}, {@code dz}), if it is loaded and its light is finished. Both chunks' light must
+     * hold no light from the other yet. Main thread only.
+     */
+    void ac$updateLightAcrossBorder(int dx, int dz);
+
     static byte narrowByte(int id) {
         return (byte) (id & 0xff);
     }

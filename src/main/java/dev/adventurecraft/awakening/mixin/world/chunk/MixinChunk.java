@@ -11,6 +11,7 @@ import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.level.biome.ExBiomeSource;
+import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.tile.AC_Blocks;
 import dev.adventurecraft.awakening.util.BufferUtil;
 import dev.adventurecraft.awakening.util.NibbleBuffer;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.LightUpdate;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.dimension.Dimension;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import org.spongepowered.asm.mixin.*;
@@ -87,12 +89,31 @@ public abstract class MixinChunk implements ExChunk {
     @Shadow
     public abstract void markUnsaved();
 
+    @Shadow
+    public abstract void recalcHeightmapOnly();
+
     @Inject(
         method = "<init>(Lnet/minecraft/world/level/Level;II)V",
         at = @At("TAIL")
     )
     private void doInit(Level level, int x, int y, CallbackInfo ci) {
         this.lightHash = level.random.nextInt();
+    }
+
+    /** A new chunk's layers start as all 0 without allocating their flat arrays. */
+    @Redirect(
+        method = "<init>(Lnet/minecraft/world/level/Level;[BII)V",
+        at = @At(
+            value = "NEW",
+            target = "(I)Lnet/minecraft/world/level/chunk/DataLayer;"
+        ),
+        require = 3
+    )
+    private static DataLayer newEmptyLayer(int size) {
+        if (size != ExDataLayer.FLAT_BYTES * 2) {
+            throw new IllegalArgumentException("a layer of " + size + " values; expected " + ExDataLayer.FLAT_BYTES * 2);
+        }
+        return ExDataLayer.createEmpty();
     }
 
     @Inject(
@@ -109,10 +130,10 @@ public abstract class MixinChunk implements ExChunk {
 
         // Neighbours may have changed or been generated while this chunk was not loaded.
         if (!this.lightPending) {
-            this.updateLightAcrossBorders(-1, 0);
-            this.updateLightAcrossBorders(1, 0);
-            this.updateLightAcrossBorders(0, -1);
-            this.updateLightAcrossBorders(0, 1);
+            this.ac$updateLightAcrossBorder(-1, 0);
+            this.ac$updateLightAcrossBorder(1, 0);
+            this.ac$updateLightAcrossBorder(0, -1);
+            this.ac$updateLightAcrossBorder(0, 1);
         }
     }
 
@@ -132,13 +153,31 @@ public abstract class MixinChunk implements ExChunk {
     }
 
     /**
+     * Skips the column sky light in {@code recalcHeightmap} while the chunk is not loaded:
+     * {@link #spreadSkyLightBeforeLoad} replaces the whole layer right after, with
+     * {@link ChunkLight#sky}, which walks the columns itself. Written block by block, the column
+     * walk expanded every section from the top down to the ground, most of them only to become
+     * uniform again.
+     */
+    @Redirect(
+        method = "recalcHeightmap",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/world/level/dimension/Dimension;hasCeiling:Z"
+        )
+    )
+    private boolean skipColumnSkyLightBeforeLoad(Dimension dimension) {
+        return dimension.hasCeiling || !this.loaded;
+    }
+
+    /**
      * Ends terrain generation of a chunk that is not loaded yet (possibly on a worker thread): its
      * light is pending until world generation is done with it. Sky light is spread within the chunk
      * meanwhile, so that it looks about right until {@link #ac$finishLight}.
      * <p>
-     * {@code recalcHeightmap} has just written the column sky light into a layer that was empty
-     * (a new chunk, or one loaded without light); {@link ChunkLight#sky} writes the same again,
-     * from the heightmap, and spreads it.
+     * {@link ChunkLight#sky} computes the whole layer from the blocks and the heightmap, column
+     * light and spread, without reading the layer; {@code recalcHeightmap} skipped writing the
+     * column light ({@link #skipColumnSkyLightBeforeLoad}).
      */
     @Inject(
         method = "recalcHeightmap",
@@ -150,7 +189,9 @@ public abstract class MixinChunk implements ExChunk {
         }
         this.lightPending = true;
         if (!this.level.dimension.hasCeiling) {
-            ChunkLight.sky(this.blocks, this.heightMap, this.skyLight.data);
+            byte[] sky = ChunkLight.flatScratch()[0];
+            ChunkLight.sky(this.blocks, this.heightMap, sky);
+            ((ExDataLayer) this.skyLight).ac$setFlat(sky);
         }
     }
 
@@ -171,30 +212,42 @@ public abstract class MixinChunk implements ExChunk {
         // recalculation: generation computed it and setTileAndData kept it up to date since.
         this.markUnsaved();
 
+        this.ac$relight();
         int bx = this.x << 4;
         int bz = this.z << 4;
+        this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
+
+        this.ac$updateLightAcrossBorder(-1, 0);
+        this.ac$updateLightAcrossBorder(1, 0);
+        this.ac$updateLightAcrossBorder(0, -1);
+        this.ac$updateLightAcrossBorder(0, 1);
+    }
+
+    @Override
+    public void ac$relight() {
+        int bx = this.x << 4;
+        int bz = this.z << 4;
+        boolean sky = !this.level.dimension.hasCeiling;
+        byte[][] scratch = ChunkLight.flatScratch();
         ChunkLight.finish(
             this.blocks,
             this.heightMap,
             ChunkLight.emissionTable(),
             i -> ((ExBlock) Tile.tiles[this.blocks[i] & 0xFF]).getBlockLightValue(
                 this.level, bx + (i >> 11), i & 127, bz + ((i >> 7) & 15)),
-            !this.level.dimension.hasCeiling,
-            this.skyLight.data,
-            this.blockLight.data
+            sky,
+            scratch[0],
+            scratch[1]
         );
-
+        if (sky) {
+            ((ExDataLayer) this.skyLight).ac$setFlat(scratch[0]);
+        }
+        ((ExDataLayer) this.blockLight).ac$setFlat(scratch[1]);
         this.updateLightHash();
-        this.level.setTilesDirty(bx - 1, 0, bz - 1, bx + 16, ChunkLight.HEIGHT - 1, bz + 16);
-
-        this.updateLightAcrossBorders(-1, 0);
-        this.updateLightAcrossBorders(1, 0);
-        this.updateLightAcrossBorders(0, -1);
-        this.updateLightAcrossBorders(0, 1);
     }
 
-    @Unique
-    private void updateLightAcrossBorders(int dx, int dz) {
+    @Override
+    public void ac$updateLightAcrossBorder(int dx, int dz) {
         if (!this.level.dimension.hasCeiling) {
             this.updateLightAcrossBorder(LightLayer.SKY, dx, dz);
         }
@@ -229,8 +282,10 @@ public abstract class MixinChunk implements ExChunk {
         int otherEdge = 15 - edge;
 
         boolean sky = layer == LightLayer.SKY;
-        byte[] light = sky ? this.skyLight.data : this.blockLight.data;
-        byte[] otherLight = sky ? other.skyLight.data : other.blockLight.data;
+        var lightLayer = (ExDataLayer) (sky ? this.skyLight : this.blockLight);
+        var otherLightLayer = (ExDataLayer) (sky ? other.skyLight : other.blockLight);
+        byte[] light = new byte[ExDataLayer.COLUMN_BYTES];
+        byte[] otherLight = new byte[ExDataLayer.COLUMN_BYTES];
 
         int yEnd = ChunkLight.HEIGHT;
         if (sky) {
@@ -253,21 +308,24 @@ public abstract class MixinChunk implements ExChunk {
         // in each pair have the same light and neither can rise, so only differing bytes are read.
         int bytes = (yEnd + 1) >> 1;
         for (int i = 0; i < 16; i++) {
-            int column = dx != 0 ? (edge << 11 | i << 7) : (i << 11 | edge << 7);
-            int otherColumn = dx != 0 ? (otherEdge << 11 | i << 7) : (i << 11 | otherEdge << 7);
-            int from = column >> 1;
-            int otherFrom = otherColumn >> 1;
+            int x = dx != 0 ? edge : i;
+            int z = dx != 0 ? i : edge;
+            int otherX = dx != 0 ? otherEdge : i;
+            int otherZ = dx != 0 ? i : otherEdge;
+            int column = x << 11 | z << 7;
+            int otherColumn = otherX << 11 | otherZ << 7;
+            lightLayer.ac$copyColumnBytes(x, z, light);
+            otherLightLayer.ac$copyColumnBytes(otherX, otherZ, otherLight);
             int pos = 0;
             while (pos < bytes) {
-                int mismatch = Arrays.mismatch(
-                    light, from + pos, from + bytes, otherLight, otherFrom + pos, otherFrom + bytes);
+                int mismatch = Arrays.mismatch(light, pos, bytes, otherLight, pos, bytes);
                 if (mismatch < 0) {
                     break;
                 }
                 pos += mismatch;
                 for (int y = pos << 1; y < Math.min((pos << 1) + 2, yEnd); y++) {
-                    int a = ChunkLight.getNibble(light, column + y);
-                    int b = ChunkLight.getNibble(otherLight, otherColumn + y);
+                    int a = ChunkLight.getNibble(light, y);
+                    int b = ChunkLight.getNibble(otherLight, y);
                     if (b - ChunkLight.opacity(this.blocks[column + y]) > a) {
                         y0 = Math.min(y0, y);
                         y1 = Math.max(y1, y);
@@ -480,6 +538,43 @@ public abstract class MixinChunk implements ExChunk {
         }
     }
 
+    /**
+     * Multiplayer block data from the server (vanilla's layout and result), with meta and light
+     * written through the layers instead of into their arrays.
+     */
+    @Overwrite
+    public int setBlocksAndData(byte[] chunkData, int x0, int y0, int z0, int x1, int y1, int z1, int size) {
+        for (int x = x0; x < x1; x++) {
+            for (int z = z0; z < z1; z++) {
+                System.arraycopy(chunkData, size, this.blocks, x << 11 | z << 7 | y0, y1 - y0);
+                size += y1 - y0;
+            }
+        }
+        this.recalcHeightmapOnly();
+
+        size = setLayerColumns(this.data, chunkData, size, x0, y0, z0, x1, y1, z1);
+        size = setLayerColumns(this.blockLight, chunkData, size, x0, y0, z0, x1, y1, z1);
+        return setLayerColumns(this.skyLight, chunkData, size, x0, y0, z0, x1, y1, z1);
+    }
+
+    @Unique
+    private static int setLayerColumns(
+        DataLayer layer, byte[] chunkData, int size, int x0, int y0, int z0, int x1, int y1, int z1
+    ) {
+        var exLayer = (ExDataLayer) layer;
+        byte[] flat = new byte[ExDataLayer.FLAT_BYTES];
+        exLayer.ac$copyFlat(flat);
+        int bytes = (y1 - y0) / 2;
+        for (int x = x0; x < x1; x++) {
+            for (int z = z0; z < z1; z++) {
+                System.arraycopy(chunkData, size, flat, (x << 11 | z << 7 | y0) >> 1, bytes);
+                size += bytes;
+            }
+        }
+        exLayer.ac$setFlat(flat);
+        return size;
+    }
+
     @Unique
     private void recordChange(
         int x,
@@ -654,7 +749,7 @@ public abstract class MixinChunk implements ExChunk {
             case BLOCK_LIGHT -> this.blockLight;
             case SKY_LIGHT -> this.skyLight;
         };
-        buffer.put(layer.data, (x << 11 | z << 7) + y0, Math.min(y1, 128) - y0);
+        ((ExDataLayer) layer).ac$copyColumn(x, z, y0, Math.min(y1, 128) - y0, buffer);
         if (y1 > 128) {
             int above = type == DataType.SKY_LIGHT ? 15 : 0;
             buffer.repeat(above, y1 - 128);

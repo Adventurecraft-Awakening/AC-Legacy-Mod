@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunk;
 import dev.adventurecraft.awakening.extension.world.chunk.ExChunkCache;
+import dev.adventurecraft.awakening.extension.world.level.chunk.ExDataLayer;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.level.chunk.ChunkCacheStats;
@@ -35,6 +36,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 @Mixin(ChunkCache.class)
 public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource {
@@ -205,10 +207,23 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
         return new ChunkCacheStats(loaded, far, this.chunks.length, loadedBytes, readyBytes);
     }
 
+    @Override
+    public void ac$forEachLoaded(Consumer<LevelChunk> action) {
+        if (this.chunks == null) {
+            return;
+        }
+        for (LevelChunk chunk : this.chunks) {
+            if (chunk != null && chunk != this.emptyChunk) {
+                action.accept(chunk);
+            }
+        }
+    }
+
     @Unique
     private static long chunkArrayBytes(LevelChunk chunk) {
-        return (long) chunk.blocks.length + chunk.data.data.length + chunk.skyLight.data.length +
-            chunk.blockLight.data.length + chunk.heightMap.length;
+        return (long) chunk.blocks.length + ((ExDataLayer) chunk.data).ac$bytes() +
+            ((ExDataLayer) chunk.skyLight).ac$bytes() + ((ExDataLayer) chunk.blockLight).ac$bytes() +
+            chunk.heightMap.length;
     }
 
     /** Chunks from the cache's centre to (x, z), along the further axis. */

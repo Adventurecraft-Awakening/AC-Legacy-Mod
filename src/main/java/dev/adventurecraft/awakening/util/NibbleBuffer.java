@@ -169,6 +169,11 @@ public abstract sealed class NibbleBuffer permits HeapNibbleBuffer {
         return null;
     }
 
+    /** The nibble index in {@link #array()} of this buffer's index 0. */
+    public int arrayOffset() {
+        return 0;
+    }
+
     public abstract NibbleBuffer slice(int index, int length);
 
     public abstract int get();

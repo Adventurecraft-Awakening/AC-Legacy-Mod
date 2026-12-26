@@ -23,6 +23,15 @@ public final class ChunkLight {
     private static final class Scratch {
         final byte[] light = new byte[16 * 16 * HEIGHT];
         final IntFifoQueue queue = new IntFifoQueue(1 << 15);
+        final byte[][] flat = new byte[2][16 * 16 * HEIGHT / 2];
+    }
+
+    /**
+     * Two arrays of nibbles per thread, for callers that compute a chunk's light here and then copy
+     * it into the chunk's layers.
+     */
+    public static byte[][] flatScratch() {
+        return SCRATCH.get().flat;
     }
 
     /** Block light of a block whose light depends on its position, asked of the level. */
