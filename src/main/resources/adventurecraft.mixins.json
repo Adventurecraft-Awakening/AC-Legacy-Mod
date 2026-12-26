@@ -186,6 +186,7 @@
     "world.level.tile.MixinChestTile",
     "world.level.tile.MixinRedstoneTorchTile",
     "world.level.tile.MixinSignTile",
+    "world.level.tile.MixinTileEntityTile",
     "world.level.tile.MixinTopSnowTile",
     "world.phys.MixinVec3",
     "world.source.MixinOverworldWorldSource",

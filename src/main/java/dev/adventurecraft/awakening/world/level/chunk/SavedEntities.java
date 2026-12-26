@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.world.level.chunk;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.extension.world.level.tile.ExTileEntityTile;
+import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMusic;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
@@ -8,6 +10,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityIO;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.tile.Tile;
+import net.minecraft.world.level.tile.entity.MusicTileEntity;
 import net.minecraft.world.level.tile.entity.TileEntity;
 
 import java.util.ArrayList;
@@ -44,7 +48,7 @@ public final class SavedEntities {
     public void build(LevelChunk chunk) {
         this.build(
             tag -> chunk.addEntity(loadEntity(tag, chunk.level)),
-            tag -> chunk.addTileEntity(loadTileEntity(tag, chunk.level))
+            tag -> chunk.addTileEntity(loadTileEntity(tag, chunk))
         );
     }
 
@@ -97,14 +101,29 @@ public final class SavedEntities {
         return entity;
     }
 
-    /** {@code TileEntity.loadStatic}, but throws instead of skipping, and sets the level before loading. */
-    private static TileEntity loadTileEntity(CompoundTag tag, Level level) throws ReflectiveOperationException {
+    /**
+     * {@code TileEntity.loadStatic}, but throws instead of skipping, and sets the level before loading.
+     * Also throws for an entity that belongs to another tile, which some maps have: tiles cast their
+     * entity to the type they make.
+     */
+    private static TileEntity loadTileEntity(CompoundTag tag, LevelChunk chunk) throws ReflectiveOperationException {
         var type = (Class<?>) TileEntity.idClassMap.get(tag.getString("id"));
         if (type == null) {
             throw new IllegalArgumentException("Unknown tile entity id");
         }
+
+        Tile tile = Tile.tiles[chunk.getTile(tag.getInt("x") & 15, tag.getInt("y"), tag.getInt("z") & 15)];
+        Class<?> tileType = tile instanceof ExTileEntityTile entityTile ? entityTile.ac$tileEntityType() : null;
+        if (type == AC_TileEntityMusic.class && tileType == MusicTileEntity.class) {
+            // Vanilla's id for note blocks, "Music", is that of AC's music block here.
+            type = tileType;
+        }
+        if (tileType != null && !tileType.isAssignableFrom(type)) {
+            throw new IllegalArgumentException("The tile there is another one: " + tile.getName() + " (#" + tile.id + ")");
+        }
+
         var entity = (TileEntity) type.getConstructor().newInstance();
-        entity.level = level;
+        entity.level = chunk.level;
         entity.load(tag);
         return entity;
     }
