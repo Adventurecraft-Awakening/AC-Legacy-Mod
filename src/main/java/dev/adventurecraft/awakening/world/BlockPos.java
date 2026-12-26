@@ -97,7 +97,7 @@ public class BlockPos implements IntVec3 {
     }
 
     public boolean equals(int x, int y, int z) {
-        return this.x == x || this.y == y || this.z == z;
+        return this.x == x && this.y == y && this.z == z;
     }
 
     public boolean equalsAll(int value) {
