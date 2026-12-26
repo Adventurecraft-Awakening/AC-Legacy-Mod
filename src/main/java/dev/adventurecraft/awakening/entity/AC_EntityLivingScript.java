@@ -14,7 +14,6 @@ import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -269,7 +268,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
             this.path.next();
             if (this.path.isDone()) {
                 this.path = null;
-                this.onPathEnd(new BlockPos(Mth.floor(point.x), Mth.floor(point.y), Mth.floor(point.z)));
+                this.onPathEnd(BlockPos.floor(point));
                 return;
             }
             point = this.path.current(this);

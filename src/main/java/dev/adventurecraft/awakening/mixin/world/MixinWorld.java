@@ -1202,10 +1202,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         this.removeTileEntity(x, y, z);
 
         (this.updatingTileEntities ? this.pendingTileEntities : this.tileEntityList).add(entity);
-        LevelChunk chunk = this.getChunk(x >> 4, z >> 4);
-        if (chunk != null) {
-            chunk.setTileEntity(x & 15, y, z & 15, entity);
-        }
+        this.getChunk(x >> 4, z >> 4).setTileEntity(x & 15, y, z & 15, entity);
     }
 
     /** Also takes the entity out of its chunk at once; see {@link #setTileEntity}. */

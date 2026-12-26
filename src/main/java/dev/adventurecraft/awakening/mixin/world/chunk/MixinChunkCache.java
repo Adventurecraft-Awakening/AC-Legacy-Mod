@@ -463,32 +463,16 @@ public abstract class MixinChunkCache implements ExChunkCache, AsyncChunkSource 
                 if (!this.hasChunk(cx, cz)) {
                     continue;
                 }
-                LevelChunk levelChunk = this.getChunk(cx, cz);
-                if (levelChunk == this.emptyChunk) {
-                    continue;
-                }
-                var chunk = (ExChunk) levelChunk;
+                var chunk = (ExChunk) this.getChunk(cx, cz);
                 if (chunk.ac$isLightPending() && this.isDoneDecorating(cx, cz)) {
                     chunk.ac$finishLight();
                 }
-                if (chunk.getAcVersion() == ExWorldProperties.AC_VERSION_0 && this.hasNeighbours(cx, cz)) {
+                if (chunk.getAcVersion() == ExWorldProperties.AC_VERSION_0 &&
+                    this.level.hasChunksAt((cx << 4) + 8, 0, (cz << 4) + 8, 16)) {
                     chunk.ac$upgradeFromVersion0();
                 }
             }
         }
-    }
-
-    /** Whether the 8 chunks around (x, z) are loaded. */
-    @Unique
-    private boolean hasNeighbours(int x, int z) {
-        for (int cz = z - 1; cz <= z + 1; cz++) {
-            for (int cx = x - 1; cx <= x + 1; cx++) {
-                if (!this.hasChunk(cx, cz)) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /** Whether no decoration can write into chunk (x, z) anymore. */

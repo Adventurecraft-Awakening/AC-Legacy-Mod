@@ -122,8 +122,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public boolean allowJavaInScript = false;
     @Unique public float chatWidth = 0.5f;
 
-    // Whether a script turned these on, rather than the player with F1 or F5. Never saved. Kept here
-    // and not in ScriptUI, since every level has its own and changing dimension must not forget them.
+    // Whether a script turned these on, rather than the player with F1 or F5. Never saved.
     @Unique private boolean guiHiddenByScript;
     @Unique private boolean thirdPersonByScript;
 

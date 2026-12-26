@@ -294,9 +294,7 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
 
     /**
      * Centres the chunk cache where the sections to build are picked: at the camera entity, not between
-     * its last two positions as vanilla does. For a tick after a far teleport the chunks around the
-     * entity didn't fit in the cache, and the nearest sections were built from its empty chunk and
-     * stayed holes.
+     * its last two positions as vanilla does, which is far off after a teleport.
      */
     @Redirect(
         method = "render(FJ)V",

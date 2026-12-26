@@ -486,8 +486,7 @@ public abstract class MixinChunk implements ExChunk {
         int bX = (this.x << 4) + x;
         int bZ = (this.z << 4) + z;
         if (prevId != 0 && !this.level.isClientSide) {
-            // As in vanilla, the block already has its new id here but still its old metadata. Tiles that
-            // update their neighbours would remove themselves again and again if they still found their id.
+            // Tiles that update their neighbours would remove themselves again and again if they still found their id.
             // Levers, buttons, plates and piston heads read the old metadata to know which way they faced.
             ((ExBlock) Tile.tiles[prevId]).ac$onRemove(this.level, bX, y, bZ, dropItems);
         }
@@ -707,11 +706,11 @@ public abstract class MixinChunk implements ExChunk {
 
     public @Override <E extends TileEntity> E ac$tryGetTileEntity(int x, int y, int z, @Nullable Class<E> type) {
         var entity = this.ac$tileEntities().get(this.ac$tileEntityKey(x, y, z));
-        if (type != null && !type.isInstance(entity)) {
-            return null;
+        if (type == null) {
+            //noinspection unchecked
+            return (E) entity;
         }
-        //noinspection unchecked
-        return (E) entity;
+        return type.isInstance(entity) ? type.cast(entity) : null;
     }
 
     public @Override <E extends TileEntity> E ac$getTileEntity(int x, int y, int z, @Nullable Class<E> type) {
@@ -723,18 +722,14 @@ public abstract class MixinChunk implements ExChunk {
         TileEntity entity = map.get(key);
         if (entity == null || (type != null && !type.isInstance(entity))) {
             int id = this.getTile(x, y, z);
+            // Asking for a tile without an entity is fine; pistons do it for each tile they push.
+            if (entity != null) {
+                logUnexpectedTileEntityError(eX, y, eZ, id, entity);
+            }
             if (!Tile.isEntityTile[id]) {
-                // Asking for a tile without an entity is fine; pistons do it for each tile they push.
-                if (entity != null) {
-                    logUnexpectedTileEntityError(eX, y, eZ, id, entity);
-                }
                 return null;
             }
 
-            if (entity != null) {
-                ACMod.LOGGER.error("Replacing entity {} of {} (#{}) at XYZ {} {} {}, which belongs to another tile",
-                    ((ExBlockEntity) entity).getClassName(), Tile.tiles[id].getName(), id, eX, y, eZ);
-            }
             Tile.tiles[id].onPlace(this.level, eX, y, eZ);
             entity = map.get(key);
             if (type != null && !type.isInstance(entity)) {
