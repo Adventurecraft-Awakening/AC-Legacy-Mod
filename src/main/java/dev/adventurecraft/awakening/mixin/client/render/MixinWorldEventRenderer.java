@@ -874,18 +874,19 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
             // TODO: only read when all chunks are loaded (re-add viz to dirtyChunks if not ready)
             ChunkBuilder threadBuilder = this.rentChunkBuilder();
             int build = ((ExClass_66) viz).ac$startBuild();
+            // Cleared before the read, not after: the read loads chunks, which decorates and relights
+            // them, and a change made meanwhile must queue this section again.
+            viz.dirty = false;
             try {
                 ((ExClass_66) viz).ac$readWorldData(threadBuilder);
             }
             catch (RuntimeException | Error e) {
                 // The read began the builder's tesselators and took no slot. Hand the build back through the
-                // retry queue, which needs the chunk not to be dirty and rebuilds it a limited number of times.
+                // retry queue, which rebuilds it a limited number of times unless it is dirty again already.
                 this.discardFailedBuilder(threadBuilder, e);
-                viz.dirty = false;
                 this.failedBuilds.add(new FailedChunkBuild(viz, build));
                 throw e;
             }
-            viz.dirty = false;
 
             this.meshTasks.incrementAndGet();
             ACMod.CHUNK_MESH_EXECUTOR.submit(() -> {
