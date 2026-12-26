@@ -45,6 +45,10 @@ public class AC_ChatScreen extends Screen {
 
     private static final int HISTORY_LIMIT = 1000;
 
+    /** The folders in chat_history for saves, and for maps edited without a save. */
+    private static final String SAVE_HISTORY_DIR = "saves";
+    private static final String MAP_HISTORY_DIR = "maps";
+
     /** Kept until the game closes, but never written to disk: chat on servers can hold passwords. */
     private static final ChatHistory SERVER_HISTORY = new ChatHistory(HISTORY_LIMIT, null);
 
@@ -85,7 +89,7 @@ public class AC_ChatScreen extends Screen {
         if (dir == null) {
             return null;
         }
-        return getHistoryFile(saveDir != null ? "saves" : "maps", dir);
+        return getHistoryFile(saveDir != null ? SAVE_HISTORY_DIR : MAP_HISTORY_DIR, dir);
     }
 
     private static Path getHistoryFile(String kind, File dir) {
@@ -96,7 +100,7 @@ public class AC_ChatScreen extends Screen {
     /** Deletes the history of a save, for a new save that gets the folder name of a deleted one. */
     public static void deleteSaveHistory(File saveDir)
         throws IOException {
-        Files.deleteIfExists(getHistoryFile("saves", saveDir));
+        Files.deleteIfExists(getHistoryFile(SAVE_HISTORY_DIR, saveDir));
     }
 
     public @Override void init() {
