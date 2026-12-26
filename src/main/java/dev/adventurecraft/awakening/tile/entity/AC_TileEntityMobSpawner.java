@@ -1,7 +1,9 @@
 package dev.adventurecraft.awakening.tile.entity;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.AC_TriggerArea;
+import dev.adventurecraft.awakening.entity.AC_EntityBat;
 import dev.adventurecraft.awakening.entity.AC_EntityLivingScript;
 import dev.adventurecraft.awakening.entity.AC_EntitySkeletonSword;
 import dev.adventurecraft.awakening.extension.entity.ExFallingBlockEntity;
@@ -23,6 +25,8 @@ import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.FallingTile;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.Minecart;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.item.Item;
@@ -127,8 +131,20 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             !this.level.containsAnyLiquid(entity.bb);
     }
 
+    /** Whether the mob would remove itself on its first tick. In debug mode mobs don't tick, so they stay. */
+    private boolean isRemovedByPeaceful(Entity entity) {
+        return this.level.difficulty == 0 && !AC_DebugMode.active &&
+            (entity instanceof Monster || entity instanceof Ghast || entity instanceof AC_EntityBat);
+    }
+
     private void spawnEntity(Entity entity) {
-        this.level.addEntity(entity);
+        if (this.isRemovedByPeaceful(entity)) {
+            // Counts as spawned and killed, so that triggers, scripts and drops still work.
+            entity.remove();
+        }
+        else {
+            this.level.addEntity(entity);
+        }
         this.spawnedEntities.add(entity);
         this.entitiesLeft.add(entity);
     }
@@ -272,7 +288,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                     scripted.runCreatedScript();
                 }
 
-                if (showParticles) {
+                if (showParticles && !entity.removed) {
                     if (entity instanceof Mob livingEntity) {
                         livingEntity.spawnAnim();
                     }
