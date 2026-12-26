@@ -73,6 +73,10 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
     }
 
     public void save(Level level, LevelChunk chunk) {
+        // Checked here because unloading a chunk saves it without asking LevelChunk.shouldSave.
+        if (chunk.dontSave) {
+            return;
+        }
         // Build the tag on the calling (main) thread: OldChunkStorage.save iterates the chunk's
         // entity lists and tile entities, which the main thread changes. It also puts the chunk's
         // own arrays, and whatever arrays and tags tile entities hold, into the tag by reference,
@@ -146,6 +150,18 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         }
     }
 
+    /**
+     * An empty chunk that is never saved. Unlike null, it keeps world generation from making a new
+     * chunk, which would be saved over the one on disk.
+     */
+    private static LevelChunk createPlaceholder(Level level, int x, int z) {
+        var chunk = new LevelChunk(level, new byte[16 * 128 * 16], x, z);
+        chunk.recalcHeightmap();
+        chunk.terrainPopulated = true;
+        chunk.dontSave = true;
+        return chunk;
+    }
+
     private class LevelChunkLoader implements Supplier<LevelChunk> {
         private final Level level;
         private final int x;
@@ -191,12 +207,11 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             }
             LevelChunk chunk = OldChunkStorage.load(level, compoundTag.getCompoundTag("Level"));
             if (!chunk.isAt(x, z)) {
-                System.out.println(
-                    "Chunk file at " + x + "," + z + " is in the wrong location; relocating. (Expected " + x + ", " +
-                        z + ", got " + chunk.x + ", " + chunk.z + ")");
-                compoundTag.putInt("xPos", x);
-                compoundTag.putInt("zPos", z);
-                chunk = OldChunkStorage.load(level, compoundTag.getCompoundTag("Level"));
+                ACMod.LOGGER.error(
+                    "The chunk stored at {} {} in {} says it belongs at {} {}. It is left as it is on disk; " +
+                        "the game shows an empty chunk there, and changes to it are not saved.",
+                    x, z, storage.basePath, chunk.x, chunk.z);
+                return createPlaceholder(level, x, z);
             }
             chunk.onLoad();
             return chunk;
