@@ -1042,9 +1042,12 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         // Tables, chairs and AC half steps count as cubes, but change their shape while drawn.
         boolean changesShape = renderShape == AC_BlockShapes.TABLE || renderShape == AC_BlockShapes.CHAIR ||
             block instanceof AC_BlockHalfStep;
-        if (renderShape == BlockShapes.LIQUID || (block.isCubeShaped() && !changesShape)) {
+        if (renderShape == BlockShapes.LIQUID || renderShape == BlockShapes.REEDS ||
+            (block.isCubeShaped() && !changesShape)) {
             // Anything that is cube-shaped should not change shape.
             // Liquids don't change shape; their height is calculated in tessellation.
+            // Crosses are drawn without their shape, and must not be copied: vanilla offsets
+            // tall grass only if the tile is Tile.TALL_GRASS itself.
         }
         else {
             // Clone tiles that change shape to avoid concurrency issues in Tile singletons.
