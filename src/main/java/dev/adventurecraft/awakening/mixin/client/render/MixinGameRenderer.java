@@ -276,7 +276,11 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
             return;
         }
 
-        var store = (AC_TileEntityStore) this.mc.level.getTileEntity(hit.x, hit.y, hit.z);
+        // Maps can hold a store block with another block's entity; there is no trade to show then.
+        if (!(this.mc.level.getTileEntity(hit.x, hit.y, hit.z) instanceof AC_TileEntityStore store)) {
+            return;
+        }
+
         if (store.buySupplyLeft != 0) {
             AC_GuiStore storeGUI = ((ExMinecraft) this.mc).getStoreGUI();
             storeGUI.setBuyItem(store.buyItemID, store.buyItemAmount, store.buyItemDamage);
