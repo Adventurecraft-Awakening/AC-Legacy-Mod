@@ -9,8 +9,6 @@ import net.minecraft.locale.I18n;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
-import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import org.lwjgl.input.Keyboard;
 
 public class GuiCreateNewMap extends Screen {
@@ -172,28 +170,13 @@ public class GuiCreateNewMap extends Screen {
             AC_DebugMode.levelEditing = true;
             String wName = this.textboxMapName.getValue().trim();
             ((ExMinecraft) this.minecraft).saveMapUsed(wName, wName);
-            Level world = ((ExMinecraft) this.minecraft).getWorld(wName, wSeed, wName);
-            WorldGenProperties wgpS = this.worldGenProps;
-            if (wgpS.terrainType == WorldGenProperties.TerrainType.VANILLA) {
+            WorldGenProperties wgp = this.worldGenProps;
+            if (wgp.terrainType == WorldGenProperties.TerrainType.VANILLA) {
                 // The sliders don't apply: save the defaults, which leave vanilla's getHeights unchanged.
-                wgpS = new WorldGenProperties();
-                wgpS.terrainType = WorldGenProperties.TerrainType.VANILLA;
+                wgp = new WorldGenProperties();
+                wgp.terrainType = WorldGenProperties.TerrainType.VANILLA;
             }
-            WorldGenProperties wgpD = ((ExWorldProperties) world.levelData).getWorldGenProps();
-            // useImages stays as initWorld set it: whether the map folder has terrain images.
-            wgpD.terrainType = wgpS.terrainType;
-            wgpD.bedrock = wgpS.bedrock;
-            wgpD.mapSize = wgpS.mapSize;
-            wgpD.waterLevel = wgpS.waterLevel;
-            wgpD.fractureHorizontal = wgpS.fractureHorizontal;
-            wgpD.fractureVertical = wgpS.fractureVertical;
-            wgpD.maxAvgDepth = wgpS.maxAvgDepth;
-            wgpD.maxAvgHeight = wgpS.maxAvgHeight;
-            wgpD.volatility1 = wgpS.volatility1;
-            wgpD.volatility2 = wgpS.volatility2;
-            wgpD.volatilityWeight1 = wgpS.volatilityWeight1;
-            wgpD.volatilityWeight2 = wgpS.volatilityWeight2;
-            ((ExWorld) world).updateChunkProvider();
+            Level world = ((ExMinecraft) this.minecraft).getWorld(wName, wSeed, wName, wgp);
             this.minecraft.setLevel(world, "Generating level");
             this.minecraft.setScreen(null);
         }
