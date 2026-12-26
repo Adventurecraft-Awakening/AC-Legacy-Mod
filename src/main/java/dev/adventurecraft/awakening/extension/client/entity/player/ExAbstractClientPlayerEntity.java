@@ -9,5 +9,12 @@ public interface ExAbstractClientPlayerEntity {
 
     CommandDispatcher<ServerCommandSource> getCommandDispatcher();
 
+    /**
+     * Runs a message that is one of this player's commands.
+     *
+     * @return whether it was one
+     */
+    boolean ac$runCommand(String message);
+
     ServerCommandSource createCommandSource();
 }

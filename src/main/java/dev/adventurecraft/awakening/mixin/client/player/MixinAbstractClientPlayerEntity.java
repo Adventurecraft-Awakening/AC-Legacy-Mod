@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.mixin.client.player;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.adventurecraft.awakening.common.*;
@@ -11,6 +12,7 @@ import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.script.Script;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.player.input.Input;
 import net.minecraft.world.entity.player.Player;
@@ -47,8 +49,12 @@ public abstract class MixinAbstractClientPlayerEntity extends Player implements 
 
         this.commandDispatcher = new CommandDispatcher<>();
         this.commandDescriptions = new CommandDescriptions();
-        ServerCommands.registerCommands(this.commandDispatcher, this.commandDescriptions);
-        ServerCommands.registerCommandsWithArgs(this.commandDispatcher, this.commandDescriptions);
+        ServerCommands.registerClientCommands(this.commandDispatcher, this.commandDescriptions);
+        // On a server, all other commands are for the server to run.
+        if (!((Object) this instanceof MultiplayerLocalPlayer)) {
+            ServerCommands.registerCommands(this.commandDispatcher, this.commandDescriptions);
+            ServerCommands.registerCommandsWithArgs(this.commandDispatcher, this.commandDescriptions);
+        }
 
         // TODO: register custom per-world gamerules for "gamerule" command
     }
@@ -132,29 +138,44 @@ public abstract class MixinAbstractClientPlayerEntity extends Player implements 
         this.minecraft.setScreen(new AC_GuiPalette(this.inventory, debugInventory, 18, 6));
     }
 
+    @Unique
+    private ParseResults<ServerCommandSource> parseCommand(String message) {
+        var reader = new StringReader(message.substring(ServerCommandSource.COMMAND_PROMPT.length()));
+        return this.commandDispatcher.parse(reader, this.createCommandSource());
+    }
+
+    @Unique
+    private void runCommand(ParseResults<ServerCommandSource> parsed) {
+        try {
+            this.commandDispatcher.execute(parsed);
+        }
+        catch (CommandSyntaxException ex) {
+            this.minecraft.gui.addMessage("§c" + ex.getMessage());
+        }
+    }
+
     @Overwrite
     public void chat(String message) {
-        String cmdPrompt = ServerCommandSource.COMMAND_PROMPT;
-        if (message.startsWith(cmdPrompt)) {
-            var reader = new StringReader(message.substring(cmdPrompt.length()));
-            var parsed = this.commandDispatcher.parse(reader, this.createCommandSource());
-            /*if (parsed.getReader().canRead() || parsed.getExceptions().size() > 0) {
-                // TODO
-            } else*/
-            {
-                try {
-                    this.commandDispatcher.execute(parsed);
-                }
-                catch (CommandSyntaxException ex) {
-                    this.minecraft.gui.addMessage("§c" + ex.getMessage());
-                }
-            }
+        if (message.startsWith(ServerCommandSource.COMMAND_PROMPT)) {
+            this.runCommand(this.parseCommand(message));
         }
         else {
             Script script = ((ExWorld) this.level).getScript();
             String result = script.runString(message, "<cmd>");
             this.minecraft.gui.addMessage("(JS) " + result);
         }
+    }
+
+    public @Override boolean ac$runCommand(String message) {
+        if (!message.startsWith(ServerCommandSource.COMMAND_PROMPT)) {
+            return false;
+        }
+        var parsed = this.parseCommand(message);
+        if (parsed.getContext().getNodes().isEmpty()) {
+            return false;
+        }
+        this.runCommand(parsed);
+        return true;
     }
 
     public @Override CommandDispatcher<ServerCommandSource> getCommandDispatcher() {

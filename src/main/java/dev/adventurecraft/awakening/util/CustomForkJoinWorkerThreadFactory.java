@@ -2,10 +2,12 @@ package dev.adventurecraft.awakening.util;
 
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class CustomForkJoinWorkerThreadFactory implements ForkJoinPool.ForkJoinWorkerThreadFactory {
     private String prefix;
-    private long counter;
+    /** The pool creates workers from several threads at once. */
+    private final AtomicLong counter = new AtomicLong();
     private int priority;
 
     public CustomForkJoinWorkerThreadFactory() {
@@ -14,7 +16,7 @@ public class CustomForkJoinWorkerThreadFactory implements ForkJoinPool.ForkJoinW
 
     public CustomForkJoinWorkerThreadFactory name(String prefix, long counter) {
         this.prefix = prefix;
-        this.counter = counter;
+        this.counter.set(counter);
         return this;
     }
 
@@ -28,9 +30,8 @@ public class CustomForkJoinWorkerThreadFactory implements ForkJoinPool.ForkJoinW
         if (name == null) {
             name = "Custom-ForkJoin";
         }
-        if (this.counter >= 0) {
-            name = name + "-" + this.counter;
-            this.counter++;
+        if (this.counter.get() >= 0) {
+            name = name + "-" + this.counter.getAndIncrement();
         }
         return name;
     }

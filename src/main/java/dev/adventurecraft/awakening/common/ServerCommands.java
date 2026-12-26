@@ -5,6 +5,9 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.*;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
+import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
+import dev.adventurecraft.awakening.client.gui.ChatHistory;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMapEditHUD;
 import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
@@ -18,6 +21,7 @@ import dev.adventurecraft.awakening.extension.entity.player.ExPlayerEntity;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 
+import java.io.IOException;
 import java.util.*;
 
 import dev.adventurecraft.awakening.world.GameRules;
@@ -30,6 +34,30 @@ import static dev.adventurecraft.awakening.common.CommandUtils.*;
 public class ServerCommands {
 
     public static final String DESCRIPTION_COLOR = "§e";
+
+    /** Commands that the game runs itself on a server too, instead of sending them. */
+    public static void registerClientCommands(
+        CommandDispatcher<ServerCommandSource> dispatcher,
+        CommandDescriptions descs
+    ) {
+        dispatcher.register(literal("chathistory")
+            .executes(descs.attach(
+                ServerCommands::cmdChatHistory,
+                "Get the state of chat history"
+            ))
+            .then(literal("enable").executes(descs.attach(
+                ctx -> cmdSetChatHistory(ctx, true),
+                "Enable chat history. May keep sensitive information"
+            )))
+            .then(literal("disable").executes(descs.attach(
+                ctx -> cmdSetChatHistory(ctx, false),
+                "Disable chat history. Does not clear previous history"
+            )))
+            .then(literal("clear").executes(descs.attach(
+                ServerCommands::cmdChatHistoryClear,
+                "Clears chat history"
+            ))));
+    }
 
     public static void registerCommands(CommandDispatcher<ServerCommandSource> dispatcher, CommandDescriptions descs) {
 
@@ -209,6 +237,43 @@ public class ServerCommands {
         dispatcher.register(literal("undostack")
             .executes(descs.attach(ServerCommands::cmdUndoStack, "Gets info about the undo stack"))
             .then(literal("clear").executes(descs.attach(ServerCommands::cmdUndoStackClear, "Clears the undo stack"))));
+    }
+
+    public static int cmdChatHistory(CommandContext<ServerCommandSource> context) {
+        var client = context.getSource().getClient();
+        client.gui.addMessage(AC_ChatScreen.isHistoryOn(client.player)
+            ? "Chat history is enabled."
+            : "Chat history is disabled.");
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int cmdSetChatHistory(CommandContext<ServerCommandSource> context, boolean on) {
+        var client = context.getSource().getClient();
+        try {
+            ChatHistory.setOn(AC_ChatScreen.getHistoryFile(client.player), on);
+        }
+        catch (IOException ex) {
+            return failChatHistory(context, (on ? "enable" : "disable") + " chat history", ex);
+        }
+        return cmdChatHistory(context);
+    }
+
+    private static int cmdChatHistoryClear(CommandContext<ServerCommandSource> context) {
+        var client = context.getSource().getClient();
+        try {
+            ChatHistory.clear(AC_ChatScreen.getHistoryFile(client.player));
+        }
+        catch (IOException ex) {
+            return failChatHistory(context, "clear chat history", ex);
+        }
+        client.gui.addMessage("Chat history cleared.");
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int failChatHistory(CommandContext<ServerCommandSource> context, String action, IOException ex) {
+        ACMod.LOGGER.error("Failed to {}.", action, ex);
+        context.getSource().getClient().gui.addMessage("§cFailed to " + action + ": " + ex);
+        return 0;
     }
 
     public static int cmdConfig(CommandContext<ServerCommandSource> context) {

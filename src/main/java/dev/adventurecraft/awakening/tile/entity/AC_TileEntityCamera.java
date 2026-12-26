@@ -101,8 +101,7 @@ public class AC_TileEntityCamera extends TileEntity {
 
     public AC_CutsceneCamera getCamera() {
         if (this.camera == null) {
-            // FIXME: this.level is null on load...
-            this.camera = new AC_CutsceneCamera(Minecraft.instance.level);
+            this.camera = new AC_CutsceneCamera(this.level);
         }
         return this.camera;
     }

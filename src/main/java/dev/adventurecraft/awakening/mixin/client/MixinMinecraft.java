@@ -665,6 +665,31 @@ public abstract class MixinMinecraft implements ExMinecraft {
     }
 
     /**
+     * Saves the level when the window is closed in the game. The setLevel(null) after this would do it,
+     * but its progress screen throws once the game stops running, before the save, and destroy drops
+     * that exception.
+     */
+    @Inject(
+        method = "destroy",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;setLevel(Lnet/minecraft/world/level/Level;)V"
+        )
+    )
+    private void destroy_saveLevel(CallbackInfo ci) {
+        // Closed while the level still loads, its player is not in it, and saving would drop the player's data.
+        if (this.running || this.level == null || !this.level.players.contains(this.player)) {
+            return;
+        }
+        try {
+            this.level.forceSave(null);
+        }
+        catch (Exception e) {
+            ACMod.LOGGER.error("Failed to save the level on exit", e);
+        }
+    }
+
+    /**
      * Waits for screenshots before the game exits, which would stop the saver thread. The window is
      * closed by then; reporting them still writes the results to the log.
      */
@@ -1746,11 +1771,26 @@ public abstract class MixinMinecraft implements ExMinecraft {
         return null;
     }
 
+    /**
+     * Runs commands of the game itself. Chat asks this first, and sends the message to the server if not.
+     */
+    @Overwrite
+    public boolean isCommand(String message) {
+        return ((ExAbstractClientPlayerEntity) this.player).ac$runCommand(message);
+    }
+
     @Override
     public void saveMapUsed(String worldName, String mapName) {
         File worldFolder = this.getWorldFolder(worldName);
+        if (worldFolder.mkdirs()) {
+            try {
+                AC_ChatScreen.deleteSaveHistory(worldFolder);
+            }
+            catch (IOException ex) {
+                ACMod.LOGGER.error("Failed to delete the chat history of an earlier save.", ex);
+            }
+        }
         try {
-            worldFolder.mkdirs();
             File mapNameFile = new File(worldFolder, "map.txt");
             mapNameFile.delete();
             mapNameFile.createNewFile();

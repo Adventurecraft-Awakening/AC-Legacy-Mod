@@ -56,8 +56,14 @@ public class MapChunkLoader implements AsyncChunkStorage {
     }
 
     public void tick() {
+        this.saveRegion.tick();
+        this.mapRegion.tick();
     }
 
+    @Override
     public void flush() {
+        // Both, whether or not the map is being edited now: saves queued while it was may be pending.
+        this.saveRegion.flush();
+        this.mapRegion.flush();
     }
 }

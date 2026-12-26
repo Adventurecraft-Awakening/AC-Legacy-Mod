@@ -1,8 +1,11 @@
 package dev.adventurecraft.awakening.extension.world.chunk;
 
 import dev.adventurecraft.awakening.world.AC_LevelSource;
+import dev.adventurecraft.awakening.world.level.chunk.SavedEntities;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.world.level.tile.entity.TileEntity;
+
+import javax.annotation.Nullable;
 
 public interface ExChunk extends AC_LevelSource {
 
@@ -41,6 +44,11 @@ public interface ExChunk extends AC_LevelSource {
     void ac$upgradeFromVersion0();
 
     int ac$tileEntityKey(int x, int y, int z);
+
+    /** The chunk's entities read from disk that are not built; null for a chunk not read from disk. */
+    @Nullable SavedEntities ac$savedEntities();
+
+    void ac$setSavedEntities(SavedEntities entities);
 
     /** Whether world generation may still change this chunk, so its light is not kept up to date yet. */
     boolean ac$isLightPending();
