@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.script;
 
-public final class ScriptVec3 implements ScopePersistent {
+import net.minecraft.nbt.CompoundTag;
+
+public class ScriptVec3 implements ScopePersistent {
     
 	public double x;
 	public double y;
@@ -72,5 +74,18 @@ public final class ScriptVec3 implements ScopePersistent {
 
     public void setB(double value) {
         this.z = value;
+    }
+
+    @Override
+    public void saveTo(CompoundTag scope, String name) {
+        var data = new CompoundTag();
+        data.putDouble("x", this.x);
+        data.putDouble("y", this.y);
+        data.putDouble("z", this.z);
+        scope.putTag("Vec3_" + name, data);
+    }
+
+    static ScriptVec3 load(CompoundTag data) {
+        return new ScriptVec3(data.getDouble("x"), data.getDouble("y"), data.getDouble("z"));
     }
 }

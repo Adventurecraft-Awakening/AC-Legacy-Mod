@@ -89,7 +89,7 @@ public class ScopeTag {
         // Strings from the script API are wrapped.
         Object object = unwrap(value);
         if (object instanceof ScopePersistent persistent) {
-            savePersistent(tag, name, persistent);
+            persistent.saveTo(tag, name);
             return true;
         }
         if (value instanceof NativeArray array && parents.stream().noneMatch(p -> p == array)) {
@@ -166,31 +166,6 @@ public class ScopeTag {
         return true;
     }
 
-    private static void savePersistent(CompoundTag tag, String name, ScopePersistent object) {
-        var data = new CompoundTag();
-        String type = switch (object) {
-            case ScriptVec3 vec -> {
-                data.putDouble("x", vec.x);
-                data.putDouble("y", vec.y);
-                data.putDouble("z", vec.z);
-                yield "Vec3";
-            }
-            case ScriptVec4 vec -> {
-                data.putDouble("x", vec.x);
-                data.putDouble("y", vec.y);
-                data.putDouble("z", vec.z);
-                data.putDouble("w", vec.w);
-                yield "Vec4";
-            }
-            case ScriptVecRot rot -> {
-                data.putDouble("yaw", rot.yaw);
-                data.putDouble("pitch", rot.pitch);
-                yield "VecRot";
-            }
-        };
-        tag.putTag(type + "_" + name, data);
-    }
-
     @SuppressWarnings("unchecked")
     public static void loadScopeFromTag(Scriptable scriptable, CompoundTag tag) {
         ((Map<String, Tag>) tag.entries).forEach((key, val) -> {
@@ -213,8 +188,9 @@ public class ScopeTag {
                 case "Short" -> tag.getShort(key);
                 case "Null" -> null;
                 case "Array" -> loadArray(scriptable, tag.getCompoundTag(key));
-                case "Vec3", "Vec4", "VecRot" ->
-                    Context.javaToJS(loadPersistent(type, tag.getCompoundTag(key)), scriptable);
+                case "Vec3" -> Context.javaToJS(ScriptVec3.load(tag.getCompoundTag(key)), scriptable);
+                case "Vec4" -> Context.javaToJS(ScriptVec4.load(tag.getCompoundTag(key)), scriptable);
+                case "VecRot" -> Context.javaToJS(ScriptVecRot.load(tag.getCompoundTag(key)), scriptable);
                 default -> {
                     logUnsupportedProp("read", key, val);
                     yield Scriptable.NOT_FOUND;
@@ -240,22 +216,6 @@ public class ScopeTag {
         Scriptable array = Context.getCurrentContext().newArray(scope, length);
         loadScopeFromTag(array, tag);
         return array;
-    }
-
-    private static ScopePersistent loadPersistent(String type, CompoundTag data) {
-        return switch (type) {
-            case "Vec3" -> new ScriptVec3(data.getDouble("x"), data.getDouble("y"), data.getDouble("z"));
-            case "Vec4" ->
-                new ScriptVec4(data.getDouble("x"), data.getDouble("y"), data.getDouble("z"), data.getDouble("w"));
-            case "VecRot" -> {
-                // The constructor takes floats, but scripts can set doubles.
-                var rot = new ScriptVecRot(0, 0);
-                rot.yaw = data.getDouble("yaw");
-                rot.pitch = data.getDouble("pitch");
-                yield rot;
-            }
-            default -> throw new IllegalArgumentException(type);
-        };
     }
 
     private void warnUnsaved(String path, Object value, boolean extended) {

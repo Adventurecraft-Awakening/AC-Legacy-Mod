@@ -1,8 +1,10 @@
 package dev.adventurecraft.awakening.script;
 
-/**
- * Marks plain data that {@link ScopeTag} saves. Sealed, so that a new class doesn't compile until it can be saved.
- * Has no methods, as scripts would see them.
- */
-public sealed interface ScopePersistent permits ScriptVec3, ScriptVec4, ScriptVecRot {
+import net.minecraft.nbt.CompoundTag;
+
+/** Plain data that {@link ScopeTag} saves. It also has to load the type that the object is saved as. */
+public interface ScopePersistent {
+
+    /** Saves this object as "Type_name", like the other variables in the tag. */
+    void saveTo(CompoundTag scope, String name);
 }
