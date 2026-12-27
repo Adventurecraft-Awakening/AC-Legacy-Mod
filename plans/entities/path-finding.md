@@ -3,8 +3,8 @@
 Make NPCs that can't reach their target cheap: search again after a block change nearby instead of on a timer,
 and maybe replace the search itself with a hierarchical one.
 
-**Status:** an idea, not scheduled. The allocations of the search and a retry every 5 ticks are being worked on in
-`pr/path-finding-allocations`. All sizes are guesses from reading the code.
+**Status:** an idea, not scheduled. #187 made the search allocate less and retries a failed one only every
+5 ticks. All sizes are guesses from reading the code.
 
 ## The problem
 
@@ -12,8 +12,8 @@ and maybe replace the search itself with a hierarchical one.
   of the target before it gives up.
 - **Two kinds of NPC repeat it** (`continuePathing` in
   [AC_EntityLivingScript](../../src/main/java/dev/adventurecraft/awakening/entity/AC_EntityLivingScript.java)):
-  1. **Stuck:** already as close as possible, so the search returns no path. Searched every tick, with the branch
-     every 5 ticks.
+  1. **Stuck:** already as close as possible, so the search returns no path. Searched every 5 ticks since
+     #187, and on every tick before.
   2. **Arrived next to a target it can't reach:** the search finds a path that ends where the NPC stands. Still
      searched every tick, as `onPathReached` runs at the end of each path, and maps with `repeat_path_reached`
      (the default) may rely on it running every tick.
@@ -84,3 +84,7 @@ The local tag `local/path-finding-test`:
 |---|---|---|---|
 | Before | 3039 KB, 1.0 ms | 220 MB/s | 5.9 ms |
 | Fence check without allocations | 542 KB, 0.8 ms | 57 MB/s | 5.2 ms |
+| Also fastutil's map, and a retry every 5 ticks | 352 KB, 0.8 ms | 37 MB/s | 3.7 ms |
+
+One run each, and the scripts pick their targets at random, so small differences mean nothing. With the retry,
+path finding is still the largest part: its nodes alone are 37% of what is allocated.
