@@ -91,7 +91,10 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         GL11.glRotatef(-30.0F, 1.0F, 0.0F, 0.0F);
         GL11.glTranslatef(0.0F, -0.4F, 0.0F);
         GL11.glScalef(scale, scale, scale);
+        float light = spawner.level.getBrightness(spawner.x, spawner.y, spawner.z);
         for (Entity entity = mob; entity != null; entity = entity.rider) {
+            // A spider's eyes leave the color white.
+            GL11.glColor3f(light, light, light);
             EntityRenderDispatcher.INSTANCE.getRenderer(entity).render(entity, 0.0, entity.y - mob.y, 0.0, 0.0F, 1.0F);
         }
         GL11.glPopMatrix();
