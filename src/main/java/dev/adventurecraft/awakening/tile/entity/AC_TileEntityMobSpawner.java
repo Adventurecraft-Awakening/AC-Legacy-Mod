@@ -122,6 +122,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
 
         this.spawnedEntities.clear();
         this.entitiesLeft.clear();
+        this.setSpawnStill(false);
         this.deactivateTriggers();
     }
 
