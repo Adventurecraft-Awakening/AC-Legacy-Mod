@@ -59,6 +59,7 @@
     "client.render.entity.MixinPlayerRenderer",
     "client.render.entity.block.MixinPistonRenderer",
     "client.renderer.entity.MixinArrowRenderer",
+    "client.renderer.entity.MixinLivingEntityRenderer",
     "client.renderer.tileentity.MixinSignRenderer",
     "client.resource.MixinDefaultTexturePack",
     "client.resource.MixinTexturePack",

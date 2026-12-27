@@ -13,7 +13,7 @@ public class AC_RenderNPC extends AC_RenderBipedScaledScripted {
 
     protected void renderNameTags(Mob var1, double var2, double var4, double var6) {
         AC_EntityNPC var8 = (AC_EntityNPC) var1;
-        if (Minecraft.renderDebug()) {
+        if (Minecraft.renderDebug() && var8.inChunk) {
             this.renderNameTag(var1, String.format("%s - %d", var8.npcName, var8.id), var2, var4, var6, 64);
         } else if (var8.seesThePlayer()) {
             this.renderNameTag(var1, var8.npcName, var2, var4, var6, 64);
