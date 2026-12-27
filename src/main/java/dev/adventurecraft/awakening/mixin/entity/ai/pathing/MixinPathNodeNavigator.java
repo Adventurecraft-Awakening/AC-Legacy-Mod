@@ -1,10 +1,13 @@
 package dev.adventurecraft.awakening.mixin.entity.ai.pathing;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExEntityPath;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExPathNodeNavigator;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.IntHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelSource;
 import net.minecraft.world.level.material.Material;
@@ -14,9 +17,10 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 
@@ -26,8 +30,34 @@ public abstract class MixinPathNodeNavigator implements ExPathNodeNavigator {
     @Shadow
     private LevelSource level;
 
+    /** Used in place of the vanilla map, which makes an entry object for every node. */
+    @Unique
+    private final Int2ObjectOpenHashMap<Node> nodesByHash = new Int2ObjectOpenHashMap<>();
+
     @Shadow
     protected abstract int isFree(Entity arg, int i, int j, int k, Node arg2);
+
+    @Redirect(
+        method = "findPath(Lnet/minecraft/world/entity/Entity;DDDF)Lnet/minecraft/world/level/pathfinder/Path;",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/util/IntHashMap;clear()V"))
+    private void clearNodes(IntHashMap instance) {
+        this.nodesByHash.clear();
+    }
+
+    /**
+     * @author TechPizza
+     * @reason Use the map without entry objects
+     */
+    @Overwrite
+    private final Node getNode(int x, int y, int z) {
+        int hash = Node.createHash(x, y, z);
+        Node node = this.nodesByHash.get(hash);
+        if (node == null) {
+            node = new Node(x, y, z);
+            this.nodesByHash.put(hash, node);
+        }
+        return node;
+    }
 
     @ModifyConstant(
         method = "findPath(Lnet/minecraft/world/entity/Entity;DDDF)Lnet/minecraft/world/level/pathfinder/Path;",
@@ -45,24 +75,19 @@ public abstract class MixinPathNodeNavigator implements ExPathNodeNavigator {
         return this.simplifyPath(path, node);
     }
 
-    @Inject(
+    /** Fences are higher than a block, so the block above one is blocked like the fence itself. */
+    @ModifyExpressionValue(
         method = "isFree",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/level/LevelSource;getTile(III)I",
-            shift = At.Shift.BEFORE),
-        cancellable = true)
-    private void returnOnFence(
-        Entity var1, int var2, int var3, int var4, Node var5, CallbackInfoReturnable<Integer> cir,
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/LevelSource;getTile(III)I"))
+    private int extendFence(
+        int id,
         @Local(ordinal = 3) int x,
         @Local(ordinal = 4) int y,
         @Local(ordinal = 5) int z) {
-        if (y > 1) {
-            int id = this.level.getTile(x, y - 1, z);
-            if (id == Tile.OAK_FENCE.id) {
-                cir.setReturnValue(0);
-            }
+        if (y > 1 && this.level.getTile(x, y - 1, z) == Tile.OAK_FENCE.id) {
+            return Tile.OAK_FENCE.id;
         }
+        return id;
     }
 
     @Redirect(method = "isFree", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/Material;blocksMotion()Z"))

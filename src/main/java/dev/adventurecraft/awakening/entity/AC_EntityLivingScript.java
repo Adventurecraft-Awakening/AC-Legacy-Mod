@@ -26,6 +26,8 @@ import org.mozilla.javascript.ScriptableObject;
 
 public class AC_EntityLivingScript extends Mob implements IEntityPather {
 
+    private static final int PATH_RETRY_TICKS = 5;
+
     private String initDescTo;
     private String descriptionName;
     private float prevWidth = 0.6F;
@@ -45,6 +47,8 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     private BlockPos reachedPos;
     private float maxPathDistance = 64.0F;
     private int nextPathIn;
+    /** Ticks until the next search after one that found no path. Such a search is slow, as it goes everywhere. */
+    private int retryPathIn;
     private double prevDistToPoint = Double.POSITIVE_INFINITY;
     private AC_TileEntityNpcPath triggerOnPath = null;
     private boolean ranOnCreated = false;
@@ -204,6 +208,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         this.hasPathToVec = false;
         this.reachedPos = null;
         this.path = this.level.findPath(this, this.pathToEntity, this.maxPathDistance);
+        this.retryPathIn = this.path == null ? PATH_RETRY_TICKS : 0;
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
         this.setTriggerOnPath(null);
@@ -215,6 +220,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         this.hasPathToVec = true;
         this.reachedPos = null;
         this.path = this.level.findPath(this, x, y, z, this.maxPathDistance);
+        this.retryPathIn = this.path == null ? PATH_RETRY_TICKS : 0;
         this.nextPathIn = this.level.random.nextInt(40) + 60;
         this.prevDistToPoint = Double.POSITIVE_INFINITY;
         this.setTriggerOnPath(null);
@@ -232,6 +238,9 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         if (!this.isPathing()) {
             return;
         }
+        if (this.path == null && --this.retryPathIn > 0) {
+            return;
+        }
 
         if (this.path == null || --this.nextPathIn <= 0 && this.pathToEntity != null &&
             ((ExEntityPath) this.path).needNewPath(this.pathToEntity)) {
@@ -243,6 +252,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
                 this.path = this.level.findPath(this, p.x(), p.y(), p.z(), this.maxPathDistance);
             }
 
+            this.retryPathIn = this.path == null ? PATH_RETRY_TICKS : 0;
             this.nextPathIn = this.level.random.nextInt(40) + 10;
             this.prevDistToPoint = Double.POSITIVE_INFINITY;
         }
