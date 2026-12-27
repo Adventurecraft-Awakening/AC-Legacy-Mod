@@ -1704,10 +1704,10 @@ public abstract class MixinMinecraft implements ExMinecraft {
     }
 
     @Override
-    public Level getWorld(String saveName, long seed, String mapName) {
+    public Level getWorld(String saveName, long seed, String mapName, WorldGenProperties worldGenProps) {
         this.setLevel(null);
         LevelIO dimData = this.getLevelSource().method_1009(saveName, false);
-        Level world = ExWorld.createWorld(mapName, dimData, saveName, seed, this.progressRenderer);
+        Level world = ExWorld.createWorld(mapName, dimData, saveName, seed, null, worldGenProps, this.progressRenderer);
         return world;
     }
 

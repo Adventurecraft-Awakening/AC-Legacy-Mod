@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.extension.client;
 import dev.adventurecraft.awakening.client.gl.GLDevice;
 import dev.adventurecraft.awakening.client.renderer.BlockAllocator;
 import dev.adventurecraft.awakening.common.AC_CutsceneCamera;
+import dev.adventurecraft.awakening.common.WorldGenProperties;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStore;
 
 import java.net.URL;
@@ -13,7 +14,7 @@ import net.minecraft.world.level.Level;
 
 public interface ExMinecraft {
 
-    Level getWorld(String saveName, long seed, String mapName);
+    Level getWorld(String saveName, long seed, String mapName, WorldGenProperties worldGenProps);
 
     void startWorld(String worldName, String saveName, long seed, String mapName);
 

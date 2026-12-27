@@ -30,12 +30,11 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
         String saveName,
         long seed,
         Dimension dimension,
+        @Nullable WorldGenProperties worldGenProps,
         ProgressListener progressListener
     );
 
     ImageBuffer loadMapTexture(String name);
-
-    void updateChunkProvider();
 
     void loadBrightness();
 
@@ -154,10 +153,11 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
         String saveName,
         long seed,
         Dimension dimension,
+        @Nullable WorldGenProperties worldGenProps,
         ProgressListener progressListener
     ) {
         var world = UnsafeUtil.allocateInstance(Level.class);
-        ((ExWorld) world).initWorld(mapName, dimData, saveName, seed, dimension, progressListener);
+        ((ExWorld) world).initWorld(mapName, dimData, saveName, seed, dimension, worldGenProps, progressListener);
         return world;
     }
 
@@ -168,10 +168,10 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
         long seed,
         ProgressListener progressListener
     ) {
-        return createWorld(mapName, dimData, saveName, seed, null, progressListener);
+        return createWorld(mapName, dimData, saveName, seed, null, null, progressListener);
     }
 
     static Level createWorld(LevelIO dimData, String saveName, long seed, ProgressListener progressListener) {
-        return createWorld(null, dimData, saveName, seed, null, progressListener);
+        return createWorld(null, dimData, saveName, seed, null, null, progressListener);
     }
 }

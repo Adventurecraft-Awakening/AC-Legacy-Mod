@@ -24,18 +24,13 @@ when a chunk enters the cache.
    - The bench adds then removes in one order (favours `HashSet` node locality) and uses uniform
      positions (no chunk clustering).
    - Per-region only pays if the time-ordered `TreeSet` moves per region too.
-3. Spawn search fix (~25 lines): a new world's spawn is found with the default AC Island generator.
-   Pass Create a Map's `WorldGenProperties` through `getWorld` → `ExWorld.createWorld` →
-   `initWorld` and copy them before `createLevelSource` when the world is new. Then drop the field
-   copying in [GuiCreateNewMap](../../src/main/java/dev/adventurecraft/awakening/common/GuiCreateNewMap.java)
-   and `updateChunkProvider` (only caller). The Vanilla-defaults `if` there moves with it.
-4. The `LevelData` copy constructor inject in
+3. The `LevelData` copy constructor inject in
    [MixinWorldProperties](../../src/main/java/dev/adventurecraft/awakening/mixin/world/MixinWorldProperties.java)
    copies only `brightness`; every other AC field resets. Vanilla `toggleDimension` uses it both
    ways, so a nether round trip would save defaults to level.dat. First check whether AC maps can
    reach the nether.
-5. Plan step 3 below.
-6. Plan step 4 below. `postProcess` was 45.9% of main-thread samples (OreFeature 40%) in the
+4. Plan step 3 below.
+5. Plan step 4 below. `postProcess` was 45.9% of main-thread samples (OreFeature 40%) in the
    measurement below. A later flight had `OreFeature.place` at 27% of main, which was accepted for
    now.
 

@@ -90,7 +90,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     @Shadow public boolean instaTick;
     @Shadow public LevelData levelData;
     @Shadow public DimensionDataStorage dataStorage;
-    @Shadow public boolean isFindingSpawn;
     @Shadow @Final @Mutable public Dimension dimension;
     @Shadow public Random random;
     @Shadow public ChunkSource chunkSource;
@@ -219,6 +218,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         String saveName,
         long seed,
         Dimension dimension,
+        @Nullable WorldGenProperties worldGenProps,
         ProgressListener progressListener
     ) {
         var self = (Level) (Object) this;
@@ -292,6 +292,9 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         boolean newProps = false;
         if (this.levelData == null) {
             this.levelData = new LevelData(seed, saveName);
+            if (worldGenProps != null) {
+                worldGenProps.copyTo(((ExWorldProperties) this.levelData).getWorldGenProps());
+            }
             newProps = true;
         }
         else {
@@ -312,16 +315,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         this.chunkSource = this.createLevelSource();
         if (newProps) {
             this.setInitialSpawn();
-            this.isFindingSpawn = true;
-
-            int x = 0;
-            int y;
-            for (y = 0; !this.dimension.isValidSpawn(x, y); y += this.random.nextInt(64) - this.random.nextInt(64)) {
-                x += this.random.nextInt(64) - this.random.nextInt(64);
-            }
-
-            this.levelData.setSpawnXYZ(x, this.getTopTile(x, y), y);
-            this.isFindingSpawn = false;
         }
 
         this.updateSkyBrightness();
@@ -440,11 +433,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         return null;
     }
 
-    @Override
-    public void updateChunkProvider() {
-        this.chunkSource = this.createLevelSource();
-    }
-
     @Overwrite
     public ChunkSource createLevelSource() {
         ChunkStorage io;
@@ -472,7 +460,8 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         )
     )
     private void spawnAtUncoveredBlock(LevelData instance, int x, int y, int z) {
-        this.levelData.setSpawnXYZ(x, this.getFirstUncoveredBlockY(x, z), z);
+        // Above the block: respawning doesn't push the player out of it while its chunk is unloaded.
+        this.levelData.setSpawnXYZ(x, this.getFirstUncoveredBlockY(x, z) + 1, z);
     }
 
     @Inject(
