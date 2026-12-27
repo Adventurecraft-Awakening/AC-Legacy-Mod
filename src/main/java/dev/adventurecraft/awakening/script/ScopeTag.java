@@ -89,7 +89,7 @@ public class ScopeTag {
         // Strings from the script API are wrapped.
         Object object = unwrap(value);
         if (object instanceof ScopePersistent persistent) {
-            persistent.saveTo(tag, name);
+            persistent.save(tag, name);
             return true;
         }
         if (value instanceof NativeArray array && parents.stream().noneMatch(p -> p == array)) {
@@ -188,9 +188,9 @@ public class ScopeTag {
                 case "Short" -> tag.getShort(key);
                 case "Null" -> null;
                 case "Array" -> loadArray(scriptable, tag.getCompoundTag(key));
-                case "Vec3" -> Context.javaToJS(ScriptVec3.load(tag.getCompoundTag(key)), scriptable);
-                case "Vec4" -> Context.javaToJS(ScriptVec4.load(tag.getCompoundTag(key)), scriptable);
-                case "VecRot" -> Context.javaToJS(ScriptVecRot.load(tag.getCompoundTag(key)), scriptable);
+                case "Vec3" -> loadPersistent(scriptable, new ScriptVec3(0), tag.getCompoundTag(key));
+                case "Vec4" -> loadPersistent(scriptable, new ScriptVec4(0), tag.getCompoundTag(key));
+                case "VecRot" -> loadPersistent(scriptable, new ScriptVecRot(0, 0), tag.getCompoundTag(key));
                 default -> {
                     logUnsupportedProp("read", key, val);
                     yield Scriptable.NOT_FOUND;
@@ -216,6 +216,11 @@ public class ScopeTag {
         Scriptable array = Context.getCurrentContext().newArray(scope, length);
         loadScopeFromTag(array, tag);
         return array;
+    }
+
+    private static Object loadPersistent(Scriptable scope, ScopePersistent object, CompoundTag data) {
+        object.load(data);
+        return Context.javaToJS(object, scope);
     }
 
     private void warnUnsaved(String path, Object value, boolean extended) {

@@ -2,9 +2,12 @@ package dev.adventurecraft.awakening.script;
 
 import net.minecraft.nbt.CompoundTag;
 
-/** Plain data that {@link ScopeTag} saves. It also has to load the type that the object is saved as. */
+/** Plain data that {@link ScopeTag} saves. To load it, ScopeTag has to know the type that it is saved as. */
 public interface ScopePersistent {
 
     /** Saves this object as "Type_name", like the other variables in the tag. */
-    void saveTo(CompoundTag scope, String name);
+    void save(CompoundTag scope, String name);
+
+    /** Loads what {@link #save} put under that name. */
+    void load(CompoundTag data);
 }

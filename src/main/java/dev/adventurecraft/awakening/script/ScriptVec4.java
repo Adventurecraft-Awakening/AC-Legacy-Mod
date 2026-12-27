@@ -120,7 +120,7 @@ public class ScriptVec4 implements ScopePersistent {
     }
 
     @Override
-    public void saveTo(CompoundTag scope, String name) {
+    public void save(CompoundTag scope, String name) {
         var data = new CompoundTag();
         data.putDouble("x", this.x);
         data.putDouble("y", this.y);
@@ -129,7 +129,11 @@ public class ScriptVec4 implements ScopePersistent {
         scope.putTag("Vec4_" + name, data);
     }
 
-    static ScriptVec4 load(CompoundTag data) {
-        return new ScriptVec4(data.getDouble("x"), data.getDouble("y"), data.getDouble("z"), data.getDouble("w"));
+    @Override
+    public void load(CompoundTag data) {
+        this.x = data.getDouble("x");
+        this.y = data.getDouble("y");
+        this.z = data.getDouble("z");
+        this.w = data.getDouble("w");
     }
 }

@@ -18,18 +18,16 @@ public class ScriptVecRot implements ScopePersistent {
     }
 
     @Override
-    public void saveTo(CompoundTag scope, String name) {
+    public void save(CompoundTag scope, String name) {
         var data = new CompoundTag();
         data.putDouble("yaw", this.yaw);
         data.putDouble("pitch", this.pitch);
         scope.putTag("VecRot_" + name, data);
     }
 
-    static ScriptVecRot load(CompoundTag data) {
-        // The constructor takes floats, but scripts can set doubles.
-        var rot = new ScriptVecRot(0, 0);
-        rot.yaw = data.getDouble("yaw");
-        rot.pitch = data.getDouble("pitch");
-        return rot;
+    @Override
+    public void load(CompoundTag data) {
+        this.yaw = data.getDouble("yaw");
+        this.pitch = data.getDouble("pitch");
     }
 }
