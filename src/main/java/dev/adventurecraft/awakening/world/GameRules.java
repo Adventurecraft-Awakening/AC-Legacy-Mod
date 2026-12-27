@@ -43,6 +43,9 @@ public class GameRules {
     /** Whether the width and height in an entity's .txt also set its hitbox, not only its model. */
     public static final Key<BoolRule> ENTITY_DESCRIPTION_HITBOX = register("ac:entity_description_hitbox", true, false);
 
+    /** Whether arrays, vectors and strings from the script API are saved too when scripts keep them in variables. */
+    public static final Key<BoolRule> EXTENDED_SCRIPT_PERSISTENCE = register("ac:extended_script_persistence", false);
+
     private final Map<Key<?>, Rule<?>> rules;
 
     public GameRules(Map<Key<?>, Rule<?>> rules) {

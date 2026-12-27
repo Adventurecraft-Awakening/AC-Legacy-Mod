@@ -586,7 +586,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             ++id;
         }
 
-        tag.putTag("scope", ScopeTag.getTagFromScope(this.getScope()));
+        tag.putTag("scope", ((ExWorld) this.level).getScript().scopeTag.getTagFromScope(this.getScope()));
     }
 
     private void executeScript(String name) {
