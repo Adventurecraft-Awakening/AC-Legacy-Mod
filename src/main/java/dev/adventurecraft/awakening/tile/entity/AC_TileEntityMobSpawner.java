@@ -424,7 +424,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             return;
         }
         if (this.delay > 0) {
-            if (!this.isOffOnPeaceful()) {
+            if ((this.spawnStill || this.isTimed()) && !this.isOffOnPeaceful()) {
                 // As in vanilla: faster the sooner it spawns.
                 this.spin += 1000.0 / (this.delay + 200.0);
             }
