@@ -28,6 +28,7 @@ import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.tile.Tile;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Scriptable;
 
 import java.util.ArrayList;
@@ -63,6 +64,9 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     private boolean ignoreSpawnConditions = false;
 
     private boolean spawnStill = false;
+    /** Turns the mob drawn in the block, by 10 degrees per unit. Stands still unless a spawn is due. */
+    public double spin;
+    public double oSpin;
     private Scriptable scope;
 
     public AC_TileEntityMobSpawner() {
@@ -134,6 +138,86 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.entitiesLeft.add(entity);
     }
 
+    /** The id of the entity type, which {@link #entityID} can be a variant of. */
+    private String getEntityType() {
+        String id = this.entityID;
+        String altId = ALTERNATIVE_NAMES.get(this.entityID);
+        if (altId != null) {
+            id = altId;
+        }
+        else if (this.entityID.endsWith("(Scripted)")) {
+            id = "Script";
+        }
+
+        /*if (id.equalsIgnoreCase("FallingBlock")) {
+            id = "FallingSand";
+        } else
+        if (id.startsWith("Slime")) {
+            id = "Slime";
+        } else
+        if (id.startsWith("Minecart")) {
+            id = "Minecart";
+        } else
+        if (id.startsWith("Spider")) {
+            id = "Spider";
+        } else if (id.startsWith("Wolf")) {
+            id = "Wolf";
+        } else if (id.endsWith("(Scripted)")) {
+            id = "Script";
+        }*/
+        return id;
+    }
+
+    private boolean isOffOnPeaceful() {
+        return this.level.difficulty == 0 && ExEntityRegistry.isRemovedOnPeaceful(this.getEntityType());
+    }
+
+    /** A new entity that isn't in the level yet, or null if there is nothing to spawn. */
+    public @Nullable Entity createEntity() {
+        String id = this.getEntityType();
+        Entity entity = EntityIO.newEntity(id, this.level);
+        if (entity == null) {
+            ACMod.LOGGER.error("Missing entity for id {}", id);
+            return null;
+        }
+
+        switch (id) {
+            case "FallingSand":
+                if (this.spawnID >= 256 || Tile.tiles[this.spawnID] == null) {
+                    return null;
+                }
+                if (this.spawnID == 0) {
+                    this.spawnID = 12;
+                }
+                ((FallingTile) entity).tileId = this.spawnID;
+                ((ExFallingBlockEntity) entity).setMetadata(this.spawnMeta);
+                break;
+            case "Item":
+                if (Item.items[this.spawnID] == null) {
+                    return null;
+                }
+                ((ItemEntity) entity).item = new ItemInstance(this.spawnID, 1, this.spawnMeta);
+                break;
+            case "Slime":
+                if (this.entityID.length() <= 6) {
+                    break;
+                }
+                int size = Integer.parseInt(this.entityID.split(":")[1].trim());
+                ((Slime) entity).setSize(size);
+                break;
+            case "Minecart":
+                if (this.entityID.equalsIgnoreCase("Minecart Chest")) {
+                    ((Minecart) entity).type = 1;
+                    break;
+                }
+                if (this.entityID.equalsIgnoreCase("Minecart Furnace")) {
+                    ((Minecart) entity).type = 2;
+                }
+                break;
+        }
+        return entity;
+    }
+
     public void spawnMobs() {
         if (this.delay > 0 || this.getNumAlive() > 0 || this.delayLoadData != null) {
             return;
@@ -142,79 +226,18 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         int spawnedCount = 0;
         while (true) {
             if (spawnedCount < this.spawnNumber * 6) {
-                String id = this.entityID;
-                String altId = ALTERNATIVE_NAMES.get(this.entityID);
-                if (altId != null) {
-                    id = altId;
-                }
-                else if (this.entityID.endsWith("(Scripted)")) {
-                    id = "Script";
-                }
-
-                /*if (id.equalsIgnoreCase("FallingBlock")) {
-                    id = "FallingSand";
-                } else
-                if (id.startsWith("Slime")) {
-                    id = "Slime";
-                } else
-                if (id.startsWith("Minecart")) {
-                    id = "Minecart";
-                } else
-                if (id.startsWith("Spider")) {
-                    id = "Spider";
-                } else if (id.startsWith("Wolf")) {
-                    id = "Wolf";
-                } else if (id.endsWith("(Scripted)")) {
-                    id = "Script";
-                }*/
-
-                if (this.level.difficulty == 0 && ExEntityRegistry.isRemovedOnPeaceful(id)) {
+                if (this.isOffOnPeaceful()) {
                     // Do nothing, but keep trying in case the difficulty changes.
                     this.delay = 20;
                     this.spawnStill = true;
                     return;
                 }
 
-                Entity entity = EntityIO.newEntity(id, this.level);
+                Entity entity = this.createEntity();
                 if (entity == null) {
-                    ACMod.LOGGER.error("Missing entity for id {}", id);
                     return;
                 }
 
-                switch (id) {
-                    case "FallingSand":
-                        if (this.spawnID >= 256 || Tile.tiles[this.spawnID] == null) {
-                            return;
-                        }
-                        if (this.spawnID == 0) {
-                            this.spawnID = 12;
-                        }
-                        ((FallingTile) entity).tileId = this.spawnID;
-                        ((ExFallingBlockEntity) entity).setMetadata(this.spawnMeta);
-                        break;
-                    case "Item":
-                        if (Item.items[this.spawnID] == null) {
-                            return;
-                        }
-                        ((ItemEntity) entity).item = new ItemInstance(this.spawnID, 1, this.spawnMeta);
-                        break;
-                    case "Slime":
-                        if (this.entityID.length() <= 6) {
-                            break;
-                        }
-                        int size = Integer.parseInt(this.entityID.split(":")[1].trim());
-                        ((Slime) entity).setSize(size);
-                        break;
-                    case "Minecart":
-                        if (this.entityID.equalsIgnoreCase("Minecart Chest")) {
-                            ((Minecart) entity).type = 1;
-                            break;
-                        }
-                        if (this.entityID.equalsIgnoreCase("Minecart Furnace")) {
-                            ((Minecart) entity).type = 2;
-                        }
-                        break;
-                }
                 double y = this.y + this.maxSpawnVec.y();
                 if (this.maxSpawnVec.y() != this.minSpawnVec.y()) {
                     // TODO: use nextDouble()?
@@ -229,7 +252,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                     this.level.random.nextDouble() * (double) (this.maxSpawnVec.z() - this.minSpawnVec.z()) + 0.5D;
 
                 float yaw = 0.0F;
-                if (!id.equalsIgnoreCase("FallingSand")) {
+                if (!(entity instanceof FallingTile)) {
                     yaw = this.level.random.nextFloat() * 360.0F;
                 }
                 entity.moveTo(x, y, z, yaw, 0.0F);
@@ -374,6 +397,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     }
 
     public void tick() {
+        this.oSpin = this.spin;
         if (this.delayLoadData != null) {
             if (this.ticksBeforeLoad == 0) {
                 this.loadFromTag(this.delayLoadData);
@@ -383,6 +407,10 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             return;
         }
         if (this.delay > 0) {
+            if (!this.isOffOnPeaceful()) {
+                // As in vanilla: faster the sooner it spawns.
+                this.spin += 1000.0 / (this.delay + 200.0);
+            }
             --this.delay;
             return;
         }

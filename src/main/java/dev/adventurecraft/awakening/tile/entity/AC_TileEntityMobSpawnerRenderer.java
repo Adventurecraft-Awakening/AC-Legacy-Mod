@@ -1,13 +1,22 @@
 package dev.adventurecraft.awakening.tile.entity;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
+import dev.adventurecraft.awakening.entity.AC_EntityLivingScript;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
 import dev.adventurecraft.awakening.world.BlockPos;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.opengl.GL11;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
     Vec3[] lineColors = {
@@ -21,6 +30,17 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         Vec3.create(0.88,0.50,0.70)
     };
 
+    private record MobKey(String entityID, int spawnID, int spawnMeta) {
+    }
+
+    /** Mobs to draw, with null for what can't be made. They are never added to the level. */
+    private final Map<MobKey, Entity> mobs = new HashMap<>();
+
+    @Override
+    public void setLevel(Level level) {
+        this.mobs.clear();
+    }
+
     public void render(AC_TileEntityMobSpawner entity, double x, double y, double z, float tickTime) {
         if (!AC_DebugMode.active) {
             return;
@@ -28,7 +48,51 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         if (!entity.showDebugInfo) {
             return;
         }
+        this.renderMob(entity, x, y, z, tickTime);
         this.renderBounds(entity, x, y, z);
+    }
+
+    private Entity getMob(AC_TileEntityMobSpawner spawner) {
+        var key = new MobKey(spawner.entityID, spawner.spawnID, spawner.spawnMeta);
+        if (this.mobs.containsKey(key)) {
+            return this.mobs.get(key);
+        }
+
+        Entity mob = spawner.createEntity();
+        if (mob instanceof AC_EntityLivingScript scripted) {
+            scripted.setEntityDescription(spawner.entityID.replace(" (Scripted)", ""));
+        }
+        else if (mob instanceof Wolf wolf) {
+            wolf.setAngery(spawner.entityID.equals("Wolf (Angry)"));
+            wolf.setTamed(spawner.entityID.equals("Wolf (Tame)"));
+        }
+        else if (mob instanceof PrimedTnt tnt) {
+            // A moment when it is neither flashing nor growing.
+            tnt.life = 75;
+        }
+        this.mobs.put(key, mob);
+        return mob;
+    }
+
+    /** Like the vanilla spawner, but shrinks big mobs to fit and draws no shadow. */
+    private void renderMob(AC_TileEntityMobSpawner spawner, double x, double y, double z, float tickTime) {
+        Entity mob = this.getMob(spawner);
+        if (mob == null) {
+            return;
+        }
+        // Its light comes from where it is.
+        mob.moveTo(spawner.x + 0.5, spawner.y, spawner.z + 0.5, 0.0F, 0.0F);
+
+        float scale = 0.4375F * Math.min(1.0F, 2.0F / Math.max(mob.bbWidth, mob.bbHeight));
+        double spin = spawner.oSpin + (spawner.spin - spawner.oSpin) * tickTime;
+        GL11.glPushMatrix();
+        GL11.glTranslatef((float) x + 0.5F, (float) y + 0.4F, (float) z + 0.5F);
+        GL11.glRotatef((float) (spin * 10.0 % 360.0), 0.0F, 1.0F, 0.0F);
+        GL11.glRotatef(-30.0F, 1.0F, 0.0F, 0.0F);
+        GL11.glTranslatef(0.0F, -0.4F, 0.0F);
+        GL11.glScalef(scale, scale, scale);
+        EntityRenderDispatcher.INSTANCE.getRenderer(mob).render(mob, 0.0, 0.0, 0.0, 0.0F, 1.0F);
+        GL11.glPopMatrix();
     }
 
     private void renderBounds(AC_TileEntityMobSpawner entity, double x, double y, double z) {
