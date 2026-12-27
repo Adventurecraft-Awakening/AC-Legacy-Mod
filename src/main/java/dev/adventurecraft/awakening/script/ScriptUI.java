@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.ScreenSizeCalculator;
 
 @SuppressWarnings("unused")
-public class ScriptUI {
+public class ScriptUI implements ScopeTransient {
 
     Minecraft mc = Minecraft.instance;
 

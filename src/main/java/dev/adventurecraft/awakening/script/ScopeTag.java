@@ -4,6 +4,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import net.minecraft.nbt.CompoundTag;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.Function;
 import org.mozilla.javascript.NativeArray;
 import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Scriptable;
@@ -30,9 +31,17 @@ public class ScopeTag {
             Object value = key instanceof Integer index
                 ? scriptable.get(index, scriptable)
                 : scriptable.get(name, scriptable);
+            if (value == scriptable && parents.isEmpty()) {
+                continue; // Rhino's "global", which is the global scope itself.
+            }
             saveProperty(tag, name, value, parents);
         }
         return tag;
+    }
+
+    private static boolean isTransient(Object value) {
+        Object object = value instanceof Wrapper wrapper ? wrapper.unwrap() : value;
+        return object instanceof ScopeTransient || object instanceof ScopeTransient[]; // Such as spawnedEntities.
     }
 
     @SuppressWarnings("StatementWithEmptyBody")
@@ -84,10 +93,13 @@ public class ScopeTag {
             arrayTag.putInt(ARRAY_LENGTH_KEY, (int) Math.min(array.getLength(), Integer.MAX_VALUE));
             tag.putTag("Array_" + name, arrayTag);
         }
+        else if (value instanceof Function && parents.isEmpty()) {
+            // Ignore; scripts declare their functions again.
+        }
         else if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent object) {
             savePersistent(tag, name, object);
         }
-        else if (value instanceof Scriptable) {
+        else if (isTransient(value)) {
             // Ignore
         }
         else {

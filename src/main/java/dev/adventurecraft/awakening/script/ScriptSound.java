@@ -5,7 +5,7 @@ import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.world.level.Level;
 
 @SuppressWarnings("unused")
-public class ScriptSound {
+public class ScriptSound implements ScopeTransient {
 
     final Level level;
     final SoundEngine soundMgr;

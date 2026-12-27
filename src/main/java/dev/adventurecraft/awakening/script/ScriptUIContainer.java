@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.Textures;
 import org.lwjgl.opengl.GL11;
 
 @SuppressWarnings("unused")
-public class ScriptUIContainer extends UIElement {
+public class ScriptUIContainer extends UIElement implements ScopeTransient {
 
     public String text;
 

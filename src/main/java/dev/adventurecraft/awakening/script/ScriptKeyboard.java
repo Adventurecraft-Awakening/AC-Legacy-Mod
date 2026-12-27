@@ -12,7 +12,7 @@ import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 
 @SuppressWarnings("unused")
-public class ScriptKeyboard {
+public class ScriptKeyboard implements ScopeTransient {
 
     private Options gameSettings;
     public String keyForwardScript = "";

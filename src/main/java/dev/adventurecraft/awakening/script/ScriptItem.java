@@ -3,7 +3,7 @@ package dev.adventurecraft.awakening.script;
 import net.minecraft.world.ItemInstance;
 
 @SuppressWarnings("unused")
-public class ScriptItem {
+public class ScriptItem implements ScopeTransient {
 
     public ItemInstance item;
 

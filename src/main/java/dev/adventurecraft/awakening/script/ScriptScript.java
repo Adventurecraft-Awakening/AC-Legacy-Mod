@@ -5,7 +5,7 @@ import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.world.level.Level;
 
 @SuppressWarnings("unused")
-public class ScriptScript {
+public class ScriptScript implements ScopeTransient {
 
     Level world;
 

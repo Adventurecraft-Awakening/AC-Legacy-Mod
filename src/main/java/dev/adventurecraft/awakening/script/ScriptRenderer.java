@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 
 @SuppressWarnings("unused")
-public class ScriptRenderer {
+public class ScriptRenderer implements ScopeTransient {
 
     LevelRenderer worldEventRenderer;
 

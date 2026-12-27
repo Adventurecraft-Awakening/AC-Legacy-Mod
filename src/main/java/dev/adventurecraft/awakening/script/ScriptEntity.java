@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @SuppressWarnings("unused")
-public class ScriptEntity implements EntityClass {
+public class ScriptEntity implements EntityClass, ScopeTransient {
 
     Entity entity;
 
