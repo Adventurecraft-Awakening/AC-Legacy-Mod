@@ -78,6 +78,10 @@ public interface ExWorldProperties {
         return this.getGameRules().find(GameRules.ENTITY_DESCRIPTION_HITBOX).getBool();
     }
 
+    default boolean getExtendedScriptPersistence() {
+        return this.getGameRules().find(GameRules.EXTENDED_SCRIPT_PERSISTENCE).getBool();
+    }
+
     default boolean getRepeatPathReached() {
         return this.getGameRules().find(GameRules.REPEAT_PATH_REACHED).getBool();
     }

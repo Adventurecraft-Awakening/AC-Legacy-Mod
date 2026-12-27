@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.script;
 
-public class ScriptVec4 {
+import net.minecraft.nbt.CompoundTag;
+
+public class ScriptVec4 implements ScopePersistent {
 
     public double x;
     public double y;
@@ -115,5 +117,23 @@ public class ScriptVec4 {
 
     public void setA(double value) {
         this.w = value;
+    }
+
+    @Override
+    public void save(CompoundTag scope, String name) {
+        var data = new CompoundTag();
+        data.putDouble("x", this.x);
+        data.putDouble("y", this.y);
+        data.putDouble("z", this.z);
+        data.putDouble("w", this.w);
+        scope.putTag("Vec4_" + name, data);
+    }
+
+    @Override
+    public void load(CompoundTag data) {
+        this.x = data.getDouble("x");
+        this.y = data.getDouble("y");
+        this.z = data.getDouble("z");
+        this.w = data.getDouble("w");
     }
 }

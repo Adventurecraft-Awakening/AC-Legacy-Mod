@@ -4,7 +4,7 @@ import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import net.minecraft.world.level.Level;
 
 @SuppressWarnings("unused")
-public class ScriptWeather {
+public class ScriptWeather implements ScopeTransient {
 
     Level world;
 

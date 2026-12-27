@@ -4,7 +4,7 @@ import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.LevelRenderer;
 
-public class ScriptParticle {
+public class ScriptParticle implements ScopeTransient {
 
     LevelRenderer renderGlobal;
 

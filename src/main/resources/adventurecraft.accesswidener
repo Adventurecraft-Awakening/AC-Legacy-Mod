@@ -105,5 +105,6 @@ accessible field net/minecraft/client/multiplayer/ClientPacketListener connectio
 
 accessible class net/minecraft/world/level/chunk/storage/RegionFile$ChunkBuffer
 
+accessible field net/minecraft/nbt/CompoundTag entries Ljava/util/Map;
 extendable method net/minecraft/nbt/Tag read (Ljava/io/DataInput;)V
 extendable method net/minecraft/nbt/Tag write (Ljava/io/DataOutput;)V

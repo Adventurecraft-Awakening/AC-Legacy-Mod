@@ -72,6 +72,6 @@ public class AC_TileEntityScript extends TileEntity {
         exTag.putNonEmptyString("onUpdateScriptFile", this.onUpdateScriptFile);
 
         tag.putBoolean("isActivated", this.isActivated);
-        tag.putTag("scope", ScopeTag.getTagFromScope(this.scope));
+        tag.putTag("scope", ((ExWorld) this.level).getScript().scopeTag.getTagFromScope(this.scope));
     }
 }

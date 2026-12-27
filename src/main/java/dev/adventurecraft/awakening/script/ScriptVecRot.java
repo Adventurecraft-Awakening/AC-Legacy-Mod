@@ -1,8 +1,9 @@
 package dev.adventurecraft.awakening.script;
 
+import net.minecraft.nbt.CompoundTag;
 import dev.adventurecraft.awakening.util.FacingUtil;
 
-public class ScriptVecRot {
+public class ScriptVecRot implements ScopePersistent {
 
     public double yaw;
     public double pitch;
@@ -14,5 +15,19 @@ public class ScriptVecRot {
 
     public int getFacing() {
         return FacingUtil.getFacing(this.yaw);
+    }
+
+    @Override
+    public void save(CompoundTag scope, String name) {
+        var data = new CompoundTag();
+        data.putDouble("yaw", this.yaw);
+        data.putDouble("pitch", this.pitch);
+        scope.putTag("VecRot_" + name, data);
+    }
+
+    @Override
+    public void load(CompoundTag data) {
+        this.yaw = data.getDouble("yaw");
+        this.pitch = data.getDouble("pitch");
     }
 }

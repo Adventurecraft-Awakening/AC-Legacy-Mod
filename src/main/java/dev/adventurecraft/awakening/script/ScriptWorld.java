@@ -12,7 +12,7 @@ import net.minecraft.world.phys.HitType;
 import net.minecraft.world.phys.Vec3;
 
 @SuppressWarnings("unused")
-public class ScriptWorld {
+public class ScriptWorld implements ScopeTransient {
 
     Level world;
 

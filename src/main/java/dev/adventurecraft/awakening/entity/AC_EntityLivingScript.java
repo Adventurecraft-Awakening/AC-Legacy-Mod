@@ -144,7 +144,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         exTag.putNonEmptyString("onDeath", this.getOnDeath());
         exTag.putNonEmptyString("onInteraction", this.getOnInteraction());
 
-        tag.putTag("scope", ScopeTag.getTagFromScope(this.scope));
+        tag.putTag("scope", ((ExWorld) this.level).getScript().scopeTag.getTagFromScope(this.scope));
     }
 
     @Override

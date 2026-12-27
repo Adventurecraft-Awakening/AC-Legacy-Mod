@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.script;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -38,6 +39,8 @@ public class Script implements Closeable {
     Scriptable curScope;
     final Scriptable runScope;
     final Context cx;
+
+    public final ScopeTag scopeTag;
 
     private final Timers timers;
 
@@ -79,6 +82,7 @@ public class Script implements Closeable {
     public Script(Level level) {
         var gameOptions = (ExGameOptions) Minecraft.instance.options;
 
+        this.scopeTag = new ScopeTag(() -> ((ExWorldProperties) level.levelData).getExtendedScriptPersistence());
         this.cx = ContextFactory.getGlobal().enterContext();
 
         this.globalScope = gameOptions.getAllowJavaInScript()
@@ -119,7 +123,8 @@ public class Script implements Closeable {
         this.addObject("script", this.script);
         this.addObject("keyboard", this.keyboard);
         this.addObject("hitEntity", null);
-        this.addObject("hitBlock", null);
+        // Not enumerable, so that ScopeTag doesn't save the last click. It stays so when the value changes.
+        ScriptableObject.defineProperty(this.globalScope, "hitBlock", null, ScriptableObject.DONTENUM);
         this.addObject("renderer", this.renderer);
 
         if (gameOptions.getAllowJavaInScript()) {

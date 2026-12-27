@@ -2,7 +2,7 @@ package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.entity.player.GameMode;
 
-public class ScriptGameMode {
+public class ScriptGameMode implements ScopeTransient {
     private final GameMode gameMode;
 
     public ScriptGameMode(GameMode mode) {

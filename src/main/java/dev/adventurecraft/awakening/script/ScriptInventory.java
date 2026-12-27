@@ -4,7 +4,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.ItemInstance;
 
 @SuppressWarnings("unused")
-public class ScriptInventory {
+public class ScriptInventory implements ScopeTransient {
 
     Container inv;
 

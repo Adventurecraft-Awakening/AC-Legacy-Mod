@@ -499,9 +499,10 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     )
     private void modifySave(LevelIO instance, LevelData worldProperties, List<Player> list) {
         var exProps = (ExWorldProperties) worldProperties;
-        exProps.setGlobalScope(ScopeTag.getTagFromScope(this.script.globalScope));
-        exProps.setWorldScope(ScopeTag.getTagFromScope(this.scope));
-        exProps.setMusicScope(ScopeTag.getTagFromScope(this.musicScripts.scope));
+        ScopeTag scopeTag = this.script.scopeTag;
+        exProps.setGlobalScope(scopeTag.getTagFromScope(this.script.globalScope));
+        exProps.setWorldScope(scopeTag.getTagFromScope(this.scope));
+        exProps.setMusicScope(scopeTag.getTagFromScope(this.musicScripts.scope));
 
         if (this.levelIo != null) {
             this.levelIo.saveWithPlayers(worldProperties, list);

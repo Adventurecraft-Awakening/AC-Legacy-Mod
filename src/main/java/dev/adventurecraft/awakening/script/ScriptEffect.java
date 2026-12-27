@@ -15,7 +15,7 @@ import net.minecraft.world.level.Level;
 import dev.adventurecraft.awakening.tile.AC_BlockEffect;
 
 @SuppressWarnings("unused")
-public class ScriptEffect {
+public class ScriptEffect implements ScopeTransient {
 
     Level world;
     LevelRenderer renderGlobal;
