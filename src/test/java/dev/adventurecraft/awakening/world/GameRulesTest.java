@@ -11,7 +11,6 @@ class GameRulesTest {
     @Test
     void newMapsGetTheNewBehavior() {
         assertTrue(new GameRules().find(GameRules.ENTITY_DESCRIPTION_HITBOX).getBool());
-        assertFalse(new GameRules().find(GameRules.SPAWNER_UPDATE_WITHOUT_MOBS).getBool());
     }
 
     @Test
@@ -19,7 +18,6 @@ class GameRulesTest {
         var rules = new GameRules();
         rules.useOldValues();
         assertFalse(rules.find(GameRules.ENTITY_DESCRIPTION_HITBOX).getBool());
-        assertTrue(rules.find(GameRules.SPAWNER_UPDATE_WITHOUT_MOBS).getBool());
         // The rules are copies, so other maps are not affected.
         assertTrue(new GameRules().find(GameRules.ENTITY_DESCRIPTION_HITBOX).getBool());
     }
@@ -29,7 +27,7 @@ class GameRulesTest {
         var rules = new GameRules();
         rules.useOldValues();
         for (GameRules.Key<?> key : rules.keySet()) {
-            if (key != GameRules.ENTITY_DESCRIPTION_HITBOX && key != GameRules.SPAWNER_UPDATE_WITHOUT_MOBS) {
+            if (key != GameRules.ENTITY_DESCRIPTION_HITBOX) {
                 assertEquals(value(new GameRules(), key), value(rules, key), key.id());
             }
         }

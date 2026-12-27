@@ -112,7 +112,6 @@ command.gamerule.allow_bonemeal.desc=Toggles bonemeal usage
 command.gamerule.allow_hoe.desc=Toggles hoe usage
 command.gamerule.allow_inventory_crafting.desc=
 command.gamerule.snow_accumulation_height.desc=
-command.gamerule.spawner_update_without_mobs.desc=Toggles mob spawners running OnUpdate without mobs
 
 ## Adventurecraft Tiles
 tile.cage.name=Cage
