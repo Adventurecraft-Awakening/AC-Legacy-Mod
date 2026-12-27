@@ -434,11 +434,11 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             --this.ticksBeforeLoad;
             return;
         }
+        if (this.spawnedEntities.isEmpty() && (this.spawnPending || this.isTimed()) && !this.isOffOnPeaceful()) {
+            // As in vanilla: faster the sooner it spawns.
+            this.spin += 1000.0 / (this.delay + 200.0);
+        }
         if (this.delay > 0) {
-            if ((this.spawnPending || this.isTimed()) && !this.isOffOnPeaceful()) {
-                // As in vanilla: faster the sooner it spawns.
-                this.spin += 1000.0 / (this.delay + 200.0);
-            }
             --this.delay;
             return;
         }
