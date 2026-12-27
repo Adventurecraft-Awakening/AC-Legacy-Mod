@@ -56,9 +56,11 @@ version or none, and a map maker can't see what a number means.
    `GameRules`, called where `LevelData` is read from a tag.
 2. **`entity_description_hitbox` (#161).** Done. Checked in game with a new map and an old one, each
    after a reload, and with the rule switched on in the old one.
-3. Add the rule for #1, and check it in game the same way.
-4. Decide on the music fades.
-5. List the rules in the wiki, with what an author should test after switching one.
+3. **`spawner_update_without_mobs` (#183).** Done. Off in new maps: a mob spawner that loads in an active
+   trigger area no longer runs its OnUpdate script while it has no mobs. Tested without the game.
+4. Add the rule for #1, and check it in game the same way.
+5. Decide on the music fades.
+6. List the rules in the wiki, with what an author should test after switching one.
 
 ## Open questions
 

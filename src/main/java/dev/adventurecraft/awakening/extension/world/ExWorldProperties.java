@@ -82,6 +82,10 @@ public interface ExWorldProperties {
         return this.getGameRules().find(GameRules.REPEAT_PATH_REACHED).getBool();
     }
 
+    default boolean getSpawnerUpdateWithoutMobs() {
+        return this.getGameRules().find(GameRules.SPAWNER_UPDATE_WITHOUT_MOBS).getBool();
+    }
+
     float getFogR();
 
     void setFogR(float value);

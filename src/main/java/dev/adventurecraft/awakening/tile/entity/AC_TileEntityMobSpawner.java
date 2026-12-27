@@ -8,6 +8,7 @@ import dev.adventurecraft.awakening.extension.entity.ExEntityRegistry;
 import dev.adventurecraft.awakening.extension.entity.ExFallingBlockEntity;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.item.AC_ItemCursor;
 import dev.adventurecraft.awakening.script.ScopeTag;
 import dev.adventurecraft.awakening.script.ScriptEntity;
@@ -446,7 +447,9 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             this.spawnMobs();
         }
 
-        super.tick();
+        if (((ExWorldProperties) this.level.levelData).getSpawnerUpdateWithoutMobs()) {
+            super.tick();
+        }
     }
 
     public void setSpawnVec() {
