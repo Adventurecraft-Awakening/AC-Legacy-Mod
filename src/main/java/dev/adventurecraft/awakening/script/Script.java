@@ -119,7 +119,8 @@ public class Script implements Closeable {
         this.addObject("script", this.script);
         this.addObject("keyboard", this.keyboard);
         this.addObject("hitEntity", null);
-        this.addObject("hitBlock", null);
+        // Not enumerable, so that ScopeTag doesn't save the last click. It stays so when the value changes.
+        ScriptableObject.defineProperty(this.globalScope, "hitBlock", null, ScriptableObject.DONTENUM);
         this.addObject("renderer", this.renderer);
 
         if (gameOptions.getAllowJavaInScript()) {

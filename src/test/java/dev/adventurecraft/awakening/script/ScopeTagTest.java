@@ -3,6 +3,8 @@ package dev.adventurecraft.awakening.script;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.NativeJavaClass;
+import org.mozilla.javascript.ScriptableObject;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +17,7 @@ class ScopeTagTest {
             var standard = cx.initSafeStandardObjects();
             var scope = cx.newObject(standard);
             scope.setParentScope(standard);
+            ScriptableObject.putProperty(standard, "Vec3", new NativeJavaClass(standard, ScriptVec3.class));
             cx.evaluateString(scope, code, "test", 1, null);
             return ScopeTag.getTagFromScope(scope);
         }
@@ -41,5 +44,12 @@ class ScopeTagTest {
         CompoundTag array = save("var a = ['x']; a.push(a);").getCompoundTag("Array_a");
         assertEquals("x", array.getString("String_0"));
         assertFalse(array.hasKey("Array_1"));
+    }
+
+    @Test
+    void savesVectors() {
+        CompoundTag tag = save("var v = new Vec3(1, 2.5, 3); var a = [v];");
+        assertEquals(2.5, tag.getCompoundTag("Vec3_v").getDouble("y"));
+        assertEquals(3.0, tag.getCompoundTag("Array_a").getCompoundTag("Vec3_0").getDouble("z"));
     }
 }

@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.script;
 
-public class ScriptVec4 {
+public final class ScriptVec4 implements ScopePersistent {
 
     public double x;
     public double y;

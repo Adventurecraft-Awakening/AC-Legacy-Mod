@@ -2,7 +2,7 @@ package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.util.FacingUtil;
 
-public class ScriptVecRot {
+public final class ScriptVecRot implements ScopePersistent {
 
     public double yaw;
     public double pitch;
