@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.mixin.entity.ai.pathing;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExEntityPath;
@@ -16,7 +17,6 @@ import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.*;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 
@@ -45,24 +45,19 @@ public abstract class MixinPathNodeNavigator implements ExPathNodeNavigator {
         return this.simplifyPath(path, node);
     }
 
-    @Inject(
+    /** Fences are higher than a block, so the block above one is blocked like the fence itself. */
+    @ModifyExpressionValue(
         method = "isFree",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/level/LevelSource;getTile(III)I",
-            shift = At.Shift.BEFORE),
-        cancellable = true)
-    private void returnOnFence(
-        Entity var1, int var2, int var3, int var4, Node var5, CallbackInfoReturnable<Integer> cir,
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/LevelSource;getTile(III)I"))
+    private int extendFence(
+        int id,
         @Local(ordinal = 3) int x,
         @Local(ordinal = 4) int y,
         @Local(ordinal = 5) int z) {
-        if (y > 1) {
-            int id = this.level.getTile(x, y - 1, z);
-            if (id == Tile.OAK_FENCE.id) {
-                cir.setReturnValue(0);
-            }
+        if (y > 1 && this.level.getTile(x, y - 1, z) == Tile.OAK_FENCE.id) {
+            return Tile.OAK_FENCE.id;
         }
+        return id;
     }
 
     @Redirect(method = "isFree", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/Material;blocksMotion()Z"))
