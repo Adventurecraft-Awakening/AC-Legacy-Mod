@@ -3,7 +3,8 @@
 Give the world and render chunk caches coarser levels, starting with regions of 32×32 chunks (as in
 McRegion files), to replace wrap-around arrays sized for the worst case and cut per-frame work.
 
-**Status:** the render side is done (steps 2 and 3). Left: regions in the world cache (step 1).
+**Status:** the render side is done (steps 2 and 3); what is left there is in
+[render-section-tree.md](render-section-tree.md). Left here: regions in the world cache (step 1).
 
 ## Steps
 
@@ -19,7 +20,7 @@ McRegion files), to replace wrap-around arrays sized for the worst case and cut 
      chunks are whole columns?
 2. **A tree in the render cache.** Done:
    [RenderSectionTree](../../src/main/java/dev/adventurecraft/awakening/client/renderer/RenderSectionTree.java),
-   details and remaining work in [render-section-tree.md](render-section-tree.md).
+   see [render-section-tree.md](render-section-tree.md).
 3. **Don't render chunks deep in fog.** Done for regions, boxes and sections: `cull` in
    [MixinWorldEventRenderer](../../src/main/java/dev/adventurecraft/awakening/mixin/client/render/MixinWorldEventRenderer.java).
    - Eye depth from the near plane, so it is safe for both fast (eye-plane) and fancy (radial) fog.
@@ -28,14 +29,6 @@ McRegion files), to replace wrap-around arrays sized for the worst case and cut 
      high up, at 1.5 a wide band of fog-coloured terrain.
    - Render distance 80, from high up (2026-12-19): sections drawn went from about 3,600 (factor
      1.5) to 2,658 (factor 1.0).
-
-## Render baseline before steps 2 and 3 (2026-12-19)
-
-- `C: 7025/123008, F: 49218, O: 11049, E: 55716`.
-- JFR, 184 s, new world, render distance 64, main-thread self time: sorting sections about 12.7%
-  (`TimSort` 9.2%, `DistanceChunkSorter` 3.5%), per-section frustum tests 6.2%
-  (`isBoxInFrustumFully` 3.5%, `cubeInFrustum` 2.7%), `renderChunks` 2.7%,
-  `checkOcclusionQueryResult` 2.5%.
 
 ## Check
 
@@ -48,5 +41,4 @@ McRegion files), to replace wrap-around arrays sized for the worst case and cut 
   - nothing in rendering keeps a reference to an unloaded `LevelChunk`;
   - guess: entities in far chunks keep ticking, because `Level.tick(Entity)` only asks whether the
     chunks around them exist.
-- Render side, not recorded here: frame time for a flight at render distance 124, before and after;
-  no popping at the fog edge with fast fog, underwater or in a map with custom fog.
+- Render side, not checked: popping at the fog edge in a map with custom fog.

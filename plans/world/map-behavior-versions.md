@@ -3,8 +3,8 @@
 Let us improve how blocks, entities and scripts behave in new maps, while maps made before the change
 keep working as their authors tested them.
 
-**Status:** decided to use game rules. The second default and the first rule, for #161, are on
-`fix/all`. #1 and the music fades are left.
+**Status:** decided to use game rules. The second default and the first rule, for #161, are done
+(steps 1 and 2). #1 and the music fades are left.
 
 ## Which changes need this
 

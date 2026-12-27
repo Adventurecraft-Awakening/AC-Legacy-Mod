@@ -69,8 +69,8 @@ main samples from 20 to 120 s) had it at 3.2 → 3.3% (before → after storing 
      it.
    - `run()` spreads breadth-first: a neighbour becomes `value - max(opacity, 1)` if that's
      brighter. Writes go into the chunks' light layers. At the end it calls `setTilesDirty` once
-     per touched 16×16×16 section (an 8-bit mask per chunk) and `updateLightHash` once per touched
-     chunk.
+     per touched 16×16×16 section (an 8-bit mask per chunk), and `updateLightHash` and `markUnsaved`
+     once per touched chunk.
    - Queue entries are ints in the existing `IntFifoQueue`: window x (0..47, 6 bits), window z (6
      bits), y (7 bits), and the 6 directions still to try (6 bits). Leaving out the direction light
      came from saves about one neighbour check in six: not worth its code in `ChunkLight` alone
@@ -154,8 +154,9 @@ main samples from 20 to 120 s) had it at 3.2 → 3.3% (before → after storing 
   both reach `setTileAndData`.
 - `ExBlock.neighborLit` blocks and the player torch are render-time light; neither is stored.
 - Dimensions without sky (`hasCeiling`) skip the sky layer.
-- Saves: light keeps its format. Light changes bump `lightHash` (the mesh cache key) and don't mark
-  chunks unsaved.
+- Saves: light keeps its format. Light changes bump `lightHash` (the mesh cache key) and mark the chunk
+  unsaved (#185), also the neighbour that light crosses into. The passes write into the layers directly,
+  so they must do both themselves.
 - `ac$finishLight`, the pending-light state and the border check on load.
 
 ## Depends on, conflicts with

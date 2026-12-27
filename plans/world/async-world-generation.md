@@ -96,9 +96,10 @@ already computes FINAL.
 
 ## Risks
 
-- **Thread safety of the cloned generator.** The noise classes look unchanged after construction,
-  but not every mixin on them, nor on `Biome`/`BiomeSource`, has been checked. The
-  `level.random.nextInt()` in `LevelChunk.<init>` is harmless apart from being nondeterministic.
+- **Thread safety of the cloned generator:** checked by reading code and bytecode (2026-12-26), no
+  stress test. Each chunk gets its own clone (random, buffers, caves, biome source), and the noise
+  objects the clones share aren't written after construction. One race is left: a trigger that swaps
+  the biome map rewrites it while workers read it, so at worst one chunk mixes both maps.
 - **Decoration order** changes with the player's path. RNG is seeded per chunk, but overlapping
   features (trees across borders) can come out differently than in vanilla's order. That already
   depends on how the player moves.

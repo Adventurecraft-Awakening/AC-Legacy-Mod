@@ -1,6 +1,6 @@
 # Graphics plans
 
 - [Terrain seams and jitter far from the origin](floating-world-origin.md)
-- [Region-level render cache and fog culling](../world/region-level-caches.md)
+- [Render section tree: culling, sorting and occlusion queries](../world/render-section-tree.md)
 - [Circular fog, like modern Minecraft](circular-fog.md)
 - [Moving off legacy OpenGL: SDL_GPU, Vulkan or WebGPU](gpu-api.md)

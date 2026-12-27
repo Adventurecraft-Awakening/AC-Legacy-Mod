@@ -45,7 +45,7 @@ The second needs the offset of the previous tick as well, to interpolate it.
   start 0.2 blocks above the camera, so it can hit another block than the crosshair. Our own items that aim from
   the player need checking.
 - **Scripts:** the height of a sneaking player would be 0.2 higher. Decide whether that needs a game rule with
-  an old value (`plans/world/map-behavior-versions.md`).
+  an old value ([map-behavior-versions.md](../world/map-behavior-versions.md)).
 - **Servers:** the client sends its `y` next to the bottom of its bounding box. The difference must stay within what
   servers accept.
 
