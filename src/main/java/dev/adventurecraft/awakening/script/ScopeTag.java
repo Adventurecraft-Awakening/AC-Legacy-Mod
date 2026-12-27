@@ -3,23 +3,39 @@ package dev.adventurecraft.awakening.script;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import net.minecraft.nbt.CompoundTag;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.NativeArray;
+import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.Undefined;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 public class ScopeTag {
 
+    /** The key of an array's length, next to its elements. Loading sets it like any other property. */
+    private static final String ARRAY_LENGTH_KEY = "Integer_length";
+
     public static CompoundTag getTagFromScope(Scriptable scriptable) {
+        return getTagFromScope(scriptable, new ArrayDeque<>());
+    }
+
+    /** @param parents the arrays being saved, to notice an array that contains itself */
+    private static CompoundTag getTagFromScope(Scriptable scriptable, Deque<NativeArray> parents) {
         var tag = new CompoundTag();
         for (Object key : scriptable.getIds()) {
             String name = key.toString();
-            Object value = scriptable.get(name, scriptable);
-            saveProperty(tag, name, value);
+            Object value = key instanceof Integer index
+                ? scriptable.get(index, scriptable)
+                : scriptable.get(name, scriptable);
+            saveProperty(tag, name, value, parents);
         }
         return tag;
     }
 
     @SuppressWarnings("StatementWithEmptyBody")
-    private static void saveProperty(CompoundTag tag, String name, Object value) {
+    private static void saveProperty(CompoundTag tag, String name, Object value, Deque<NativeArray> parents) {
         if (value == null) {
             return;
         }
@@ -60,6 +76,13 @@ public class ScopeTag {
         else if (Undefined.isUndefined(value)) {
             // Ignore
         }
+        else if (value instanceof NativeArray array && parents.stream().noneMatch(p -> p == array)) {
+            parents.push(array);
+            CompoundTag arrayTag = getTagFromScope(array, parents);
+            parents.pop();
+            arrayTag.putInt(ARRAY_LENGTH_KEY, (int) Math.min(array.getLength(), Integer.MAX_VALUE));
+            tag.putTag("Array_" + name, arrayTag);
+        }
         else if (value instanceof Scriptable) {
             // Ignore
         }
@@ -84,6 +107,7 @@ public class ScopeTag {
                 case "Long" -> tag.getLong(key);
                 case "Integer" -> tag.getInt(key);
                 case "Short" -> tag.getShort(key);
+                case "Array" -> loadArray(scriptable, tag.getCompoundTag(key));
                 default -> {
                     logUnsupportedProp("read", key, val);
                     yield null;
@@ -91,9 +115,23 @@ public class ScopeTag {
             };
             if (value != null) {
                 String name = key.substring((indexOfSplit + 1));
-                scriptable.put(name, scriptable, value);
+                long index = ScriptRuntime.indexFromString(name);
+                if (index >= 0 && index <= Integer.MAX_VALUE) {
+                    // Scripts don't find an element that is stored under its index as text.
+                    scriptable.put((int) index, scriptable, value);
+                }
+                else {
+                    scriptable.put(name, scriptable, value);
+                }
             }
         });
+    }
+
+    private static Scriptable loadArray(Scriptable scope, CompoundTag tag) {
+        // The length comes first, as the elements are in no particular order.
+        Scriptable array = Context.getCurrentContext().newArray(scope, tag.getInt(ARRAY_LENGTH_KEY));
+        loadScopeFromTag(array, tag);
+        return array;
     }
 
     private static void logUnsupportedProp(String op, String name, Object value) {
