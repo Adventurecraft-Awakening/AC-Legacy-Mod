@@ -76,7 +76,7 @@ public class AC_BlockMobSpawner extends TileEntityTile implements AC_ITriggerDeb
             entity.hasDroppedItem = false;
         }
 
-        entity.resetMobs();
+        entity.resetMobs(forDeath);
         entity.delay = 0;
     }
 }

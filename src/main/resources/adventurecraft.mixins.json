@@ -121,6 +121,7 @@
     "entity.ai.pathing.MixinPathNodeNavigator",
     "entity.animal.MixinWolfEntity",
     "entity.block.MixinDispenserBlockEntity",
+    "entity.block.MixinMobSpawnerBlockEntity",
     "entity.block.MixinSignBlockEntity",
     "entity.decoration.painting.MixinPaintingEntity",
     "entity.monster.MixinCreeperEntity",
