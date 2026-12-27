@@ -88,7 +88,7 @@ public class MixinFireTextureBinder extends MixinTextureBinder {
             var3 = size.h / 16;
             var7 = var2 * var3;
 
-            if (this.imageData.capacity() != var2 * var3) {
+            if (this.imageData.capacity() != var2 * var3 * 4) {
                 this.imageData = this.allocImageData(var2, var3);
             }
 

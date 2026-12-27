@@ -90,7 +90,7 @@ public class MixinPortalTextureBinder extends MixinTextureBinder {
         if (hasImages) {
         } else {
             int var4 = var2 * var3;
-            if (this.imageData.capacity() != var4 * 32) {
+            if (this.imageData.capacity() != var4 * 32 * 4) {
                 this.numFrames = 32;
                 this.imageData = this.generatePortalData(var2, var3, this.numFrames);
             }
