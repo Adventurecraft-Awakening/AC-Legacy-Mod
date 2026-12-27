@@ -154,10 +154,23 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             !this.level.containsAnyLiquid(entity.bb);
     }
 
+    /** Adds an entity to the level, and everything that rides on it. */
     private void spawnEntity(Entity entity) {
         this.level.addEntity(entity);
         this.spawnedEntities.add(entity);
         this.entitiesLeft.add(entity);
+        if (entity.rider != null) {
+            this.spawnEntity(entity.rider);
+        }
+    }
+
+    /** Moves an entity, and seats everything that rides on it. */
+    static void moveWithRiders(Entity entity, double x, double y, double z, float yaw) {
+        entity.moveTo(x, y, z, yaw, 0.0F);
+        for (Entity mount = entity; mount.rider != null; mount = mount.rider) {
+            mount.rider.moveTo(x, y, z, yaw, 0.0F);
+            mount.positionRider();
+        }
     }
 
     /** The id of the entity type, which {@link #entityID} can be a variant of. */
@@ -194,7 +207,10 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         return this.level.difficulty == 0 && ExEntityRegistry.isRemovedOnPeaceful(this.getEntityType());
     }
 
-    /** A new entity that isn't in the level yet, or null if there is nothing to spawn. */
+    /**
+     * A new entity that isn't in the level yet, or null if there is nothing to spawn.
+     * What rides on it is in {@link Entity#rider}, which can have a rider too.
+     */
     public @Nullable Entity createEntity() {
         String id = this.getEntityType();
         Entity entity = EntityIO.newEntity(id, this.level);
@@ -236,6 +252,18 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                     ((Minecart) entity).type = 2;
                 }
                 break;
+            case "Spider":
+                if (this.entityID.equals("Spider Skeleton")) {
+                    new Skeleton(this.level).ride(entity);
+                }
+                else if (this.entityID.equals("Spider Skeleton Sword")) {
+                    new AC_EntitySkeletonSword(this.level).ride(entity);
+                }
+                break;
+            case "Wolf":
+                ((Wolf) entity).setAngery(this.entityID.equals("Wolf (Angry)"));
+                ((Wolf) entity).setTamed(this.entityID.equals("Wolf (Tame)"));
+                break;
         }
         return entity;
     }
@@ -276,7 +304,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
                 if (!(entity instanceof FallingTile)) {
                     yaw = this.level.random.nextFloat() * 360.0F;
                 }
-                entity.moveTo(x, y, z, yaw, 0.0F);
+                moveWithRiders(entity, x, y, z, yaw);
 
                 AC_EntityLivingScript scripted = null;
                 if (this.entityID.endsWith("(Scripted)")) {
@@ -292,32 +320,12 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
 
                 this.spawnEntity(entity);
 
-                switch (this.entityID) {
-                    case "Spider Skeleton":
-                        var skeleton = new Skeleton(this.level);
-                        skeleton.moveTo(x, y, z, yaw, 0.0F);
-                        skeleton.ride(entity);
-                        this.spawnEntity(skeleton);
-                        break;
-                    case "Spider Skeleton Sword":
-                        var skeletonSword = new AC_EntitySkeletonSword(this.level);
-                        skeletonSword.moveTo(x, y, z, yaw, 0.0F);
-                        skeletonSword.ride(entity);
-                        this.spawnEntity(skeletonSword);
-                        break;
-                    case "Wolf (Angry)":
-                        var wolfAngry = (Wolf) entity;
-                        wolfAngry.setAngery(true);
-                        break;
-                    case "Wolf (Tame)":
-                        var wolfTamed = (Wolf) entity;
-                        wolfTamed.setTamed(true);
-                        wolfTamed.setPath(null);
-                        wolfTamed.health = 20;
-                        wolfTamed.setOwner(Minecraft.instance.player.name);
-                        wolfTamed.spawnTamingParticles(true);
-                        this.level.broadcastEntityEvent(wolfTamed, (byte) 7);
-                        break;
+                if (entity instanceof Wolf wolf && wolf.isTamed()) {
+                    wolf.setPath(null);
+                    wolf.health = 20;
+                    wolf.setOwner(Minecraft.instance.player.name);
+                    wolf.spawnTamingParticles(true);
+                    this.level.broadcastEntityEvent(wolf, (byte) 7);
                 }
 
                 if (scripted != null) {
