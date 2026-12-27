@@ -449,7 +449,10 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             this.spawnMobs();
         }
 
-        super.tick();
+        if (!this.isOffOnPeaceful()) {
+            // Runs OnUpdate if the spawner was in an active trigger area when it loaded.
+            super.tick();
+        }
     }
 
     public void setSpawnVec() {
