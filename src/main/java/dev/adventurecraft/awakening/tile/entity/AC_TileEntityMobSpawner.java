@@ -63,6 +63,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     public boolean showParticles = true;
     private boolean ignoreSpawnConditions = false;
 
+    /** Whether a trigger asked for a spawn that is still to come. */
     private boolean spawnStill = false;
     /** Turns the mob drawn in the block, by 10 degrees per unit. Stands still unless a spawn is due. */
     public double spin;
@@ -122,6 +123,23 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.spawnedEntities.clear();
         this.entitiesLeft.clear();
         this.deactivateTriggers();
+    }
+
+    private void setSpawnStill(boolean value) {
+        if (this.spawnStill != value) {
+            this.spawnStill = value;
+            this.setChanged();
+        }
+    }
+
+    private boolean isTimed() {
+        return !this.spawnOnTrigger && !this.spawnOnDetrigger;
+    }
+
+    /** Spawners on a timer try again anyway. */
+    private void retryLater() {
+        this.delay = 20;
+        this.setSpawnStill(!this.isTimed());
     }
 
     private boolean canSpawn(Entity entity) {
@@ -228,8 +246,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             if (spawnedCount < this.spawnNumber * 6) {
                 if (this.isOffOnPeaceful()) {
                     // Do nothing, but keep trying in case the difficulty changes.
-                    this.delay = 20;
-                    this.spawnStill = true;
+                    this.retryLater();
                     return;
                 }
 
@@ -316,13 +333,12 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             }
 
             if (this.spawnNumber > 0 && this.spawnedEntities.isEmpty()) {
-                this.delay = 20;
-                this.spawnStill = true;
+                this.retryLater();
             }
             else {
                 this.activateTriggers();
                 this.executeScript(this.onTriggerScriptFile);
-                this.spawnStill = false;
+                this.setSpawnStill(false);
             }
             break;
         }
@@ -425,7 +441,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             return;
         }
 
-        if (this.spawnStill || !this.spawnOnTrigger && !this.spawnOnDetrigger) {
+        if (this.spawnStill || this.isTimed()) {
             this.spawnMobs();
         }
 
@@ -492,6 +508,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.spawnOnDetrigger = tag.getBoolean("SpawnOnDetrigger");
         this.dropItem = tag.getInt("DropItem");
         this.hasDroppedItem = tag.getBoolean("HasDroppedItem");
+        this.spawnStill = tag.getBoolean("SpawnStill");
         this.spawnID = tag.getInt("SpawnID");
         this.spawnMeta = tag.getInt("SpawnMeta");
         exTag.findBool("ShowDebugInfo").ifPresent(b -> this.showDebugInfo = b);
@@ -525,6 +542,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         tag.putInt("SpawnMeta", this.spawnMeta);
         tag.putInt("DropItem", this.dropItem);
         tag.putBoolean("HasDroppedItem", this.hasDroppedItem);
+        tag.putBoolean("SpawnStill", this.spawnStill);
         tag.putBoolean("ShowDebugInfo", this.showDebugInfo);
         tag.putBoolean("ShowParticles", this.showParticles);
 
