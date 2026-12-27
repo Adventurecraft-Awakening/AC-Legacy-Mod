@@ -5,7 +5,9 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExEntityPath;
 import dev.adventurecraft.awakening.extension.entity.ai.pathing.ExPathNodeNavigator;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.IntHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelSource;
 import net.minecraft.world.level.material.Material;
@@ -15,7 +17,9 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 
 import java.util.ArrayList;
@@ -26,8 +30,34 @@ public abstract class MixinPathNodeNavigator implements ExPathNodeNavigator {
     @Shadow
     private LevelSource level;
 
+    /** Used in place of the vanilla map, which makes an entry object for every node. */
+    @Unique
+    private final Int2ObjectOpenHashMap<Node> nodesByHash = new Int2ObjectOpenHashMap<>();
+
     @Shadow
     protected abstract int isFree(Entity arg, int i, int j, int k, Node arg2);
+
+    @Redirect(
+        method = "findPath(Lnet/minecraft/world/entity/Entity;DDDF)Lnet/minecraft/world/level/pathfinder/Path;",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/util/IntHashMap;clear()V"))
+    private void clearNodes(IntHashMap instance) {
+        this.nodesByHash.clear();
+    }
+
+    /**
+     * @author TechPizza
+     * @reason Use the map without entry objects
+     */
+    @Overwrite
+    private final Node getNode(int x, int y, int z) {
+        int hash = Node.createHash(x, y, z);
+        Node node = this.nodesByHash.get(hash);
+        if (node == null) {
+            node = new Node(x, y, z);
+            this.nodesByHash.put(hash, node);
+        }
+        return node;
+    }
 
     @ModifyConstant(
         method = "findPath(Lnet/minecraft/world/entity/Entity;DDDF)Lnet/minecraft/world/level/pathfinder/Path;",
