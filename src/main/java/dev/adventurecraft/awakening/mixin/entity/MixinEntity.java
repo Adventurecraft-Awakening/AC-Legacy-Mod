@@ -60,6 +60,7 @@ public abstract class MixinEntity implements ExEntity {
     @Shadow public boolean removed;
     @Shadow public float heightOffset;
     @Shadow public float ySlideOffset;
+    @Shadow public float footSize;
     @Shadow public float bbWidth;
     @Shadow public float bbHeight;
     @Shadow public float walkDist;
@@ -251,6 +252,22 @@ public abstract class MixinEntity implements ExEntity {
                 this.collisionZ = 0;
             }
         }
+    }
+
+    /**
+     * Under a low ceiling, a step goes down further than it went up, and could end inside a block
+     * that vanilla left out because it is below the start.
+     */
+    @ModifyExpressionValue(
+        method = "move",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/AABB;expand(DDD)Lnet/minecraft/world/phys/AABB;",
+            ordinal = 1
+        )
+    )
+    private AABB includeBlocksBelowStep(AABB area) {
+        return area.expand(0.0, -this.footSize, 0.0);
     }
 
     @ModifyVariable(
