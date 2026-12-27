@@ -114,7 +114,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         return count;
     }
 
-    public void resetMobs() {
+    public void resetMobs(boolean forDeath) {
         for (Entity entity : this.spawnedEntities) {
             if (!entity.removed) {
                 entity.remove();
@@ -123,7 +123,10 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
 
         this.spawnedEntities.clear();
         this.entitiesLeft.clear();
-        this.setSpawnStill(false);
+        if (!forDeath) {
+            // Stays after a death: a trigger that fires only once would never ask for the spawn again.
+            this.setSpawnStill(false);
+        }
         this.deactivateTriggers();
     }
 
