@@ -12,35 +12,31 @@ queries are needed before LWJGL ships SDL 3.6. Take Vulkan only for features nei
 ## Where we are
 
 - SDL3 window from the LWJGL3 injector; LWJGL 3.4.3 (SDL 3.4.14). No shaders.
-- On macOS (M4 Pro) the context is `2.1 Metal - 91.7`. Apple offers that or a 4.1 core profile
-  without fixed function, so fixed function and modern GL can't share a context there.
-- `GLnn.glXxx` call sites (2026-12-19): vanilla b1.7.3 ~1,150 in 74 files, AC ~680 in 66 files.
-  Mostly fixed-function state, the matrix stack, immediate mode and `Tesselator` `GL_QUADS`, and
-  display lists.
-- Already modern: [GLDevice](../../src/main/java/dev/adventurecraft/awakening/client/gl/GLDevice.java)
-  (buffers, shared quad index buffer) and VBO chunk meshes built off-thread, though drawn with
-  fixed-function pointers.
+- macOS (M4 Pro) offers a `2.1 Metal - 91.7` context or a 4.1 core profile without fixed function, so the two
+  can't share a context there.
+- `GLnn.glXxx` call sites (2026-12-19): vanilla b1.7.3 ~1,150 in 74 files, AC ~680 in 66 files. Mostly
+  fixed-function state, the matrix stack, immediate mode and `Tesselator` `GL_QUADS`, and display lists.
+- Already modern: [GLDevice](../../src/main/java/dev/adventurecraft/awakening/client/gl/GLDevice.java) (buffers,
+  shared quad index buffer) and VBO chunk meshes built off-thread, though drawn with fixed-function pointers.
 
 ## The same work for all three
 
-- **One switch for the whole frame.** None can draw into a frame alongside GL, and macOS has no GL
-  interop with Metal or Vulkan. All GL calls move before the first frame shows.
-- **State becomes pipelines:** a state key and pipeline cache. Alpha test becomes `discard`; fog
-  and lighting become shader code.
-- The matrix stack moves to the CPU (JOML or a small `PoseStack`); display lists become vertex
-  buffers. Only point, line and triangle lists and strips (the quad index buffer covers this).
-- **No wide lines** (Vulkan has `wideLines`, MoltenVK doesn't): the `glLineWidth` users need lines
-  expanded into quads in a vertex shader.
+- **One switch for the whole frame.** None can draw into a frame alongside GL, and macOS has no GL interop with
+  Metal or Vulkan, so all GL calls move before the first frame shows.
+- **State becomes pipelines:** a state key and pipeline cache. Alpha test becomes `discard`; fog and lighting
+  become shader code.
+- The matrix stack moves to the CPU (JOML or a small `PoseStack`); display lists become vertex buffers.
+- **No wide lines** (Vulkan has `wideLines`, MoltenVK doesn't): the `glLineWidth` users need lines expanded into
+  quads in a vertex shader.
 - **Higher minimum spec:** GL 2.1-only GPUs stop working unless GL stays as a fallback.
 
 So the cheapest order, whichever API wins:
 
-1. **A render layer on GL:** pipeline state key and cache, CPU matrix stack, buffer and texture
-   handles, indexed draws. Port terrain, then entities and models, GUI and font, particles, sky and
-   weather. On macOS that means GLSL 1.20 in the 2.1 context, so unported code keeps fixed function
-   meanwhile. This step alone delivers [floating-world-origin.md](floating-world-origin.md) and
-   [circular-fog.md](circular-fog.md).
-2. **A second backend behind the layer,** once nothing calls GL directly. GL can stay as fallback.
+1. **A render layer on GL:** pipeline state key and cache, CPU matrix stack, buffer and texture handles, indexed
+   draws. Port terrain, then entities and models, GUI and font, particles, sky and weather. On macOS that means
+   GLSL 1.20 in the 2.1 context, so unported code keeps fixed function meanwhile. This step alone delivers
+   [floating-world-origin.md](floating-world-origin.md) and [circular-fog.md](circular-fog.md).
+2. **A second backend behind the layer,** once nothing calls GL directly.
 
 Mojang went roughly this way: shader-only GL first (from memory: GL 3.2 core from 1.17), then Vulkan,
 experimental in 26.2 and default in 26.4, with GL kept as fallback.
@@ -60,22 +56,21 @@ experimental in 26.2 and default in 26.4, with GL kept as fallback.
 | **Per-call CPU cost** | Low | Lowest | Highest: every call validated (not measured) |
 | **Backend code to write** | Smallest (guess) | Largest, a few thousand lines just to match the others (guess) | Close to SDL_GPU, plus binding and surface plumbing (guess) |
 
-- **Performance.** AC's frame is CPU-bound in Java (sorting, culling, `renderChunks`; baseline in
-  [render-section-tree.md](../world/render-section-tree.md)), which no API fixes by itself. Gains
-  come from fewer, larger draws, which all three allow. WebGPU's validation works against AC's many
-  small draws until they're batched. Vulkan's headroom matters only once rendering is GPU-driven.
+- **Performance.** AC's frame is CPU-bound in Java (baseline in
+  [render-section-tree.md](../world/render-section-tree.md)), which no API fixes by itself. Gains come from
+  fewer, larger draws, which all three allow. Until then, WebGPU's per-call validation works against AC.
+  Vulkan's headroom matters only once rendering is GPU-driven.
 - **Occlusion queries.** AC reads back one query per section on the CPU.
   - SDL_GPU needs SDL 3.6 in an LWJGL release (guess: LWJGL 3.4.4 or later). Results then reach the
     CPU only through a transfer buffer and fence; SDL calls occlusion queries "a legacy feature"
     and points to Hi-Z culling.
   - **Alternative: a CPU flood-fill** through each section's open faces, walking the section tree
-    from the camera. No queries or GPU round trip, so SDL_GPU's gap disappears. Modern Minecraft
-    culls caves this way (from memory).
+    from the camera, so SDL_GPU's gap disappears. Modern Minecraft culls caves this way (from memory).
 - **Shader pipeline:** compile all shaders in a Gradle task and ship the outputs in the jar. For
   SDL_GPU: GLSL → SPIR-V (`lwjgl-shaderc`), then → MSL (`lwjgl-spvc`, which also reports the
   resource layout); follow the binding layout on `SDL_CreateGPUShader`. D3D12 shaders are optional,
-  since SDL can pick Vulkan on Windows. SDL_shadercross isn't used: no LWJGL binding, so it would
-  be a build-time CLI, and its public header was still changing (December 2026).
+  since SDL can pick Vulkan on Windows. Not SDL_shadercross: it has no LWJGL binding, and its public
+  header was still changing (December 2026).
 
 ## Open questions
 
