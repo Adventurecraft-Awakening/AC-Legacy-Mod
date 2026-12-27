@@ -42,12 +42,12 @@ occlusion batching and front-to-back order within a texture. Water is drawn fron
 
 ## Later (proposals, not scheduled)
 
-- **Occlusion queries per box.** Parked: `occlusion-per-box` (`82429a6d`). It looked right in game,
+- **Occlusion queries per box.** Parked: `archive/occlusion-per-box` (`82429a6d`). It looked right in game,
   but over a 108 s flight at render distance 64 saved at most 13% of query draws per frame (40 box
   queries, 5,212 section queries, 830 sections skipped). Usually only 0–22 of ~500 boxes are hidden
   whole (guess: lower boxes under solid ground; camera height and pitch weren't logged).
 - **Fewer, larger GL buffers:** 75,614 buffers took 4.5 GiB at render distance 124, about one per
-  mesh, each its own bind and draw. `mesh-arena` (`dcaed1f9`, WIP, not measured) packs a box's
+  mesh, each its own bind and draw. `archive/mesh-arena` (`dcaed1f9`, WIP, not measured) packs a box's
   meshes into a few large buffers; it waits for the move off legacy GL.
 - **Keep meshes when only the render distance changes:** allocate or free edge boxes instead of
   `allChanged` (the `TODO` in `render`).
