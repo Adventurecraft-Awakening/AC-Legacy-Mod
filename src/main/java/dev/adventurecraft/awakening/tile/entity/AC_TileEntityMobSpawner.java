@@ -65,7 +65,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     private boolean ignoreSpawnConditions = false;
 
     /** Whether a trigger asked for a spawn that is still to come. */
-    private boolean spawnStill = false;
+    private boolean spawnPending = false;
     /** Turns the mob drawn in the block, by 10 degrees per unit. Stands still unless a spawn is due. */
     public double spin;
     public double oSpin;
@@ -125,14 +125,14 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.entitiesLeft.clear();
         if (!forDeath) {
             // Stays after a death: a trigger that fires only once would never ask for the spawn again.
-            this.setSpawnStill(false);
+            this.setSpawnPending(false);
         }
         this.deactivateTriggers();
     }
 
-    private void setSpawnStill(boolean value) {
-        if (this.spawnStill != value) {
-            this.spawnStill = value;
+    private void setSpawnPending(boolean value) {
+        if (this.spawnPending != value) {
+            this.spawnPending = value;
             this.setChanged();
         }
     }
@@ -144,7 +144,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
     /** Spawners on a timer try again anyway. */
     private void retryLater() {
         this.delay = 20;
-        this.setSpawnStill(!this.isTimed());
+        this.setSpawnPending(!this.isTimed());
     }
 
     private boolean canSpawn(Entity entity) {
@@ -343,7 +343,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             else {
                 this.activateTriggers();
                 this.executeScript(this.onTriggerScriptFile);
-                this.setSpawnStill(false);
+                this.setSpawnPending(false);
             }
             break;
         }
@@ -428,7 +428,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             return;
         }
         if (this.delay > 0) {
-            if ((this.spawnStill || this.isTimed()) && !this.isOffOnPeaceful()) {
+            if ((this.spawnPending || this.isTimed()) && !this.isOffOnPeaceful()) {
                 // As in vanilla: faster the sooner it spawns.
                 this.spin += 1000.0 / (this.delay + 200.0);
             }
@@ -446,7 +446,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
             return;
         }
 
-        if (this.spawnStill || this.isTimed()) {
+        if (this.spawnPending || this.isTimed()) {
             this.spawnMobs();
         }
 
@@ -515,7 +515,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         this.spawnOnDetrigger = tag.getBoolean("SpawnOnDetrigger");
         this.dropItem = tag.getInt("DropItem");
         this.hasDroppedItem = tag.getBoolean("HasDroppedItem");
-        this.spawnStill = tag.getBoolean("SpawnStill");
+        this.spawnPending = tag.getBoolean("SpawnPending");
         this.spawnID = tag.getInt("SpawnID");
         this.spawnMeta = tag.getInt("SpawnMeta");
         exTag.findBool("ShowDebugInfo").ifPresent(b -> this.showDebugInfo = b);
@@ -549,7 +549,7 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         tag.putInt("SpawnMeta", this.spawnMeta);
         tag.putInt("DropItem", this.dropItem);
         tag.putBoolean("HasDroppedItem", this.hasDroppedItem);
-        tag.putBoolean("SpawnStill", this.spawnStill);
+        tag.putBoolean("SpawnPending", this.spawnPending);
         tag.putBoolean("ShowDebugInfo", this.showDebugInfo);
         tag.putBoolean("ShowParticles", this.showParticles);
 
