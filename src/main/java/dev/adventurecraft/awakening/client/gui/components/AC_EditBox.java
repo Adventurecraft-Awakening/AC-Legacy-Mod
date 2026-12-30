@@ -297,7 +297,7 @@ public class AC_EditBox extends GuiComponent {
             int right = left + 1 + state.measureText(this.value, i, sel.absEnd()).width();
             var selRect = IntRect.fromEdges(left, rect.top(), right, rect.bot());
 
-            DrawUtil.fillRect(ts, selRect.asFloat(), Rgba.fromRgba8(0xff, 0, 0, 0xa0));
+            DrawUtil.fillRect(ts, selRect.asFloat(), Rgba.fromRgba8(0, 0, 0xff, 0xa0));
         }
         DrawUtil.endFill(ts);
 
