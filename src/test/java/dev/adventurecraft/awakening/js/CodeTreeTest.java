@@ -23,6 +23,12 @@ class CodeTreeTest {
     }
 
     @Test
+    void colorsLongRegularExpressions() {
+        String code = "/[" + "a".repeat(20_000) + "]/";
+        assertEquals(code, highlight(CodeTree.parse(code)));
+    }
+
+    @Test
     void findsTextThatIsNotClosed() {
         for (String text : List.of("'a", "`a", "/a", "'\\u")) {
             assertEquals(0, CodeTree.parse(text).openText(), text);

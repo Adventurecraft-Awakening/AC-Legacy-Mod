@@ -11,6 +11,9 @@ public final class CodeColors {
     public static final int STRING = Rgba.fromRgb8(0xa5, 0xd8, 0x6e);
     public static final int NUMBER = Rgba.fromRgb8(0xff, 0xa8, 0x70);
     public static final int REGEXP = Rgba.fromRgb8(0xff, 0x90, 0xb0);
+    /** One of several chars, such as "[a-z]" and ".". */
+    public static final int REGEXP_SET = Rgba.fromRgb8(0xff, 0xd8, 0x60);
+    public static final int REGEXP_ESCAPE = Rgba.fromRgb8(0x60, 0xd0, 0xc0);
     public static final int COMMENT = Rgba.fromRgb8(0x88, 0x88, 0x88);
     public static final int FUNCTION = Rgba.fromRgb8(0x80, 0xc0, 0xff);
     /** The names in an object that is shown as a value. */

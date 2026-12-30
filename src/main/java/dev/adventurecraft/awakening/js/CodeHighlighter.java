@@ -7,12 +7,22 @@ import org.mozilla.javascript.ast.*;
 
 import java.util.ArrayDeque;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Colors a script while walking its tree, whose nodes come in the order of the text. The text between them, such as
  * keywords and comments, is written on the way to the next one.
  */
 public final class CodeHighlighter implements NodeVisitor {
+
+    /** The pieces of a regular expression that aren't plain text. Rhino's own parser doesn't tell where they are. */
+    private static final Pattern REGEXP_PIECE = Pattern.compile("""
+        (?<set> \\[ (?: \\\\. | [^\\]\\\\] )*+ ]? | \\. )
+        | (?<escape> \\\\ (?: u\\{\\w*} | u\\w{4} | x\\w{2} | c\\w | [pP]\\{[^}]*} | k<\\w*> | \\d+ | . ) )
+        | (?<repeat> (?: [*+?] | \\{\\d+(?:,\\d*)?} ) \\?? )
+        | (?<group> \\( (?: \\?(?: [:=!] | <[=!] | <\\w*> ) )? | [)|^$] )
+        """, Pattern.COMMENTS);
 
     private final CodeTree tree;
     private final String source;
@@ -36,7 +46,12 @@ public final class CodeHighlighter implements NodeVisitor {
         var highlighter = new CodeHighlighter(tree, isFromGame, out);
         tree.root().visit(highlighter);
         highlighter.writeBetween(tree.openText());
-        highlighter.write(tree.source().length(), CodeColors.STRING);
+        if (tree.source().startsWith("/", tree.openText())) {
+            highlighter.writeRegExp(tree.source().length());
+        }
+        else {
+            highlighter.write(tree.source().length(), CodeColors.STRING);
+        }
     }
 
     public @Override boolean visit(AstNode node) {
@@ -46,7 +61,11 @@ public final class CodeHighlighter implements NodeVisitor {
             case Name name -> this.colorOf(name, end);
             case StringLiteral _ -> CodeColors.STRING;
             case NumberLiteral _, BigIntLiteral _ -> CodeColors.NUMBER;
-            case RegExpLiteral _ -> CodeColors.REGEXP;
+            case RegExpLiteral _ -> {
+                this.writeBetween(start);
+                this.writeRegExp(end);
+                yield 0;
+            }
             case TemplateCharacters _ -> {
                 start--; // The backtick or brace before them, and the backtick or "${" after them.
                 end += this.source.startsWith("${", end) ? 2 : 1;
@@ -71,6 +90,18 @@ public final class CodeHighlighter implements NodeVisitor {
         }
         boolean isMember = name.getParent() instanceof PropertyGet get && get.getProperty() == name;
         return !isMember && this.isFromGame.test(name.getIdentifier()) ? CodeColors.GAME : 0;
+    }
+
+    private void writeRegExp(int to) {
+        Matcher matcher = REGEXP_PIECE.matcher(this.source).region(Math.min(this.written, to), to);
+        while (matcher.find()) {
+            this.write(matcher.start(), CodeColors.REGEXP);
+            this.write(matcher.end(), matcher.start("set") >= 0 ? CodeColors.REGEXP_SET
+                : matcher.start("escape") >= 0 ? CodeColors.REGEXP_ESCAPE
+                : matcher.start("repeat") >= 0 ? CodeColors.NUMBER
+                : CodeColors.KEYWORD);
+        }
+        this.write(to, CodeColors.REGEXP);
     }
 
     /** Writes text that has no nodes: comments, keywords and punctuation. */
