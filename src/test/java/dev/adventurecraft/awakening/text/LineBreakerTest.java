@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LineBreakerTest {
 
-    static final RunStyleSchema SCHEMA = new RunStyleSchema(List.of(Style.COLOR));
+    static final StyleSchema SCHEMA = new StyleSchema(List.of(Style.COLOR));
 
     /** 'W' is 10 wide, a newline 0, other chars 1 to 3. */
     static int widthOf(char c) {

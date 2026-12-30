@@ -1,9 +1,13 @@
 package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.text.StyleBatch;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.text.TextMeasurer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.Tesselator;
@@ -65,17 +69,26 @@ public final class TextRendererState implements TextMeasurer {
     }
 
     public TextRect drawText(CharSequence text, int start, int end, float x, float y) {
-        return this.drawText(text, start, end, x, y, false);
+        return this.drawText(text, start, end, x, y, false, false);
     }
 
     /**
      * Apply formatting without rendering text.
      */
     public TextRect formatText(CharSequence text, int start, int end) {
-        return this.drawText(text, start, end, 0, 0, true);
+        return this.drawText(text, start, end, 0, 0, true, false);
     }
 
-    private TextRect drawText(CharSequence text, int start, int end, float x, float y, boolean formatOnly) {
+    /** @param isLiteral whether to show {@code §} codes instead of applying them */
+    private TextRect drawText(
+        CharSequence text,
+        int start,
+        int end,
+        float x,
+        float y,
+        boolean formatOnly,
+        boolean isLiteral
+    ) {
         if (text == null) {
             return TextRect.EMPTY;
         }
@@ -96,7 +109,7 @@ public final class TextRendererState implements TextMeasurer {
         int xOff = 0;
 
         for (int i = start; i < end; ++i) {
-            if (ChatFormat.isLegacyCode(text, i, end)) {
+            if (!isLiteral && ChatFormat.isLegacyCode(text, i, end)) {
                 ChatFormat format = ChatFormat.getByLegacyCode(text.charAt(i + 1));
                 if (format == ChatFormat.RESET) {
                     this.resetFormat();
@@ -140,6 +153,40 @@ public final class TextRendererState implements TextMeasurer {
 
     public TextRect drawText(CharSequence text, float x, float y) {
         return this.drawText(text, 0, text.length(), x, y);
+    }
+
+    /** See {@link #drawText(TextLayout, int, int, float, float, int)}. */
+    public TextRect drawText(TextLayout layout, float x, float y, int color) {
+        return this.drawText(layout, 0, layout.text().length(), x, y, color);
+    }
+
+    /**
+     * Draws a part of a layout of {@link StyleSchema#DRAWN}. The layout has already read the {@code §} codes, so
+     * those that are still in its text are shown. Measure it with {@link #measure}.
+     *
+     * @param color the color of text without one of its own. All of the text gets its alpha.
+     */
+    public TextRect drawText(TextLayout layout, int start, int end, float x, float y, int color) {
+        StyleBatch styles = layout.styles();
+        int alpha = Rgba.getAlpha(color);
+        int width = 0;
+        for (int from = start; from < end; ) {
+            int span = layout.spanAt(from);
+            int to = Math.min(layout.spanEnd(span), end);
+
+            this.setColor(styles.isNull(span, Style.COLOR) ? color : Rgba.withAlpha(styles.get(span, Style.COLOR), alpha));
+            if (styles.isNull(span, Style.SHADOW_COLOR)) {
+                this.setShadowToColor();
+            }
+            else {
+                this.setShadow(Rgba.withAlpha(styles.get(span, Style.SHADOW_COLOR), alpha));
+            }
+            this.resetFormat();
+
+            width += this.drawText(layout.text(), from, to, x + width, y, false, true).width();
+            from = to;
+        }
+        return new TextRect(end - start, width);
     }
 
     public void setColor(int color) {

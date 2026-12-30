@@ -23,11 +23,9 @@ properties (such as `LINK`, which chat ignores), but no click or hover action. C
 1. **Actions as style properties:** for example `CLICK` holding a `ClickAction` such as
    `CopyToClipboard(String text)`, and `HOVER` holding a `Node`. DataCommand puts both on the value node, with
    the text from SnbtTagVisitor.
-2. **Object properties in the layout.**
-   [RunStyleSchema](../../src/main/java/dev/adventurecraft/awakening/text/RunStyleSchema.java) rejects them
-   today. Encode one as an index into a table of objects kept by the `TextLayout`. Equal objects share an
-   index, so equal runs still merge. Chat's `RUN_SCHEMA` keeps the two new properties. This waits for this
-   feature, or for a second object property that needs a place in the layout.
+2. **Keep both properties in the layout:** add them to `DRAWN` of
+   [StyleSchema](../../src/main/java/dev/adventurecraft/awakening/text/StyleSchema.java). Layouts can hold object
+   properties, and runs whose objects are equal still merge, so actions need an `equals`.
 3. **Hit testing.** Move the geometry out of `renderChat` in
    [MixinInGameHud](../../src/main/java/dev/adventurecraft/awakening/mixin/client/gui/MixinInGameHud.java)
    into a pass that drawing and the chat screen share. From the mouse position, find the message and line,

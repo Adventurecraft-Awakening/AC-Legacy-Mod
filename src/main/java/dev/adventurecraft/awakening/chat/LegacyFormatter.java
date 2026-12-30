@@ -1,45 +1,46 @@
 package dev.adventurecraft.awakening.chat;
 
-import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Node.Walk;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 
 /**
- * Turns {@code §} codes in text into styles, so that subclasses don't have to read them.
+ * Lays out text and turns the {@code §} codes in it into styles as it is appended.
  * <p>
  * A code holds until {@code §r} or the end of its run (see {@link ChatFormat#getByLegacyCode}).
- * <p>
- * The codes are cut from the text, unless the subclass keeps them. A lone {@code §} at the end of a
- * run is cut as well, as in vanilla, so that it can't form a code with the next run.
  */
-public abstract class LegacyFormatter extends Formatter {
+public final class LegacyFormatter extends LayoutFormatter {
 
     private final boolean keepCodes;
 
-    /** @param keepCodes leaves each code in the text, at the start of the piece that it styles. */
-    protected LegacyFormatter(boolean keepCodes) {
+    private LegacyFormatter(StyleSchema schema, boolean keepCodes) {
+        super(schema);
         this.keepCodes = keepCodes;
     }
 
     /**
-     * Receives each piece of text between codes, in the current {@link #style()}. It is never empty.
-     * The text may be a buffer that is reused: copy the piece rather than keep it.
-     *
-     * @return {@link Walk#STOP} to end the walk.
+     * @param keepCodes whether to keep each code, at the start of the piece that it styles. Otherwise they are left out
+     *                  of the text. A lone {@code §} at the end of a run is then cut as well, as in vanilla, so that it
+     *                  can't form a code with the next run.
      */
-    protected abstract Walk accept(CharSequence text, int start, int end);
+    public static TextLayout layout(Node node, StyleSchema schema, boolean keepCodes) {
+        var formatter = new LegacyFormatter(schema, keepCodes);
+        node.display(formatter);
+        return formatter.build();
+    }
 
-    protected final @Override Walk accept(CharSequence run) {
+    /** Cuts the run at its codes, and appends each piece while its style is pushed. */
+    protected @Override Walk accept(CharSequence run) {
         int length = run.length();
         int start = 0;
         int pushed = 0;
-        Walk walk = Walk.CONTINUE;
-        for (int i = 0; i < length && walk != Walk.STOP; i++) {
+        for (int i = 0; i < length; i++) {
             if (run.charAt(i) != ChatFormat.CODE_PREFIX) {
                 continue;
             }
-            if (start < i) {
-                walk = this.accept(run, start, i);
-            }
+            this.append(run, start, i);
             start = i;
             if (ChatFormat.isLegacyCode(run, i, length)) {
                 i++;
@@ -56,10 +57,8 @@ public abstract class LegacyFormatter extends Formatter {
                 start = i + 1;
             }
         }
-        if (start < length && walk != Walk.STOP) {
-            walk = this.accept(run, start, length);
-        }
+        this.append(run, start, length);
         this.pop(pushed);
-        return walk;
+        return Walk.CONTINUE;
     }
 }

@@ -1,41 +1,56 @@
 package dev.adventurecraft.awakening.chat;
 
-import dev.adventurecraft.awakening.dom.Node.Walk;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.text.StyleBatch;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * Writes text with ANSI escapes for its style, such as for the chat log on a terminal.
  * Keeps {@code §} codes, so that the log holds the text as it was sent.
  */
-public final class AnsiFormatter extends LegacyFormatter {
+public final class AnsiFormatter {
+
+    /** The properties that a terminal can show, which leaves out the shadow color. */
+    private static final StyleSchema SCHEMA = new StyleSchema(List.of(
+        Style.COLOR, Style.BOLD, Style.ITALIC, Style.UNDERLINED, Style.OBFUSCATED, Style.STRIKETHROUGH, Style.LINK));
 
     private final StringBuilder builder = new StringBuilder();
 
-    public AnsiFormatter() {
-        super(true);
+    private AnsiFormatter() {
     }
 
-    protected @Override Walk accept(CharSequence text, int start, int end) {
-        URI link = this.style().get(Style.LINK);
+    public static String format(Node node) {
+        TextLayout layout = LegacyFormatter.layout(node, SCHEMA, true);
+        var formatter = new AnsiFormatter();
+        for (int i = 0; i < layout.spanCount(); i++) {
+            formatter.appendSpan(layout, i);
+        }
+        return formatter.builder.toString();
+    }
+
+    private void appendSpan(TextLayout layout, int span) {
+        URI link = layout.styles().get(span, Style.LINK);
         if (link != null) {
             this.appendLink(link.toASCIIString());
         }
 
         int before = this.builder.length();
-        this.appendStyle(this.style());
+        this.appendStyle(layout.styles(), span);
         boolean styled = this.builder.length() > before;
 
-        this.builder.append(text, start, end);
+        this.builder.append(layout.text(), layout.spanStart(span), layout.spanEnd(span));
         if (styled) {
             this.builder.append("\033[0m");
         }
         if (link != null) {
             this.appendLink("");
         }
-        return Walk.CONTINUE;
     }
 
     /**
@@ -46,10 +61,9 @@ public final class AnsiFormatter extends LegacyFormatter {
         this.builder.append("\033]8;;").append(target).append("\033\\");
     }
 
-    /** Writes an escape for each value that a terminal can show, which leaves out the shadow color. */
-    private void appendStyle(Style style) {
-        if (!style.isNull(Style.COLOR)) {
-            int color = style.get(Style.COLOR);
+    private void appendStyle(StyleBatch styles, int row) {
+        if (!styles.isNull(row, Style.COLOR)) {
+            int color = styles.get(row, Style.COLOR);
             this.builder
                 .append("\033[38;2;")
                 .append(Rgba.red(color))
@@ -59,25 +73,21 @@ public final class AnsiFormatter extends LegacyFormatter {
                 .append(Rgba.blue(color))
                 .append('m');
         }
-        if (style.get(Style.BOLD)) {
+        if (styles.get(row, Style.BOLD)) {
             this.builder.append("\033[1m");
         }
-        if (style.get(Style.ITALIC)) {
+        if (styles.get(row, Style.ITALIC)) {
             this.builder.append("\033[3m");
         }
-        if (style.get(Style.UNDERLINED)) {
+        if (styles.get(row, Style.UNDERLINED)) {
             this.builder.append("\033[4m");
         }
-        if (style.get(Style.OBFUSCATED)) {
+        if (styles.get(row, Style.OBFUSCATED)) {
             // Blinks: terminals can't scramble text, and hiding it would make the log unreadable.
             this.builder.append("\033[5m");
         }
-        if (style.get(Style.STRIKETHROUGH)) {
+        if (styles.get(row, Style.STRIKETHROUGH)) {
             this.builder.append("\033[9m");
         }
-    }
-
-    public @Override String toString() {
-        return this.builder.toString();
     }
 }

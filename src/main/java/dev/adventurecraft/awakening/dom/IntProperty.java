@@ -10,9 +10,4 @@ public final class IntProperty extends StyleProperty<Integer> {
         super(name, canBeNull);
         this.initial = initial;
     }
-
-    /** The initial value, for a property that cannot be null. */
-    public int initial() {
-        return this.initial;
-    }
 }
