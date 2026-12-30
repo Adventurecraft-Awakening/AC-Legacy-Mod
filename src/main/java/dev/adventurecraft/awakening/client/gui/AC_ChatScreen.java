@@ -31,7 +31,7 @@ public class AC_ChatScreen extends Screen {
     /** The hearts and the hotbar. */
     private static final int BAR_HEIGHT = 32; // TODO: drive value from InGameHud
     /** How far the box, and so the end of the messages, is above the bottom of the screen. */
-    public static final int TOP_OFFSET = BOX_HEIGHT + BAR_HEIGHT;
+    public static final int TOP_OFFSET = BOX_HEIGHT + ChatSuggestions.RESULT_HEIGHT + BAR_HEIGHT;
 
     private static final int HISTORY_LIMIT = 1000;
 

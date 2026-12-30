@@ -514,7 +514,7 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
         this.chatWidth = Math.round(((ExGameOptions) this.minecraft.options).getChatWidth() * screenWidth);
 
         int chatHeight = 0;
-        int chatY = screenHeight - 48;
+        int chatY = screenHeight - AC_ChatScreen.TOP_OFFSET;
         int x = 2;
 
         GL11.glEnable(GL11.GL_BLEND);
