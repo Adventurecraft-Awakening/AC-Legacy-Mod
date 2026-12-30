@@ -97,6 +97,7 @@ public class Script implements Closeable {
 
         this.scopeTag = new ScopeTag(() -> ((ExWorldProperties) level.levelData).getExtendedScriptPersistence());
         this.cx = ContextFactory.getGlobal().enterContext();
+        this.cx.setTrackUnhandledPromiseRejections(true);
 
         this.globalScope = gameOptions.getAllowJavaInScript()
             ? this.cx.initStandardObjects(null, false)
@@ -251,9 +252,28 @@ public class Script implements Closeable {
             this.printRhinoException(e);
         }
         finally {
+            this.runPromiseCallbacks();
             this.curScope = prevScope;
         }
         return null;
+    }
+
+    /**
+     * Runs the callbacks of settled promises, and shows the errors that no callback handles. Rhino leaves this to
+     * whoever runs a script. After a script that runs inside another, they wait for the outer one to end.
+     */
+    private void runPromiseCallbacks() {
+        if (ScriptRuntime.hasTopCall(this.cx)) {
+            return;
+        }
+        this.cx.processMicrotasks();
+
+        var tracker = this.cx.getUnhandledPromiseTracker();
+        List<Object> errors = tracker.enumerate();
+        tracker.process(error -> {
+        });
+        // Only now, as turning an error into text can run a script that adds another one.
+        errors.forEach(this::printPromiseError);
     }
 
     public void processContinuations() {
@@ -265,6 +285,7 @@ public class Script implements Closeable {
         }
 
         this.timers.runTimers(this.cx, this.globalScope);
+        this.runPromiseCallbacks();
     }
 
     private void executeContinuations(long currentTime) {
@@ -298,6 +319,18 @@ public class Script implements Closeable {
     @Override
     public void close() {
         this.cx.close();
+    }
+
+    /** @param error anything that a script can throw */
+    private void printPromiseError(Object error) {
+        String message = new JavaScriptException(error, null, 0).getMessage();
+        Minecraft.instance.gui.addMessage("JS: Uncaught (in promise) " + message); // Also logs it.
+
+        // An error that a script made only has its place in its stack.
+        if (error instanceof Scriptable object && object.getClassName().equals("Error") &&
+            ScriptableObject.getProperty(object, "stack") instanceof String stack && !stack.isEmpty()) {
+            ACMod.JS_LOGGER.warn("The error in a promise is from:\n{}", stack.stripTrailing());
+        }
     }
 
     private void printRhinoException(RhinoException ex) {
