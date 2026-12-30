@@ -13,6 +13,13 @@ on:
     tags: ["*"]
   workflow_dispatch:
 
+# A push to a stack starts two builds of each pull request whose base was pushed
+# too, so only the newest build of a pull request is kept. Others have a group of
+# their own, and are never cancelled.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
