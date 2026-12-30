@@ -269,6 +269,7 @@ public final class ChatCheck {
         send("/eval var got = 0; Promise.resolve(7).then(function(v) { got = v; }); 'sent'"); message("a result before its promise", "(JS) \"sent\"");
         send("/eval got"); message("the callback of a promise ran", "(JS) 7");
         send("/eval Promise.reject(new TypeError('lost')); 1"); message("an error in a promise", "(JS) Uncaught (in promise) TypeError: lost");
+        send("/eval var odd = new Error('x'); odd.message = Symbol('q'); Promise.reject(odd); 1"); message("an error in a promise that has no text", "(JS) TypeError: ");
         drawn(); shot("results");
         send("/eval var mine = {deep: 1}"); send("/eval mine.deep"); message("/eval keeps variables", "(JS) 1");
         once(() -> {
@@ -315,7 +316,7 @@ public final class ChatCheck {
         once(() -> { var seen = (TextLayout) get(AC_EditBox.class, new AC_EditBox(IntRect.zero, "a§cred"), "coloredValue"); expect(seen.spanCount() == 2, "a new box has the colors of codes", seen); });
         // The mouse, in a long list.
         put("/eval player."); shot("long list");
-        once(() -> { name[0] = picked(); expect(mouse("scroll", IN_LIST(), 5) && picked().equals(name[0]), "the wheel scrolls, not selects", get(popup().getClass(), popup(), "scroll")); });
+        once(() -> { name[0] = picked(); expect(mouse("scroll", IN_LIST(), 5) && picked().equals(name[0]) && (Integer) get(popup().getClass(), popup(), "scroll") == 5, "the wheel scrolls, not selects", get(popup().getClass(), popup(), "scroll")); });
         drawn(); shot("scrolled"); once(() -> { expect(mouse("click", IN_LIST()), "click", ""); expect(!picked().equals(name[0]) && box().equals("/eval player." + picked()), "a click accepts", box()); });
         put("/eval player."); once(() -> {
             var last = IN_LIST().add(new IntPoint(0, 50));
