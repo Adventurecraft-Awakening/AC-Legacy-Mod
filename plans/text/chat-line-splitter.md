@@ -25,6 +25,12 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
   [ExceptionNode](../../src/main/java/dev/adventurecraft/awakening/dom/ExceptionNode.java) shows only the
   throwable's `toString()`; the chat log already prints the traces (`logChatMessage` in MixinInGameHud).
   Chat, `getString` and the log all get what `display` writes, so showing more in chat alone needs a design.
+- **Stack trace of an exception on hover.** Asked for by the user, 2026-12-29. A script error is an
+  [EcmaErrorNode](../../src/main/java/dev/adventurecraft/awakening/js/EcmaErrorNode.java), which extends
+  ExceptionNode so that it can override what hovering shows: the calls between scripts, from
+  `RhinoException.getScriptStackTrace()`. The chat log doesn't use that; it has Rhino's `printStackTrace`,
+  with the same calls in between the frames of Java. Chat has no hit testing yet;
+  [chat-snbt-copy.md](chat-snbt-copy.md) plans it, with a hover node drawn in a tooltip.
 
 ## Not planned
 

@@ -44,6 +44,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.HitType;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.spongepowered.asm.mixin.Mixin;
@@ -648,8 +649,8 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
 
         var exceptions = new ArrayList<Throwable>();
         node.visit(n -> {
-            if (n instanceof ExceptionNode(Throwable exception)) {
-                exceptions.add(exception);
+            if (n instanceof ExceptionNode error) {
+                exceptions.add(error.exception());
             }
             return Node.Walk.CONTINUE;
         });
@@ -657,11 +658,12 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
             ACMod.CHAT_LOGGER.info(message);
             return;
         }
-        // Each exception gets its own trace; the message is printed with the first.
-        ACMod.CHAT_LOGGER.error(message, exceptions.getFirst());
-        for (int i = 1; i < exceptions.size(); i++) {
-            ACMod.CHAT_LOGGER.error("Another exception in the chat message above:", exceptions.get(i));
+        // Rhino's printStackTrace has the calls between scripts; Log4j would only print the frames of Java.
+        var text = new StringBuilder(message);
+        for (Throwable exception : exceptions) {
+            text.append('\n').append(ExceptionUtils.getStackTrace(exception).stripTrailing());
         }
+        ACMod.CHAT_LOGGER.error(text.toString());
     }
 
     @Unique

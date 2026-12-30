@@ -1,9 +1,17 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleNode;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import dev.adventurecraft.awakening.js.CodeColors;
+import dev.adventurecraft.awakening.js.EcmaErrorNode;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -342,7 +350,8 @@ public class Script implements Closeable {
     /** @param error anything that a script can throw */
     private void printPromiseError(Object error) {
         String message = new JavaScriptException(error, null, 0).getMessage();
-        Minecraft.instance.gui.addMessage("JS: Uncaught (in promise) " + message); // Also logs it.
+        var text = new StyleNode(Node.text(message), StyleRule.of(Style.COLOR, CodeColors.ERROR));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) Uncaught (in promise) "), text)); // Also logs it.
 
         // An error that a script made only has its place in its stack.
         if (error instanceof Scriptable object && object.getClassName().equals("Error") &&
@@ -352,10 +361,12 @@ public class Script implements Closeable {
     }
 
     private void printRhinoException(RhinoException ex) {
-        String message = ex.getMessage();
-        Minecraft.instance.gui.addMessage("JS: " + message);
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), describeError(ex)));
+    }
 
-        Exception logEx = ACMod.JS_LOGGER.isTraceEnabled() ? ex : null;
-        ACMod.JS_LOGGER.warn("{}\n{}", message, ex.getScriptStackTrace(), logEx);
+    /** For a chat message, which also logs the exception with its stack traces. */
+    private static Node describeError(RuntimeException ex) {
+        var node = ex instanceof RhinoException error ? new EcmaErrorNode(error) : new ExceptionNode(ex);
+        return new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
     }
 }

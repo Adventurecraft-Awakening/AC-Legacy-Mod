@@ -104,7 +104,7 @@ public class AC_JScriptHandler {
                 else if (task.ex != null) {
                     Exception e = task.ex;
 
-                    Minecraft.instance.gui.addMessage("JS: " + e.getMessage());
+                    Minecraft.instance.gui.addMessage("(JS) " + e.getMessage());
                     if (e instanceof IOException) {
                         ACMod.LOGGER.error("Failed to read script file \"{}\".", fileName, e);
                     }
