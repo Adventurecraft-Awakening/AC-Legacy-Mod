@@ -336,10 +336,13 @@ class CodeSuggestionTest {
             Object.defineProperty(slyArray, 1, {get() { hits++; return 1; }});
             Math.abs = function(x) { hits++; return x; };
             Math.floor = arr.push;
+            var slyText = [1, 2];
+            slyText.at = String.prototype.at;
+            slyText.toString = sly.toString;
             """);
         for (String code : List.of(
             "sly + 1", "1 + sly", "-sly", "sly == 1", "arr[sly]", "'abc'.at(sly)", "slyArray.join()", "slyArray[1]",
-            "holes.join()", "Math.abs(1)", "Math.floor(1)"
+            "holes.join()", "Math.abs(1)", "Math.floor(1)", "slyText.at(0)"
         )) {
             assertNull(this.preview(code), code);
         }

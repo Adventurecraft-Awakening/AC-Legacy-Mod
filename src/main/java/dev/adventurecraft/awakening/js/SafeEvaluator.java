@@ -258,16 +258,17 @@ final class SafeEvaluator {
             }
         }
         Scriptable self = target == null ? this.scope : Context.toObject(target, this.scope);
-        if (target instanceof CharSequence && !this.convertsToText(self)) {
+        // Also an array, as a script can give it a function of text.
+        if ((target instanceof CharSequence || target instanceof NativeArray) && !this.convertsToText(self)) {
             throw new UnknownValue();
         }
         return ScriptRuntime.doTopCall((Function) function, this.context, this.scope, self, arguments);
     }
 
-    /** Whether the functions of a text get it back from its object without running code of a script. */
-    private boolean convertsToText(Scriptable text) {
-        return !ScopeInspector.hasToPrimitive(text) &&
-            "toString".equals(RhinoInternals.getBuiltInName(this.inspector.read(text, "toString")));
+    /** Whether the functions of text can turn the object of a text or array into it without running code of a script. */
+    private boolean convertsToText(Scriptable object) {
+        return !ScopeInspector.hasToPrimitive(object) &&
+            "toString".equals(RhinoInternals.getBuiltInName(this.inspector.read(object, "toString")));
     }
 
     /** The names of the functions that are safe to call on the value. */
