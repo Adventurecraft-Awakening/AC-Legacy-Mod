@@ -56,16 +56,25 @@ public final class ScopeInspector {
      * What is known about an expression: its value, or else only its Java type.
      *
      * @param value never null or undefined, as those have no members
+     * @param isExample whether the value only has the same members as the real one, which isn't known
      */
-    private record Known(@Nullable Object value, @Nullable Class<?> type) {
+    private record Known(@Nullable Object value, @Nullable Class<?> type, boolean isExample) {
 
         static @Nullable Known ofValue(@Nullable Object value) {
+            return of(value, false);
+        }
+
+        static @Nullable Known ofExample(@Nullable Object value) {
+            return of(value, true);
+        }
+
+        private static @Nullable Known of(@Nullable Object value, boolean isExample) {
             boolean isNothing = value == null || value == Scriptable.NOT_FOUND || Undefined.isUndefined(value);
-            return isNothing ? null : new Known(value, null);
+            return isNothing ? null : new Known(value, null, isExample);
         }
 
         static @Nullable Known ofType(Class<?> type) {
-            return type == void.class ? null : new Known(null, type);
+            return type == void.class ? null : new Known(null, type, true);
         }
     }
 
@@ -74,8 +83,9 @@ public final class ScopeInspector {
      *
      * @param distance how far it is from what was asked for: more for inherited and built-in names
      * @param owner what {@link #describe} reads it from, or null for a name that is only known from the text
+     * @param isExample whether the owner only has the same members as the real one, but not their values
      */
-    public record Member(String name, int distance, @Nullable Scriptable owner) {
+    public record Member(String name, int distance, @Nullable Scriptable owner, boolean isExample) {
     }
 
     /**
@@ -205,13 +215,13 @@ public final class ScopeInspector {
                 if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
                     // JavaScript's own names aren't enumerable.
                     int distance = !isGlobal ? 0 : enumerable.contains(name) || this.isFromGame(name) ? 1 : 2;
-                    members.add(new Member(name, distance, scope));
+                    members.add(new Member(name, distance, scope, false));
                 }
             }
         }
         for (String word : words) {
             if (seen.add(word)) {
-                members.add(new Member(word, 0, null));
+                members.add(new Member(word, 0, null, false));
             }
         }
         return members;
@@ -229,7 +239,7 @@ public final class ScopeInspector {
             for (Object id : getAllIds(link)) {
                 if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
                     if (!(link instanceof NativeJavaObject && HIDDEN_JAVA_MEMBERS.contains(name))) {
-                        members.add(new Member(name, distance, object));
+                        members.add(new Member(name, distance, object, receiver.isExample));
                     }
                 }
             }
@@ -336,11 +346,11 @@ public final class ScopeInspector {
     private @Nullable Known resolveType(AstNode node) {
         return switch (node) {
             case ParenthesizedExpression parens -> this.resolve(parens.getExpression());
-            case TemplateLiteral ignored -> Known.ofValue("");
-            case ArrayLiteral ignored -> Known.ofValue(this.context.newArray(this.scope, 0));
-            case ObjectLiteral ignored -> Known.ofValue(this.context.newObject(this.scope));
+            case TemplateLiteral ignored -> Known.ofExample("");
+            case ArrayLiteral ignored -> Known.ofExample(this.context.newArray(this.scope, 0));
+            case ObjectLiteral ignored -> Known.ofExample(this.context.newObject(this.scope));
             case RegExpLiteral ignored -> this.readName("RegExp") instanceof Scriptable type
-                ? Known.ofValue(this.read(type, "prototype"))
+                ? Known.ofExample(this.read(type, "prototype"))
                 : null;
             case Assignment assignment when assignment.getType() == Token.ASSIGN -> this.resolve(assignment.getRight());
             case NewExpression creation -> this.resolveNew(creation);
@@ -370,7 +380,7 @@ public final class ScopeInspector {
             return null; // The name is empty where it is missing, as in "a. .b".
         }
         if (target.type == null || !(object instanceof NativeJavaObject)) {
-            return Known.ofValue(this.read(object, name));
+            return Known.of(this.read(object, name), target.isExample);
         }
 
         // There is no instance, so only methods can be read. Properties are known by their getter.
@@ -418,7 +428,7 @@ public final class ScopeInspector {
         }
         if (element.value instanceof Number number && number.doubleValue() == number.intValue()) {
             Scriptable object = this.toObject(target);
-            return object == null ? null : Known.ofValue(this.read(object, number.intValue()));
+            return object == null ? null : Known.of(this.read(object, number.intValue()), target.isExample);
         }
         return element.value instanceof String name ? this.resolveProperty(target, name) : null;
     }
@@ -432,7 +442,7 @@ public final class ScopeInspector {
             return Known.ofType(type.getClassObject());
         }
         if (target.value instanceof BaseFunction function) {
-            return Known.ofValue(this.read(function, "prototype"));
+            return Known.ofExample(this.read(function, "prototype"));
         }
         return null;
     }
@@ -528,7 +538,7 @@ public final class ScopeInspector {
                 ContentsWriter.writeValue(detail, method);
                 return new Description(CodeColors.FUNCTION, detail.build());
             }
-            Known property = this.resolveProperty(new Known(null, type), member.name);
+            Known property = this.resolveProperty(Known.ofType(type), member.name);
             if (property == null || property.type == null) {
                 return Description.NONE;
             }
@@ -537,7 +547,7 @@ public final class ScopeInspector {
         }
 
         Object value = this.read(owner, member.name);
-        if (value == Scriptable.NOT_FOUND) {
+        if (value == Scriptable.NOT_FOUND || member.isExample && !(value instanceof Function)) {
             return Description.NONE;
         }
         // As in the text that is typed, where only the names of the game itself have its color.

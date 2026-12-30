@@ -186,7 +186,7 @@ class CodeSuggestionTest {
         assertEquals("(String type): Entity (+1)", this.describe("world.spaw|"));
         assertEquals("(double): Entity[]", this.describe("world.findA|"));
         assertEquals("", this.describe("world.broke|"));
-        var function = this.describe(new ScopeInspector.Member("f", 1, this.global));
+        var function = this.describe(new ScopeInspector.Member("f", 1, this.global, false));
         assertEquals("(first, second)", function.detail().getString());
         assertEquals("[2]", this.describe("ar|"));
         assertEquals("null", this.describe("nothin|"));
@@ -195,6 +195,17 @@ class CodeSuggestionTest {
         // Without an instance, the type.
         assertEquals("int", this.describe("world.spawn('Pig').healt|"));
         assertEquals("(): int", this.describe("world.spawn('Pig').getHealt|"));
+    }
+
+    @Test
+    void describesNoMadeUpValues() {
+        for (String text : List.of("world.findAll(5).lengt|", "[f()].lengt|", "`${f()}`.lengt|", "new Array(5).lengt|")) {
+            assertEquals("length", this.names(text).getFirst(), text);
+            assertEquals("", this.describe(text), text);
+        }
+        assertEquals("", this.describe("world.getPlayer().getName().empt|"));
+        assertEquals("2", this.describe("arr.lengt|"));
+        assertEquals("(a0)", this.describe("world.findAll(5).pus|"));
     }
 
     @Test
