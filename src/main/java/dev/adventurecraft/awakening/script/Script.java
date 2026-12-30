@@ -252,8 +252,12 @@ public class Script implements Closeable {
             this.printRhinoException(e);
         }
         finally {
-            this.runPromiseCallbacks();
-            this.curScope = prevScope;
+            try {
+                this.runPromiseCallbacks();
+            }
+            finally {
+                this.curScope = prevScope;
+            }
         }
         return null;
     }
@@ -273,7 +277,14 @@ public class Script implements Closeable {
         tracker.process(error -> {
         });
         // Only now, as turning an error into text can run a script that adds another one.
-        errors.forEach(this::printPromiseError);
+        for (Object error : errors) {
+            try {
+                this.printPromiseError(error);
+            }
+            catch (RhinoException ex) {
+                this.printRhinoException(ex); // It can't be turned into text, such as with a Symbol as its message.
+            }
+        }
     }
 
     public void processContinuations() {
