@@ -34,6 +34,8 @@ properties (such as `LINK`, which chat ignores), but no click or hover action. C
    [AC_ChatScreen](../../src/main/java/dev/adventurecraft/awakening/client/gui/AC_ChatScreen.java): `render`
    draws the hover node in a tooltip by the mouse, and `mouseClicked` runs the action.
 
+Steps 2 to 4 are also what the buttons of [chat-snbt-tree.md](chat-snbt-tree.md) need.
+
 ## Copying a single tag
 
 NodeBuilderTagVisitor could put the action on each tag's node, with the text taken from the tag, so the click
