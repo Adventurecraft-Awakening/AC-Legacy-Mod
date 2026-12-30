@@ -67,7 +67,7 @@ public class SnbtTagVisitor extends BuilderTagVisitor {
     }
 
     public @Override void visit(ByteArrayTag byteArrayTag) {
-        this.result.append(LIST_OPEN).append(TYPE_BYTE).append(LIST_TYPE_SEPARATOR);
+        this.result.append(LIST_OPEN).append(TYPE_BYTE_ARRAY).append(LIST_TYPE_SEPARATOR);
         byte[] bs = byteArrayTag.data;
 
         for (int i = 0; i < bs.length; i++) {
