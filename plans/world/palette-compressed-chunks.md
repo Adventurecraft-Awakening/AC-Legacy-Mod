@@ -224,5 +224,10 @@ Step 2 can land before or after any of them.
   - So any width is the smallest before compression, but 22% larger after it than 1/2/4/8. That comes from 3-bit
     indices, which 39% of the sections need. Packing them so that they compress well is open; FastLanes-style
     bit-packing is one candidate.
+  - Reuse Zstandard's encoder and decoder then, for example in a `ThreadLocal` per IO worker (a fixed number of
+    long-lived threads). `ZstdUtil` makes new ones per chunk, which costs about 1 µs of 156 to compress at level 7
+    and 3 µs of 16 to decompress (compared across two runs, not timed on its own). It matters more at level 3 (about
+    25 µs per chunk), with sections compressed one by one, or with a shared dictionary. A real stream gains nothing,
+    since a chunk is in memory as a whole: with zstd-jni, 226 µs against 220 in one call.
   - Region files round each chunk up to 4 KiB, which hides most of these differences: 1.01 to 1.07 sectors per
     chunk in all of them. Smaller sectors would have to come first or together.
