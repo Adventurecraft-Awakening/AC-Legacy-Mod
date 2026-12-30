@@ -113,6 +113,9 @@ public interface ExGameOptions {
 
     boolean getAllowJavaInScript();
 
+    /** Whether to save chunks with Zstandard, which older versions can't read. */
+    boolean getImprovedWorldFormat();
+
     float getChatWidth();
 
     void setGuiHiddenByScript(boolean hidden);

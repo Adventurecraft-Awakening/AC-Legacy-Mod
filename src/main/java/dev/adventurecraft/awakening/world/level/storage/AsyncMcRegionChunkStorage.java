@@ -193,11 +193,16 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             // drops this data.
             CompoundTag compoundTag = saves.readFailed(x, z);
             if (compoundTag == null) {
-                DataInputStream dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z);
-                if (dataInputStream == null) {
-                    return null;
+                // Closed to free the native memory of Zstandard.
+                try (var dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z)) {
+                    if (dataInputStream == null) {
+                        return null;
+                    }
+                    compoundTag = NbtIo.read((DataInput) dataInputStream);
                 }
-                compoundTag = NbtIo.read((DataInput) dataInputStream);
+                catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
             }
             if (!compoundTag.hasKey("Level")) {
                 System.out.println("Chunk file at " + x + "," + z + " is missing level data, skipping");

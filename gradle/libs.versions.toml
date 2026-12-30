@@ -14,7 +14,7 @@ slf4j = "2.0.20"
 log4j = "2.26.1"
 guava = "33.8.0-jre"
 commons_lang3 = "3.22.0"
-lz4 = "1.8.0"
+zstd_jni = "1.6.0-3"
 jna = "5.17.0"
 java_gtk = "0.6.0"
 
@@ -56,7 +56,7 @@ log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "lo
 
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons_lang3" }
-lz4 = { module = "org.lz4:lz4-java", version.ref = "lz4" }
+zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstd_jni" }
 
 # Icons in the file picker: Windows has them through JNA, Linux through GTK (which uses JNA too).
 jna-core = { module = "net.java.dev.jna:jna", version.ref = "jna" }
@@ -72,4 +72,4 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 asm = ["asm-core", "asm-analysis", "asm-commons", "asm-tree", "asm-util"]
 lwjgl = ["lwjgl-core", "lwjgl-sdl", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb"]
 babric = ["slf4j-api", "log4j-slf4j", "log4j-api", "log4j-core", "guava", "commons-lang3"]
-adventurecraft = ["fastutil", "rhino", "brigadier", "lz4"]
+adventurecraft = ["fastutil", "rhino", "brigadier", "zstd-jni"]

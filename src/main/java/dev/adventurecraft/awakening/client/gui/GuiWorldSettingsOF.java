@@ -19,6 +19,7 @@ public class GuiWorldSettingsOF extends GuiBaseSettingsOF {
             OptionOF.WEATHER,
             OptionOF.CHAT_MESSAGE_BUFFER_LIMIT,
             OptionOF.ALLOW_JAVA_IN_SCRIPT,
-            OptionOF.CHAT_WIDTH};
+            OptionOF.CHAT_WIDTH,
+            OptionOF.IMPROVED_WORLD_FORMAT};
     }
 }

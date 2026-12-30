@@ -1,10 +1,12 @@
 package dev.adventurecraft.awakening.mixin.world.level.chunk.storage;
 
+import com.github.luben.zstd.ZstdInputStream;
+import com.github.luben.zstd.ZstdOutputStream;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.util.BufferOutputStream;
-import net.jpountz.lz4.LZ4BlockInputStream;
-import net.jpountz.lz4.LZ4BlockOutputStream;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,13 +25,10 @@ import java.util.zip.DeflaterOutputStream;
 @Mixin(RegionFile.class)
 public abstract class MixinRegionFile {
 
-    private static final int ID_LZ4 = 4;
     private static final int ID_CUSTOM = 127;
 
     private static final String NAME_ZSTD = ACMod.MOD_ID + ":zstd";
-
-    @Unique
-    private static boolean writeLz4 = true;
+    private static final int ZSTD_LEVEL = 7;
 
     @Shadow private RandomAccessFile file;
     @Shadow @Final private int[] offsets;
@@ -62,22 +61,16 @@ public abstract class MixinRegionFile {
         throws IOException {
 
         switch (id) {
-            // Check for LZ4 introduced in 24w04a.
-            case ID_LZ4 -> {
-                var byStream = readBytesIntoArray(length);
-                cir.setReturnValue(new DataInputStream(new LZ4BlockInputStream(byStream)));
-            }
-
             // Check for custom compression ID introduced in 24w05a.
             case ID_CUSTOM -> {
                 var byStream = readBytesIntoArray(length);
                 String idName = DataInputStream.readUTF(new DataInputStream(byStream));
-                // if (!idName.equals(ID_ZSTD))
-                {
+                if (!idName.equals(NAME_ZSTD)) {
                     this.debugln("READ", x, z, "unknown id name " + idName);
                     cir.setReturnValue(null);
                     return;
                 }
+                cir.setReturnValue(new DataInputStream(new BufferedInputStream(new ZstdInputStream(byStream))));
             }
         }
     }
@@ -134,13 +127,16 @@ public abstract class MixinRegionFile {
         return sector;
     }
 
-    public @Overwrite DataOutputStream open(int x, int z) {
+    public @Overwrite DataOutputStream open(int x, int z) throws IOException {
         if (this.outOfBounds(x, z)) {
             return null;
         }
         var out = ((RegionFile) (Object) this).new ChunkBuffer(x, z);
-        if (writeLz4) {
-            return new DataOutputStream(new LZ4BlockOutputStream(out));
+        if (((ExGameOptions) Minecraft.instance.options).getImprovedWorldFormat()) {
+            new DataOutputStream(out).writeUTF(NAME_ZSTD);
+            // The checksum finds damaged chunks, as zlib's does.
+            var zstdOut = new ZstdOutputStream(out, ZSTD_LEVEL).setChecksum(true);
+            return new DataOutputStream(new BufferOutputStream(zstdOut, 1024));
         }
         var deflater = new Deflater(); // TODO: use faster compression level based on saves vs. mapedit?
         var deflaterOut = new DeflaterOutputStream(out, deflater, 512);
@@ -150,11 +146,10 @@ public abstract class MixinRegionFile {
     @ModifyArg(
         method = "write(I[BI)V",
         at = @At(value = "INVOKE", target = "Ljava/io/RandomAccessFile;writeByte(I)V"))
-    private int writeCompressionId(int value) {
-        if (writeLz4) {
-            return ID_LZ4;
-        }
-        return value;
+    private int writeCompressionId(int value, @Local(argsOnly = true) byte[] data) {
+        // Not from the option, which may have changed since. The name starts with the high byte of its
+        // length, 0, which zlib data never starts with.
+        return data[0] == 0 ? ID_CUSTOM : value;
     }
 
     @Unique
