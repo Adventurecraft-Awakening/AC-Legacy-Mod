@@ -13,7 +13,10 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
 import dev.adventurecraft.awakening.commands.DataCommand;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
@@ -34,6 +37,9 @@ import static dev.adventurecraft.awakening.common.CommandUtils.*;
 public class ServerCommands {
 
     public static final String DESCRIPTION_COLOR = "§e";
+
+    /** The command that runs a script. The rest of its line is code. */
+    public static final String EVAL = "eval";
 
     /** Commands that the game runs itself on a server too, instead of sending them. */
     public static void registerClientCommands(
@@ -67,6 +73,9 @@ public class ServerCommands {
         )));
 
         dispatcher.register(literal("test").executes(ServerCommands::cmdTest));
+
+        dispatcher.register(literal(EVAL).then(argument("code", StringArgumentType.greedyString())
+            .executes(descs.attach(ServerCommands::cmdEval, "Runs JavaScript code"))));
 
         dispatcher.register(literal("scriptstats").executes(ServerCommands::cmdScriptStats));
 
@@ -237,6 +246,17 @@ public class ServerCommands {
         dispatcher.register(literal("undostack")
             .executes(descs.attach(ServerCommands::cmdUndoStack, "Gets info about the undo stack"))
             .then(literal("clear").executes(descs.attach(ServerCommands::cmdUndoStackClear, "Clears the undo stack"))));
+    }
+
+    public static int cmdEval(CommandContext<ServerCommandSource> context) {
+        var source = context.getSource();
+        String code = StringArgumentType.getString(context, "code");
+        var gui = (ExInGameHud) source.getClient().gui;
+        ((ExWorld) source.getLevel()).getScript().runString(
+            code, "<cmd>",
+            result -> gui.addMessage(ListNode.of(Node.text("(JS) "), result))
+        );
+        return Command.SINGLE_SUCCESS;
     }
 
     public static int cmdChatHistory(CommandContext<ServerCommandSource> context) {

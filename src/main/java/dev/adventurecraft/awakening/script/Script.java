@@ -12,6 +12,7 @@ import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.js.EcmaErrorNode;
+import dev.adventurecraft.awakening.js.ScopeInspector;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -22,6 +23,7 @@ import org.mozilla.javascript.*;
 
 import java.io.Closeable;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @SuppressWarnings("unused")
@@ -47,7 +49,10 @@ public class Script implements Closeable {
 
     public final Scriptable globalScope;
     Scriptable curScope;
-    final Scriptable runScope;
+    /** What waits for the result of the script that is running. */
+    private @Nullable Consumer<Node> curOutput;
+    /** Where the lines typed in chat run. */
+    public final Scriptable runScope;
     final Context cx;
 
     public final ScopeTag scopeTag;
@@ -127,7 +132,7 @@ public class Script implements Closeable {
             }
 
             protected @Override void runCallback(Supplier<Object> callback) {
-                Script.this.run(callback, globalScope);
+                Script.this.run(callback, globalScope, null);
             }
         };
         this.timers.install(this.globalScope);
@@ -202,28 +207,32 @@ public class Script implements Closeable {
         ScriptableObject.putProperty(this.globalScope, "player", tmp);
     }
 
-    public String runString(String sourceCode, String sourceName) {
+    /**
+     * Runs code from chat.
+     *
+     * @param output gets one description, of the result or of the error that the code failed with. If the code sleeps,
+     * that is only once it is done.
+     */
+    public void runString(String sourceCode, String sourceName, Consumer<Node> output) {
+        org.mozilla.javascript.Script script;
+        try {
+            script = this.cx.compileString(sourceCode, sourceName, 1, null);
+        }
+        catch (RuntimeException ex) {
+            // Not only a RhinoException, as Rhino itself fails on some nonsense, such as "({*".
+            output.accept(describeError(ex));
+            return;
+        }
         // TODO: is runScope needed? why not just run in globalScope?
-        return this.runString(sourceCode, sourceName, this.runScope);
+        this.run(() -> this.cx.executeScriptWithContinuations(script, this.runScope), this.runScope, output);
     }
 
-    private String runString(String sourceCode, String sourceName, Scriptable scope) {
+    private @Nullable Object runString(String sourceCode, String sourceName, Scriptable scope) {
         org.mozilla.javascript.Script script = this.compileString(sourceCode, sourceName);
         if (script == null) {
             return null;
         }
-        Object result = this.runScript(script, scope);
-        if (result == null) {
-            return null;
-        }
-
-        try {
-            return Context.toString(result);
-        }
-        catch (RhinoException e) {
-            this.printRhinoException(e);
-            return null;
-        }
+        return this.runScript(script, scope);
     }
 
     public org.mozilla.javascript.Script compileString(String sourceCode, String sourceName) {
@@ -242,29 +251,43 @@ public class Script implements Closeable {
         return scope;
     }
 
+    /** Runs a script. Errors are shown in chat. */
     public Object runScript(org.mozilla.javascript.Script script, Scriptable scope) {
         // TODO: move AC_JScriptInfo into here?
         //       it makes more sense, and allows us to track <init> and <cmd> scripts
         Scriptable target = scope != null ? scope : this.curScope;
-        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target, null);
     }
 
     /**
-     * Starts or resumes a script. Errors are shown in chat.
+     * Starts or resumes a script.
      *
+     * @param output gets the result or error, but not if the script sleeps; then it is kept for when it resumes.
+     * Without it, errors are shown in chat.
      * @return the result, or null if the script failed or sleeps
      */
-    private @Nullable Object run(Supplier<Object> code, Scriptable scope) {
+    private @Nullable Object run(Supplier<Object> code, Scriptable scope, @Nullable Consumer<Node> output) {
         Scriptable prevScope = this.curScope;
+        Consumer<Node> prevOutput = this.curOutput;
         try {
             this.curScope = scope;
-            return code.get();
+            this.curOutput = output;
+            Object result = code.get();
+            if (output != null) {
+                output.accept(new ScopeInspector(this.cx, scope).describeResult(result));
+            }
+            return result;
         }
         catch (ContinuationPending c) {
             this.newContinuations.add(c);
         }
         catch (RhinoException e) {
-            this.printRhinoException(e);
+            if (output != null) {
+                output.accept(describeError(e));
+            }
+            else {
+                this.printRhinoException(e);
+            }
         }
         finally {
             try {
@@ -272,6 +295,7 @@ public class Script implements Closeable {
             }
             finally {
                 this.curScope = prevScope;
+                this.curOutput = prevOutput;
             }
         }
         return null;
@@ -318,15 +342,18 @@ public class Script implements Closeable {
         var iterator = this.continuations.iterator();
         while (iterator.hasNext()) {
             var item = iterator.next();
-            if (!(item.getApplicationState() instanceof ScriptContinuation(long wakeUp, Scriptable scope))) {
+            if (!(item.getApplicationState() instanceof ScriptContinuation state)) {
                 continue;
             }
-            if (wakeUp > currentTime) {
+            if (state.wakeUp() > currentTime) {
                 continue;
             }
 
             iterator.remove();
-            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope);
+            this.run(
+                () -> this.cx.resumeContinuation(item.getContinuation(), state.scope(), null),
+                state.scope(), state.output()
+            );
         }
     }
 
@@ -338,7 +365,7 @@ public class Script implements Closeable {
 
         long wakeUp = this.time.getTickCount() + (long) ticks;
         ContinuationPending continuation = this.cx.captureContinuation();
-        continuation.setApplicationState(new ScriptContinuation(wakeUp, this.curScope));
+        continuation.setApplicationState(new ScriptContinuation(wakeUp, this.curScope, this.curOutput));
         throw continuation;
     }
 

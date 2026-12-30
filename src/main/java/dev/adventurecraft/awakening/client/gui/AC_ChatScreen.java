@@ -41,7 +41,7 @@ import java.util.stream.Stream;
 @Environment(EnvType.CLIENT)
 public class AC_ChatScreen extends Screen {
 
-    public static final String JS_PROMPT = ""; // TODO: change to "$" ???
+    public static final String JS_PROMPT = "/eval ";
 
     private static final int HISTORY_LIMIT = 1000;
 
@@ -190,7 +190,7 @@ public class AC_ChatScreen extends Screen {
 
             var message = this.messageBox.getValueSpan();
             String cmdPrompt = ServerCommandSource.COMMAND_PROMPT;
-            if (StringUtil.startsWith(message, cmdPrompt)) {
+            if (StringUtil.startsWith(message, cmdPrompt) && !StringUtil.startsWith(message, JS_PROMPT)) {
                 var exPlayer = (ExAbstractClientPlayerEntity) this.player;
                 var dispatcher = exPlayer.getCommandDispatcher();
 
