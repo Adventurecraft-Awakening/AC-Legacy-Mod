@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.js;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.text.JaroWinklerSimilarity;
@@ -15,6 +16,7 @@ import org.mozilla.javascript.ast.*;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -61,7 +63,7 @@ public class Evaluator {
         return focus.get();
     }
 
-    public static Suggestions wrap(List<Suggestion> suggestions) {
+    private static Suggestions wrap(List<Suggestion> suggestions) {
         if (suggestions.isEmpty()) {
             return Suggestions.empty().resultNow();
         }
@@ -81,13 +83,38 @@ public class Evaluator {
         return new Suggestions(range, suggestions);
     }
 
-    public static Stream<CodeSuggestion> suggestAtCursor(
+    /** Suggests names for an argument that is code, up to the cursor. */
+    public static CompletableFuture<Suggestions> suggest(
+        Context context,
+        Scriptable scope,
+        SuggestionsBuilder argument
+    ) {
+        String code = argument.getRemaining();
+        AstRoot root = new Evaluator().parseAst(code, "<cmd_suggest>", 0);
+        if (root == null) {
+            return Suggestions.empty();
+        }
+        int cursor = code.length();
+        var range = StringRange.at(argument.getStart() + cursor);
+        List<Suggestion> names = suggestAtCursor(context, scope, root, cursor, range)
+            .map(name -> (Suggestion) name)
+            .sorted()
+            .toList();
+        return CompletableFuture.completedFuture(wrap(names));
+    }
+
+    /**
+     * @param cursor where the cursor is in the code
+     * @param range what the suggestions replace, in the text that the code is part of
+     */
+    private static Stream<CodeSuggestion> suggestAtCursor(
         Context context,
         Scriptable scope,
         AstRoot root,
+        int cursor,
         StringRange range
     ) {
-        AstNode node = findNode(root, range.getStart());
+        AstNode node = findNode(root, cursor);
 
         // TODO: turn node under cursor into result too?
 

@@ -23,6 +23,7 @@ import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.entity.player.ExPlayerEntity;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import dev.adventurecraft.awakening.js.Evaluator;
 
 import java.io.IOException;
 import java.util.*;
@@ -37,9 +38,6 @@ import static dev.adventurecraft.awakening.common.CommandUtils.*;
 public class ServerCommands {
 
     public static final String DESCRIPTION_COLOR = "§e";
-
-    /** The command that runs a script. The rest of its line is code. */
-    public static final String EVAL = "eval";
 
     /** Commands that the game runs itself on a server too, instead of sending them. */
     public static void registerClientCommands(
@@ -74,7 +72,11 @@ public class ServerCommands {
 
         dispatcher.register(literal("test").executes(ServerCommands::cmdTest));
 
-        dispatcher.register(literal(EVAL).then(argument("code", StringArgumentType.greedyString())
+        dispatcher.register(literal("eval").then(argument("code", StringArgumentType.greedyString())
+            .suggests((ctx, builder) -> {
+                var script = ((ExWorld) ctx.getSource().getLevel()).getScript();
+                return Evaluator.suggest(script.getContext(), script.globalScope, builder);
+            })
             .executes(descs.attach(ServerCommands::cmdEval, "Runs JavaScript code"))));
 
         dispatcher.register(literal("scriptstats").executes(ServerCommands::cmdScriptStats));
