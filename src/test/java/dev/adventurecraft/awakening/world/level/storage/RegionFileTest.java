@@ -33,7 +33,7 @@ class RegionFileTest {
     }
 
     @Test
-    void readsZlibAndZstdAndFindsDamage(@TempDir Path dir) throws IOException {
+    void readsZlibAndZstdAndRefusesTheRest(@TempDir Path dir) throws IOException {
         byte[] data = new byte[50_000];
         new Random(1).nextBytes(data);
         var zlib = new ByteArrayOutputStream();
@@ -47,13 +47,17 @@ class RegionFileTest {
         }
         byte[] damaged = zstd.toByteArray();
         damaged[30_000] ^= 1;
+        byte[] unknownName = zstd.toByteArray();
+        unknownName[5] ^= 1;
 
         File path = dir.resolve("r.0.0.mcr").toFile();
         try (var file = new RandomAccessFile(path, "rw")) {
-            file.setLength((2 + 3 * SECTORS) * 4096L);
+            file.setLength((2 + 5 * SECTORS) * 4096L);
             store(file, 0, 2, zlib.toByteArray());
             store(file, 1, 127, zstd.toByteArray());
             store(file, 2, 127, damaged);
+            store(file, 3, 127, unknownName);
+            store(file, 4, 99, zstd.toByteArray());
         }
 
         var region = new RegionFile(path);
@@ -62,7 +66,11 @@ class RegionFileTest {
                 assertArrayEquals(data, in.readAllBytes(), "chunk " + x);
             }
         }
-        assertThrows(UncheckedIOException.class, () -> region.readChunk(2, 0));
+        // Null would let the game generate the chunk anew, and save it over this one.
+        for (int x = 2; x < 5; x++) {
+            int column = x;
+            assertThrows(UncheckedIOException.class, () -> region.readChunk(column, 0), "chunk " + x);
+        }
         region.close();
     }
 }

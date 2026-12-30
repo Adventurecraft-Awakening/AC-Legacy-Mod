@@ -24,6 +24,8 @@ import java.util.zip.DeflaterOutputStream;
 @Mixin(RegionFile.class)
 public abstract class MixinRegionFile {
 
+    private static final int ID_GZIP = 1;
+    private static final int ID_ZLIB = 2;
     private static final int ID_CUSTOM = 127;
 
     private static final String NAME_ZSTD = ACMod.MOD_ID + ":zstd";
@@ -43,9 +45,6 @@ public abstract class MixinRegionFile {
     @Shadow
     protected abstract void setTime(int x, int z, int seconds);
 
-    @Shadow
-    protected abstract void debugln(String type, int x, int z, String reason);
-
     @Inject(
         method = "readChunk",
         cancellable = true,
@@ -56,29 +55,32 @@ public abstract class MixinRegionFile {
         int x, int z,
         CallbackInfoReturnable<DataInputStream> cir,
         @Local(ordinal = 5) int length,
-        @Local(ordinal = 6) int id)
-        throws IOException {
+        @Local(ordinal = 6) int id) {
 
-        switch (id) {
-            // Check for custom compression ID introduced in 24w05a.
-            case ID_CUSTOM -> {
-                var byStream = readBytesIntoArray(length);
-                String idName = DataInputStream.readUTF(new DataInputStream(byStream));
-                if (!idName.equals(NAME_ZSTD)) {
-                    this.debugln("READ", x, z, "unknown id name " + idName);
-                    cir.setReturnValue(null);
-                    return;
+        try {
+            switch (id) {
+                case ID_GZIP, ID_ZLIB -> {
+                    // Read by vanilla.
                 }
-                byte[] data;
-                try {
-                    data = ZstdUtil.decompress(byStream.readAllBytes());
+
+                // Check for custom compression ID introduced in 24w05a.
+                case ID_CUSTOM -> {
+                    var byStream = readBytesIntoArray(length);
+                    String idName = DataInputStream.readUTF(new DataInputStream(byStream));
+                    if (!idName.equals(NAME_ZSTD)) {
+                        throw new IOException("Unknown compression name " + idName);
+                    }
+                    byte[] data = ZstdUtil.decompress(byStream.readAllBytes());
+                    cir.setReturnValue(new DataInputStream(new ByteArrayInputStream(data)));
                 }
-                catch (IOException ex) {
-                    // Vanilla would catch it and return null, and the chunk would be generated anew.
-                    throw new UncheckedIOException(ex);
-                }
-                cir.setReturnValue(new DataInputStream(new ByteArrayInputStream(data)));
+
+                default -> throw new IOException("Unknown compression id " + id);
             }
+        }
+        catch (IOException ex) {
+            // Vanilla would catch it and return null, so the chunk would be generated anew and saved
+            // over the one on disk.
+            throw new UncheckedIOException(ex);
         }
     }
 
