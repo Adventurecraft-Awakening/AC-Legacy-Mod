@@ -23,6 +23,7 @@ minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
 nostalgia-mappings = { module = "me.alphamode:nostalgia", version.ref = "nostalgia_mappings" }
 fabric-mixin = { module = "net.fabricmc:sponge-mixin" } # The version comes with Fabric Loader.
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric_loader" }
+junit-fabric-loader = { module = "net.fabricmc:fabric-loader-junit", version.ref = "fabric_loader" }
 
 asm-core = { module = "org.ow2.asm:asm", version.ref = "asm" }
 asm-analysis = { module = "org.ow2.asm:asm-analysis", version.ref = "asm" }
