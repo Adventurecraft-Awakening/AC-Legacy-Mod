@@ -9,9 +9,7 @@ import java.util.Objects;
  * The current style during a walk, as a stack like ImGui's PushStyleVar: pushing a value saves the
  * one it replaces, popping restores it. Reading a property is an array lookup.
  * <p>
- * Not thread-safe: a walk's stack belongs to its {@link Formatter}. It hands out its own copy of
- * an {@link ObjectProperty#isUnshared() unshared} value, made on the first read and kept while the
- * value stays the same, so a rule may hold one shared instance.
+ * Not thread-safe: a walk's stack belongs to its {@link Formatter}.
  */
 public final class StyleStack implements Style {
 
@@ -39,20 +37,6 @@ public final class StyleStack implements Style {
     private @Nullable Object[] savedObjects = new Object[8];
     private int depth;
 
-    /** False for a stack that may be shared, which copies an unshared value on every read. */
-    private final boolean keepsCopies;
-    // By property id: the unshared value last read and this stack's copy of it.
-    private @Nullable Object[] copySources = new Object[0];
-    private @Nullable Object[] copies = new Object[0];
-
-    public StyleStack() {
-        this(true);
-    }
-
-    StyleStack(boolean keepsCopies) {
-        this.keepsCopies = keepsCopies;
-    }
-
     public @Override boolean get(BoolProperty property) {
         Object slot = this.slot(property);
         if (slot == UNSET && !property.canBeNull()) {
@@ -72,39 +56,10 @@ public final class StyleStack implements Style {
     @SuppressWarnings("unchecked")
     public @Override <T> @Nullable T get(ObjectProperty<T> property) {
         Object slot = this.slot(property);
-        T value;
         if (slot == UNSET) {
-            value = property.initial;
+            return property.initial;
         }
-        else if (slot == NULL) {
-            value = null;
-        }
-        else {
-            value = (T) slot;
-        }
-        if (value == null || property.copy == null) {
-            return value;
-        }
-        return this.copyOf(property, value);
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> T copyOf(ObjectProperty<T> property, T value) {
-        if (!this.keepsCopies) {
-            return property.copy.apply(value);
-        }
-        int id = property.id;
-        if (id >= this.copies.length) {
-            this.copySources = Arrays.copyOf(this.copySources, id + 1);
-            this.copies = Arrays.copyOf(this.copies, id + 1);
-        }
-        if (this.copySources[id] == value) {
-            return (T) this.copies[id];
-        }
-        T copy = property.copy.apply(value);
-        this.copySources[id] = value;
-        this.copies[id] = copy;
-        return copy;
+        return slot == NULL ? null : (T) slot;
     }
 
     public @Override boolean isNull(StyleProperty<?> property) {

@@ -3,9 +3,7 @@ package dev.adventurecraft.awakening.dom;
 import dev.adventurecraft.awakening.util.BigMath;
 import dev.adventurecraft.awakening.util.ObjectUtil;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.text.NumberFormat;
 import java.util.Arrays;
 
 public interface NumberNode extends Node {
@@ -31,7 +29,7 @@ public interface NumberNode extends Node {
 
     /**
      * How many significant digits floats and doubles show, rounded half to even; null shows the
-     * shortest text that reads back to the same value. {@link Style#NUMBER_FORMAT} goes first.
+     * shortest text that reads back to the same value.
      */
     IntProperty SIGNIFICANT_DIGITS = StyleProperty.ofOptionalInt("number-significant-digits");
 
@@ -48,18 +46,9 @@ public interface NumberNode extends Node {
         builder.append(this.asNumber());
     }
 
-    /**
-     * Appends the value alone: through the format if there is one, else as the style asks. The
-     * format is the walk's own {@link Style#NUMBER_FORMAT}, which {@link #display} passes in along
-     * with adding {@link #PREFIX}.
-     */
-    default void appendValue(StringBuilder builder, Style style, @Nullable NumberFormat format) {
-        if (format != null) {
-            builder.append(format.format(this.asNumber()));
-        }
-        else {
-            this.appendExact(builder);
-        }
+    /** Appends the value alone, as the style asks. {@link #display} adds {@link #PREFIX}. */
+    default void appendValue(StringBuilder builder, Style style) {
+        this.appendExact(builder);
     }
 
     /**
@@ -74,7 +63,7 @@ public interface NumberNode extends Node {
         if (prefix) {
             builder.append(this.typeName()).append('(');
         }
-        this.appendValue(builder, style, style.get(Style.NUMBER_FORMAT));
+        this.appendValue(builder, style);
         if (prefix) {
             builder.append(')');
         }
@@ -159,13 +148,13 @@ public interface NumberNode extends Node {
 
     interface FloatNumber extends NumberNode {
 
-        /** Without a format, rounds to {@link #SIGNIFICANT_DIGITS} if the style sets it. */
-        default @Override void appendValue(StringBuilder builder, Style style, @Nullable NumberFormat format) {
-            if (format == null && !style.isNull(SIGNIFICANT_DIGITS)) {
+        /** Rounds to {@link #SIGNIFICANT_DIGITS} if the style sets it. */
+        default @Override void appendValue(StringBuilder builder, Style style) {
+            if (!style.isNull(SIGNIFICANT_DIGITS)) {
                 BigMath.appendSignificant(builder, this.asDouble(), style.get(SIGNIFICANT_DIGITS));
             }
             else {
-                NumberNode.super.appendValue(builder, style, format);
+                NumberNode.super.appendValue(builder, style);
             }
         }
 

@@ -112,7 +112,7 @@ class RunStyleSchemaTest {
 
     @Test
     void rejectsObjectPropertiesAndDuplicates() {
-        assertThrows(IllegalArgumentException.class, () -> new RunStyleSchema(List.of(Style.NUMBER_FORMAT)));
+        assertThrows(IllegalArgumentException.class, () -> new RunStyleSchema(List.of(Style.LINK)));
         assertThrows(IllegalArgumentException.class, () -> new RunStyleSchema(List.of(Style.BOLD, Style.BOLD)));
     }
 }

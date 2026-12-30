@@ -7,8 +7,7 @@ import org.jetbrains.annotations.Nullable;
  * Where nodes write their text while tracking style.
  * Subclasses decide what to do with each run of text.
  * <p>
- * Not thread-safe: use one per walk. Its {@link #style()} hands out the walk's own copies of
- * unshared values, such as a {@code NumberFormat}.
+ * Not thread-safe: use one per walk.
  *
  * @see Node#display(Formatter)
  */
