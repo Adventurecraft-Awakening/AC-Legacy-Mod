@@ -87,7 +87,9 @@ public record CodeSite(
 
         int before = findEndBefore(tree, start);
         Call call = findCall(source, nodes, cursor, before);
-        if (text >= 0) {
+        // The tree has no node for a number in code that the parser skipped.
+        boolean isNumber = start < cursor && Character.isDigit(source.charAt(start));
+        if (text >= 0 || isNumber) {
             return new CodeSite(Kind.NONE, StringRange.at(cursor), "", null, Set.of(), call);
         }
 
