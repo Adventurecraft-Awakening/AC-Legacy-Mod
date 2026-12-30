@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.dom;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
@@ -18,6 +19,11 @@ public class ExceptionNode implements Node {
 
     public final Throwable exception() {
         return this.exception;
+    }
+
+    /** For the log. */
+    public String stackTrace() {
+        return ExceptionUtils.getStackTrace(this.exception).stripTrailing();
     }
 
     public @Override Walk display(Formatter f) {

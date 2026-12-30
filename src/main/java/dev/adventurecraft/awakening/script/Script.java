@@ -220,7 +220,7 @@ public class Script implements Closeable {
         }
         catch (RuntimeException ex) {
             // Not only a RhinoException, as Rhino itself fails on some nonsense, such as "({*".
-            output.accept(describeError(ex));
+            output.accept(describeError(ex, true));
             return;
         }
         // TODO: is runScope needed? why not just run in globalScope?
@@ -283,7 +283,7 @@ public class Script implements Closeable {
         }
         catch (RhinoException e) {
             if (output != null) {
-                output.accept(describeError(e));
+                output.accept(describeError(e, true));
             }
             else {
                 this.printRhinoException(e);
@@ -388,12 +388,14 @@ public class Script implements Closeable {
     }
 
     private void printRhinoException(RhinoException ex) {
-        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), describeError(ex)));
+        // Without the frames of Java, as a script can fail in each tick.
+        var error = describeError(ex, ACMod.JS_LOGGER.isTraceEnabled());
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), error));
     }
 
-    /** For a chat message, which also logs the exception with its stack traces. */
-    private static Node describeError(RuntimeException ex) {
-        var node = ex instanceof RhinoException error ? new EcmaErrorNode(error) : new ExceptionNode(ex);
+    /** For a chat message, which also logs the exception with the calls between scripts. */
+    private static Node describeError(RuntimeException ex, boolean logJavaFrames) {
+        var node = ex instanceof RhinoException error ? new EcmaErrorNode(error, logJavaFrames) : new ExceptionNode(ex);
         return new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
     }
 }

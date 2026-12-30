@@ -10,8 +10,18 @@ import org.mozilla.javascript.RhinoException;
  */
 public final class EcmaErrorNode extends ExceptionNode {
 
-    public EcmaErrorNode(RhinoException exception) {
+    private final boolean hasJavaFrames;
+
+    /** @param hasJavaFrames whether the log gets the frames of Java too, and not only the calls between scripts */
+    public EcmaErrorNode(RhinoException exception, boolean hasJavaFrames) {
         super(exception);
+        this.hasJavaFrames = hasJavaFrames;
+    }
+
+    public @Override String stackTrace() {
+        return this.hasJavaFrames
+            ? super.stackTrace()
+            : ((RhinoException) this.exception()).getScriptStackTrace().stripTrailing();
     }
 
     public @Override Walk display(Formatter f) {
