@@ -154,6 +154,7 @@
     "js.MixinContext",
     "js.MixinFunctionNode",
     "js.MixinInterpreter",
+    "js.MixinJavaMembers",
     "js.MixinParser",
     "js.MixinRhinoException",
     "nbt.MixinByteArrayTag",

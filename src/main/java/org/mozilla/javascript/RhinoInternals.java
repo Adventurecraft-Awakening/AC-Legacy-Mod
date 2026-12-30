@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Executable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 /**
@@ -24,6 +25,12 @@ public final class RhinoInternals {
     /** Whether reading anything of the object, even its prototype, may run script code. */
     public static boolean isProxy(Object object) {
         return object instanceof NativeProxy;
+    }
+
+    /** Removes the properties of a Java class that have neither a getter nor a setter. */
+    public static void dropUnusableProperties(Map<String, ?> properties) {
+        properties.values().removeIf(value ->
+            value instanceof BeanProperty property && property.getter == null && property.setter == null);
     }
 
     /** The Java methods that a function stands for, or none if it isn't from Java. */
