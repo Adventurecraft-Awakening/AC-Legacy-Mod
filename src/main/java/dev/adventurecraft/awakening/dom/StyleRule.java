@@ -78,21 +78,6 @@ public final class StyleRule {
         return this.withSlot(property, 0, StyleStack.NULL);
     }
 
-    /** This rule's values set over the base rule's: a property set by both takes this one. */
-    public StyleRule applyTo(StyleRule base) {
-        if (this.isEmpty()) {
-            return base;
-        }
-        if (base.isEmpty()) {
-            return this;
-        }
-        StyleRule result = base;
-        for (int i = 0; i < this.properties.length; i++) {
-            result = result.withSlot(this.properties[i], this.primitives[i], this.objects[i]);
-        }
-        return result;
-    }
-
     public boolean isEmpty() {
         return this.properties.length == 0;
     }
