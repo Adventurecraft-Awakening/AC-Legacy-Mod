@@ -20,9 +20,7 @@ class AnsiFormatterTest {
     static final String RESET = "\033[0m";
 
     static String format(Node node) {
-        var formatter = new AnsiFormatter();
-        node.display(formatter);
-        return formatter.toString();
+        return AnsiFormatter.format(node);
     }
 
     static String colored(String text, ChatFormat format) {
@@ -76,6 +74,12 @@ class AnsiFormatterTest {
             open + "\033[1m\033[4mé.png" + RESET + close,
             format(new FilePathNode(path).withStyle(ChatFormat.BOLD.toStyle()))
         );
+    }
+
+    @Test
+    void runsOfOneStyleShareItsEscape() {
+        StyleRule red = ChatFormat.RED.toStyle();
+        assertEquals(colored("ab", ChatFormat.RED), format(ListNode.of(Node.text("a", red), Node.text("b", red))));
     }
 
     @Test

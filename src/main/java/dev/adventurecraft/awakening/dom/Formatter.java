@@ -7,8 +7,7 @@ import org.jetbrains.annotations.Nullable;
  * Where nodes write their text while tracking style.
  * Subclasses decide what to do with each run of text.
  * <p>
- * Not thread-safe: use one per walk. Its {@link #style()} hands out the walk's own copies of
- * unshared values, such as a {@code NumberFormat}.
+ * Not thread-safe: use one per walk.
  *
  * @see Node#display(Formatter)
  */
@@ -45,7 +44,7 @@ public abstract class Formatter {
         return this.accept(text);
     }
 
-    /** Writes text with a rule applied over the current style. */
+    /** Writes text with the values set over the current style. */
     public final Walk write(CharSequence text, StyleRule rule) {
         int pushed = this.styles.push(rule);
         Walk walk = this.accept(text);
@@ -72,7 +71,7 @@ public abstract class Formatter {
         return this.accept(this.run);
     }
 
-    /** Ends the run from {@link #beginRun} and writes it with a rule applied over the current style. */
+    /** Ends the run from {@link #beginRun} and writes it with the values set over the current style. */
     public final Walk endRun(StyleRule rule) {
         this.closeRun();
         return this.write(this.run, rule);
@@ -114,6 +113,11 @@ public abstract class Formatter {
     /** Sets a property that {@link StyleProperty#canBeNull()} to null; see {@link #push(BoolProperty, boolean)}. */
     public final void pushNull(StyleProperty<?> property) {
         this.styles.pushNull(property);
+    }
+
+    /** Pushes the value that the property has in the slot. */
+    public final void push(StyleProperty<?> property, StyleSlots from, int slot) {
+        this.styles.push(property, from, slot);
     }
 
     /** Undoes the last {@code count} values pushed with {@link #push} or {@link #pushNull}. */

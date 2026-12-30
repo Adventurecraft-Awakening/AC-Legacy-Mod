@@ -3,7 +3,6 @@ package dev.adventurecraft.awakening.dom;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URI;
-import java.text.NumberFormat;
 
 /**
  * The values of style properties at a point of the walk, like a CSS computed style:
@@ -25,13 +24,6 @@ public interface Style {
     BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
     /** What clicking the text opens. The chat log writes it; the chat itself ignores it for now. */
     ObjectProperty<URI> LINK = StyleProperty.ofOptional("link");
-    /**
-     * Formats every {@link NumberNode}, ahead of {@link NumberNode#SIGNIFICANT_DIGITS}. A
-     * {@code NumberFormat} is not thread-safe, so {@link #get(ObjectProperty)} hands out a clone:
-     * a rule may hold one shared format. Don't change a format once a rule holds it.
-     */
-    ObjectProperty<NumberFormat> NUMBER_FORMAT =
-        StyleProperty.ofOptionalUnshared("number-format", format -> (NumberFormat) format.clone());
 
     /** Every property at its initial value. */
     Style INITIAL = StyleRule.EMPTY.resolve();
@@ -45,9 +37,5 @@ public interface Style {
     /** @throws IllegalStateException if the value {@link #isNull}. */
     int get(IntProperty property);
 
-    /**
-     * For a property that {@link ObjectProperty#isUnshared()}, a copy of the value that only this
-     * walk uses; see {@link StyleStack}.
-     */
     <T> @Nullable T get(ObjectProperty<T> property);
 }

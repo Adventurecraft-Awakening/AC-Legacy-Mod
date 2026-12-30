@@ -7,7 +7,7 @@ remembered; check in a mapped jar).
 **Status:** layout, line breaker and chat are done (#168), and any RGB color draws. "Later" remains.
 
 Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLayout.java),
-[RunStyleSchema](../../src/main/java/dev/adventurecraft/awakening/text/RunStyleSchema.java),
+[StyleSchema](../../src/main/java/dev/adventurecraft/awakening/text/StyleSchema.java),
 [LegacyFormatter](../../src/main/java/dev/adventurecraft/awakening/chat/LegacyFormatter.java),
 [LineBreaker](../../src/main/java/dev/adventurecraft/awakening/text/LineBreaker.java),
 [AC_ChatMessage](../../src/main/java/dev/adventurecraft/awakening/common/AC_ChatMessage.java) and
@@ -20,7 +20,7 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
   old code did.
 - **Bold, italic, underline, strikethrough** in
   [TextRendererState](../../src/main/java/dev/adventurecraft/awakening/common/TextRendererState.java).
-  Chat's `RUN_SCHEMA` must keep them too. Bold changes the width, so
+  `StyleSchema.DRAWN` must keep them too. Bold changes the width, so
   [TextMeasurer](../../src/main/java/dev/adventurecraft/awakening/text/TextMeasurer.java) needs the span's
   style.
 - **ExceptionNode over several lines,** with its causes and stack frames.
@@ -40,6 +40,6 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
   the chat log can keep the codes in its text. As in
   vanilla b1.7.3 and AdventureCraft, a code that isn't one of the 16 colors turns the text white (`§k`–`§o`
   too); `§r` (lowercase only) is our addition. Bold and the like come from node styles only.
-- **One immutable style per span, like vanilla's `Style`,** but stored as packed ints whose layout
-  `RunStyleSchema` builds from a property list, so color, shadow and flags aren't hard-coded.
+- **One immutable style per span, like vanilla's `Style`,** but stored in a `StyleBatch`: one typed column per property that
+  its `StyleSchema` lists, so color, shadow and flags aren't hard-coded.
   Spans keep values, not a snapshot of the `StyleStack`.

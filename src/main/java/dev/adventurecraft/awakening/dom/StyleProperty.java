@@ -1,17 +1,15 @@
 package dev.adventurecraft.awakening.dom;
 
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.UnaryOperator;
 
 /**
  * A style property, like a CSS property. A {@link StyleRule} sets it for a subtree, children
  * inherit it, and a {@link Style} gives its value at a point of the walk. Declare one as a
- * constant next to the code that reads it. Each subclass stores its values in their own type:
- * primitive ones in a {@code long}, so they are never boxed.
+ * constant next to the code that reads it. {@link StyleSlots} stores the values of each
+ * subclass in their own type, so primitive ones are never boxed.
  * <p>
  * A property that {@link #canBeNull()} starts as null and may be set to null, such as a color
  * that may be absent; any other property always has a value.
@@ -24,6 +22,8 @@ public abstract sealed class StyleProperty<T> permits BoolProperty, IntProperty,
 
     /** Index of this property in a {@link StyleStack}. */
     final int id;
+    /** The properties of each {@link StyleRule} that only sets this one. */
+    final StyleProperty<?>[] alone = {this};
 
     private final String name;
     private final boolean canBeNull;
@@ -56,26 +56,12 @@ public abstract sealed class StyleProperty<T> permits BoolProperty, IntProperty,
 
     /** An object property that is never null. */
     public static <T> ObjectProperty<T> of(String name, T initial) {
-        return new ObjectProperty<>(name, false, Objects.requireNonNull(initial), null);
+        return new ObjectProperty<>(name, false, Objects.requireNonNull(initial));
     }
 
     /** An object property that starts as null. */
     public static <T> ObjectProperty<T> ofOptional(String name) {
-        return new ObjectProperty<>(name, true, null, null);
-    }
-
-    /**
-     * An object property that starts as null, whose values are not thread-safe, such as a
-     * {@code NumberFormat}. A rule may still hold one shared value: a {@link Style} hands out
-     * copies made with {@code copy}, one per walk.
-     */
-    public static <T> ObjectProperty<T> ofOptionalUnshared(String name, UnaryOperator<T> copy) {
-        return new ObjectProperty<>(name, true, null, Objects.requireNonNull(copy));
-    }
-
-    /** A small index unique to this property, from 0 up in the order properties are made. */
-    public int id() {
-        return this.id;
+        return new ObjectProperty<>(name, true, null);
     }
 
     public String name() {
@@ -93,9 +79,6 @@ public abstract sealed class StyleProperty<T> permits BoolProperty, IntProperty,
             throw new IllegalArgumentException("Style property " + this.name + " cannot be null.");
         }
     }
-
-    /** A stored value that is not null, as text, for {@link StyleRule#toString()}. */
-    abstract String describe(long primitive, @Nullable Object object);
 
     public @Override @NotNull String toString() {
         return this.name;

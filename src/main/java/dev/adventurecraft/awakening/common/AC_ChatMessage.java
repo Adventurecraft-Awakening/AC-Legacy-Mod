@@ -1,11 +1,11 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.chat.LegacyFormatter;
 import dev.adventurecraft.awakening.dom.MutableNode;
 import dev.adventurecraft.awakening.dom.Node;
-import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.text.LineBreaker;
-import dev.adventurecraft.awakening.text.RunStyleSchema;
+import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.text.TextLine;
 import net.minecraft.client.gui.Font;
@@ -14,9 +14,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 public class AC_ChatMessage {
-
-    /** The properties chat draws; a change in another one starts no span. */
-    public static final RunStyleSchema RUN_SCHEMA = new RunStyleSchema(List.of(Style.COLOR, Style.SHADOW_COLOR));
 
     public final Node content;
     public final long timestamp;
@@ -67,7 +64,7 @@ public class AC_ChatMessage {
             if (this.content instanceof MutableNode node) {
                 this.builtRevision = node.revision();
             }
-            this.layout = TextLayout.of(this.content, RUN_SCHEMA);
+            this.layout = LegacyFormatter.layout(this.content, StyleSchema.DRAWN, false);
         }
         if (relayout || this.maxWidth != maxWidth) {
             this.lines = LineBreaker.split(this.layout, (ExTextRenderer) font, maxWidth);
