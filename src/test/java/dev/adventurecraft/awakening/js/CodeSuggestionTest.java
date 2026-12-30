@@ -206,6 +206,8 @@ class CodeSuggestionTest {
         }
         assertEquals("", this.describe("world.getPlayer().getName().empt|"));
         assertEquals("2", this.describe("arr.lengt|"));
+        assertEquals("", this.describe("new Uint8Array(4).lengt|"));
+        assertEquals(List.of(), this.names("new Uint8Array(4).length.|"));
         assertEquals("(a0)", this.describe("world.findAll(5).pus|"));
     }
 

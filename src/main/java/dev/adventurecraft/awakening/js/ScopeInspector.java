@@ -322,10 +322,9 @@ public final class ScopeInspector {
             return owner.get(name, object);
         }
         catch (RhinoException ex) {
-            if (owner instanceof NativeJavaObject) {
-                return Scriptable.NOT_FOUND; // A getter of Java failed, such as one of an object that is gone.
-            }
-            throw ex;
+            // A getter of Java failed, such as one of an object that is gone. Or one of JavaScript itself, such as the
+            // length of Uint8Array.prototype, which only arrays have. Those of scripts aren't read.
+            return Scriptable.NOT_FOUND;
         }
     }
 
