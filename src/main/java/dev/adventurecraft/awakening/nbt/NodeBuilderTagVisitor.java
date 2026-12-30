@@ -171,7 +171,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         this.result.append(LIST_CLOSE);
     }
 
-    private static boolean shouldWrapListElements(ListTag listTag) {
+    private static boolean shouldInlineListElements(ListTag listTag) {
         if (listTag.size() >= INLINE_LIST_THRESHOLD) {
             return false;
         }
@@ -185,7 +185,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         else if (this.depth() >= MAX_DEPTH) {
             this.result.append(FOLDED);
         }
-        else if (!shouldWrapListElements(listTag)) {
+        else if (shouldInlineListElements(listTag)) {
             for (int i = 0; i < listTag.size(); i++) {
                 if (i != 0) {
                     this.result.append(ITEM_SEPARATOR).append(this.itemSpace);
