@@ -80,6 +80,13 @@ class ScopeTagTest {
     }
 
     @Test
+    void vectorsBecomeJson() {
+        ScriptableObject.putProperty(this.standard, "turn", Context.javaToJS(new ScriptVecRot(90, -5), this.standard));
+        assertEquals("{\"at\":[{\"x\":1,\"y\":2.5,\"z\":3}],\"turn\":{\"yaw\":90,\"pitch\":-5}}",
+            this.run(this.newScope(), "JSON.stringify({at: [new Vec3(1, 2.5, 3)], turn: turn})"));
+    }
+
+    @Test
     void leavesOutArraysThatCanNotBeSavedWhole() {
         this.assertReloaded("var a = [1, {}];", "typeof a === 'undefined'");
         this.assertReloaded("var a = [1]; a.push(a);", "typeof a === 'undefined'");

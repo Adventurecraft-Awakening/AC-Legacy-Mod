@@ -67,7 +67,18 @@ public class Script implements Closeable {
             cx.setLanguageVersion(Context.VERSION_ECMASCRIPT);
             cx.setInterpretedMode(true);
             cx.setClassShutter(CustomContextFactory::isVisibleToScripts);
+            // For JSON.stringify, which only gives the toString of Java objects otherwise.
+            var toJson = cx.getJavaToJSONConverter();
+            cx.setJavaToJSONConverter(object ->
+                object instanceof ScopePersistent data ? copyFields(data) : toJson.apply(object));
             return cx;
+        }
+
+        /** An object of JavaScript, as a Java map isn't visible to scripts. */
+        private static Scriptable copyFields(ScopePersistent data) {
+            var object = new NativeObject();
+            ScopePersistent.fieldsOf(data).forEach((name, value) -> object.put(name, object, value));
+            return object;
         }
 
         private static boolean isVisibleToScripts(String className) {
