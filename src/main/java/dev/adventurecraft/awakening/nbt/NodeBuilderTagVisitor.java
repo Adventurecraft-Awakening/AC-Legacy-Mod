@@ -38,6 +38,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     private static final Node KEY_VALUE_SEPARATOR = Node.text(SnbtGrammar.KEY_VALUE_SEPARATOR);
 
     private static final Node FOLDED = Node.text("<...>", ChatFormat.GRAY.toStyle());
+    private static final Node TYPE_BYTE_ARRAY = Node.text(SnbtGrammar.TYPE_BYTE_ARRAY, HIGHLIGHT_NUMBER_TYPE);
     private static final Node TYPE_BYTE = Node.text(SnbtGrammar.TYPE_BYTE, HIGHLIGHT_NUMBER_TYPE);
     private static final Node TYPE_SHORT = Node.text(SnbtGrammar.TYPE_SHORT, HIGHLIGHT_NUMBER_TYPE);
     private static final Node TYPE_INT = Node.text(SnbtGrammar.TYPE_INT, HIGHLIGHT_NUMBER_TYPE);
@@ -100,7 +101,8 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     }
 
     public @Override void visit(IntTag intTag) {
-        this.appendNumber(NumberNode.of(intTag.data), TYPE_INT);
+        // No suffix: a whole number without one is an int.
+        this.result.append(NumberNode.of(intTag.data).withStyle(HIGHLIGHT_NUMBER));
     }
 
     public @Override void visit(LongTag longTag) {
@@ -116,7 +118,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     }
 
     public @Override void visit(ByteArrayTag byteArrayTag) {
-        this.result.append(LIST_OPEN).append(TYPE_BYTE).append(LIST_TYPE_SEPARATOR);
+        this.result.append(LIST_OPEN).append(TYPE_BYTE_ARRAY).append(LIST_TYPE_SEPARATOR);
         byte[] bs = byteArrayTag.data;
 
         for (int i = 0; i < bs.length && i < MAX_LENGTH; i++) {
@@ -169,7 +171,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         this.result.append(LIST_CLOSE);
     }
 
-    private static boolean shouldWrapListElements(ListTag listTag) {
+    private static boolean shouldInlineListElements(ListTag listTag) {
         if (listTag.size() >= INLINE_LIST_THRESHOLD) {
             return false;
         }
@@ -183,7 +185,7 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
         else if (this.depth() >= MAX_DEPTH) {
             this.result.append(FOLDED);
         }
-        else if (!shouldWrapListElements(listTag)) {
+        else if (shouldInlineListElements(listTag)) {
             for (int i = 0; i < listTag.size(); i++) {
                 if (i != 0) {
                     this.result.append(ITEM_SEPARATOR).append(this.itemSpace);

@@ -22,6 +22,8 @@ public final class SnbtGrammar {
     public static final char STRUCT_OPEN = '{';
     public static final char STRUCT_CLOSE = '}';
 
+    /** The prefix of a byte array. Unlike the suffix of a byte, vanilla reads it only in uppercase. */
+    public static final char TYPE_BYTE_ARRAY = 'B';
     public static final char TYPE_BYTE = 'b';
     public static final char TYPE_SHORT = 's';
     public static final char TYPE_INT = 'I';

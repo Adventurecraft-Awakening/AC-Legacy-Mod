@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.util;
 
+import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.layout.Border;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntCorner;
@@ -101,7 +102,7 @@ public final class DrawUtil {
     }
 
     private static void color(Tesselator ts, int rgba) {
-        ts.color(rgba, rgba >>> 24);
+        ((ExTesselator) ts).ac$color8(rgba);
     }
 
     public static void fillCube(Tesselator ts, double x0, double y0, double z0, double x1, double y1, double z1) {

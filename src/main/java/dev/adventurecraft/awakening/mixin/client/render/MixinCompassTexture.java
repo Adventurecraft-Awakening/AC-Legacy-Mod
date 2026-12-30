@@ -89,7 +89,7 @@ public class MixinCompassTexture extends MixinTextureBinder {
                 var5 = var8;
             }
 
-            int color = Rgba.fromRgba8(var5, var4, var3, var2);
+            int color = Rgba.fromRgba8(var3, var4, var5, var2);
             imageData.put(var1, color);
         }
 
@@ -154,7 +154,7 @@ public class MixinCompassTexture extends MixinTextureBinder {
                 var15 = var19;
             }
 
-            int color = Rgba.fromRgba8(var15, var14, var13, var16);
+            int color = Rgba.fromRgba8(var13, var14, var15, var16);
             imageData.put(var12, color);
         }
 

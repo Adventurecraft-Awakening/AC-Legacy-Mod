@@ -228,10 +228,14 @@ dependencies {
     testImplementation platform(libs.junit.bom)
     testImplementation libs.junit.jupiter
     testRuntimeOnly libs.junit.platform.launcher
+    // Runs the tests in Fabric Loader, so that mixins apply.
+    testRuntimeOnly libs.junit.fabric.loader
 }
 
 test {
     useJUnitPlatform()
+    // Fabric Loader creates a mods folder there, and would load the mods in it.
+    workingDir = temporaryDir
 }
 
 configurations.configureEach {

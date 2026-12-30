@@ -29,6 +29,7 @@ class ScopeTagTest {
     void enter() {
         this.cx = new Script.CustomContextFactory().enterContext();
         this.standard = this.cx.initSafeStandardObjects();
+        Script.CustomContextFactory.convertVectorsToJson(this.cx, this.standard);
         ScriptableObject.putProperty(this.standard, "Vec3", new NativeJavaClass(this.standard, ScriptVec3.class));
         ScriptableObject.putProperty(this.standard, "source", Context.javaToJS(new Source(), this.standard));
     }
@@ -77,6 +78,15 @@ class ScopeTagTest {
     void keepsVectorsAndStringsOfTheApi() {
         this.assertReloaded("var v = new Vec3(1, 2.5, 3); var a = [v];", "v.y === 2.5 && a[0].z === 3");
         this.assertReloaded("var s = source.getName();", "s === 'text'");
+    }
+
+    @Test
+    void vectorsBecomeJson() {
+        ScriptableObject.putProperty(this.standard, "turn", Context.javaToJS(new ScriptVecRot(90, -5), this.standard));
+        assertEquals("{\"at\":[{\"x\":1,\"y\":2.5,\"z\":3}],\"turn\":{\"yaw\":90,\"pitch\":-5}}",
+            this.run(this.newScope(), "JSON.stringify({at: [new Vec3(1, 2.5, 3)], turn: turn})"));
+        assertEquals("{\"at\":{\"x\":1,\"y\":2.5,\"z\":0}}", this.run(this.newScope(),
+            "JSON.stringify({at: new Vec3(1, 2.5, 3)}, (key, value) => value == 3 ? 0 : value)"));
     }
 
     @Test

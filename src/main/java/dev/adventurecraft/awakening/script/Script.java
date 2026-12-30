@@ -9,10 +9,12 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.*;
 
 import java.io.Closeable;
 import java.util.*;
+import java.util.function.Supplier;
 
 @SuppressWarnings("unused")
 public class Script implements Closeable {
@@ -70,6 +72,23 @@ public class Script implements Closeable {
             return cx;
         }
 
+        /**
+         * Lets JSON.stringify write the fields of vectors, as it only gives the toString of Java objects otherwise.
+         *
+         * @param scope has the prototype for their copies, which a replacer function can get to see
+         */
+        static void convertVectorsToJson(Context cx, Scriptable scope) {
+            var toJson = cx.getJavaToJSONConverter();
+            cx.setJavaToJSONConverter(object ->
+                object instanceof ScopePersistent data ? copyFields(data, cx.newObject(scope)) : toJson.apply(object));
+        }
+
+        /** Into an object of JavaScript, as a Java map isn't visible to scripts. */
+        private static Scriptable copyFields(ScopePersistent data, Scriptable object) {
+            ScopePersistent.fieldsOf(data).forEach((name, value) -> object.put(name, object, value));
+            return object;
+        }
+
         private static boolean isVisibleToScripts(String className) {
             // Rhino also asks for the classes of arrays, such as "[Ljava.lang.Object;".
             String name = className.startsWith("[L")
@@ -84,10 +103,12 @@ public class Script implements Closeable {
 
         this.scopeTag = new ScopeTag(() -> ((ExWorldProperties) level.levelData).getExtendedScriptPersistence());
         this.cx = ContextFactory.getGlobal().enterContext();
+        this.cx.setTrackUnhandledPromiseRejections(true);
 
         this.globalScope = gameOptions.getAllowJavaInScript()
             ? this.cx.initStandardObjects(null, false)
             : this.cx.initSafeStandardObjects(null, false);
+        CustomContextFactory.convertVectorsToJson(this.cx, this.globalScope);
         this.curScope = this.globalScope;
         this.runScope = this.cx.newObject(this.globalScope);
         this.runScope.setParentScope(this.globalScope);
@@ -95,6 +116,10 @@ public class Script implements Closeable {
         this.timers = new Timers() {
             protected @Override long getTimeMillis() {
                 return time.getTickCount() * TickTime.MILLIS_PER_TICK;
+            }
+
+            protected @Override void runCallback(Supplier<Object> callback) {
+                Script.this.run(callback, globalScope);
             }
         };
         this.timers.install(this.globalScope);
@@ -212,13 +237,20 @@ public class Script implements Closeable {
     public Object runScript(org.mozilla.javascript.Script script, Scriptable scope) {
         // TODO: move AC_JScriptInfo into here?
         //       it makes more sense, and allows us to track <init> and <cmd> scripts
+        Scriptable target = scope != null ? scope : this.curScope;
+        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+    }
 
+    /**
+     * Starts or resumes a script. Errors are shown in chat.
+     *
+     * @return the result, or null if the script failed or sleeps
+     */
+    private @Nullable Object run(Supplier<Object> code, Scriptable scope) {
         Scriptable prevScope = this.curScope;
         try {
-            if (scope != null) {
-                this.curScope = scope;
-            }
-            return this.cx.executeScriptWithContinuations(script, this.curScope);
+            this.curScope = scope;
+            return code.get();
         }
         catch (ContinuationPending c) {
             this.newContinuations.add(c);
@@ -227,9 +259,39 @@ public class Script implements Closeable {
             this.printRhinoException(e);
         }
         finally {
-            this.curScope = prevScope;
+            try {
+                this.runPromiseCallbacks();
+            }
+            finally {
+                this.curScope = prevScope;
+            }
         }
         return null;
+    }
+
+    /**
+     * Runs the callbacks of settled promises, and shows the errors that no callback handles. Rhino leaves this to
+     * whoever runs a script. After a script that runs inside another, they wait for the outer one to end.
+     */
+    private void runPromiseCallbacks() {
+        if (ScriptRuntime.hasTopCall(this.cx)) {
+            return;
+        }
+        this.cx.processMicrotasks();
+
+        var tracker = this.cx.getUnhandledPromiseTracker();
+        List<Object> errors = tracker.enumerate();
+        tracker.process(error -> {
+        });
+        // Only now, as turning an error into text can run a script that adds another one.
+        for (Object error : errors) {
+            try {
+                this.printPromiseError(error);
+            }
+            catch (RhinoException ex) {
+                this.printRhinoException(ex); // It can't be turned into text, such as with a Symbol as its message.
+            }
+        }
     }
 
     public void processContinuations() {
@@ -241,6 +303,7 @@ public class Script implements Closeable {
         }
 
         this.timers.runTimers(this.cx, this.globalScope);
+        this.runPromiseCallbacks();
     }
 
     private void executeContinuations(long currentTime) {
@@ -255,20 +318,7 @@ public class Script implements Closeable {
             }
 
             iterator.remove();
-            Scriptable prevScope = this.curScope;
-            try {
-                this.curScope = scope;
-                this.cx.resumeContinuation(item.getContinuation(), this.curScope, null);
-            }
-            catch (ContinuationPending c) {
-                this.newContinuations.add(c);
-            }
-            catch (RhinoException e) {
-                this.printRhinoException(e);
-            }
-            finally {
-                this.curScope = prevScope;
-            }
+            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope);
         }
     }
 
@@ -287,6 +337,18 @@ public class Script implements Closeable {
     @Override
     public void close() {
         this.cx.close();
+    }
+
+    /** @param error anything that a script can throw */
+    private void printPromiseError(Object error) {
+        String message = new JavaScriptException(error, null, 0).getMessage();
+        Minecraft.instance.gui.addMessage("JS: Uncaught (in promise) " + message); // Also logs it.
+
+        // An error that a script made only has its place in its stack.
+        if (error instanceof Scriptable object && object.getClassName().equals("Error") &&
+            ScriptableObject.getProperty(object, "stack") instanceof String stack && !stack.isEmpty()) {
+            ACMod.JS_LOGGER.warn("The error in a promise is from:\n{}", stack.stripTrailing());
+        }
     }
 
     private void printRhinoException(RhinoException ex) {
