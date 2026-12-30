@@ -1,0 +1,191 @@
+package dev.adventurecraft.awakening.js;
+
+import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.script.ScopePersistent;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import org.jetbrains.annotations.Nullable;
+import org.mozilla.javascript.*;
+
+import java.lang.reflect.Array;
+import java.util.List;
+
+/** Writes a value with its contents. Items past the limits are left out, but each bracket is closed. */
+final class ContentsWriter {
+
+    private static final int MAX_STRING_LENGTH = 40;
+
+    /** How many objects deep a result is shown. Also ends the walk through an object that contains itself. */
+    private static final int MAX_RESULT_DEPTH = 4;
+    /** How many items of one object or array are shown, as in the SNBT of vanilla. */
+    private static final int MAX_RESULT_ITEMS = 128;
+    /** After how many chars no more items are shown. Also the most chars of a single value. */
+    private static final int MAX_RESULT_LENGTH = 2000;
+
+    private static final int DARK = CodeColors.COMMENT;
+    /** Stands for the items that are left out. */
+    private static final String FOLDED = "<...>";
+
+    private final ScopeInspector inspector;
+    private final LayoutFormatter out;
+    private final boolean canRun;
+
+    /** @param canRun whether a {@code toString} of a script may run */
+    ContentsWriter(ScopeInspector inspector, LayoutFormatter out, boolean canRun) {
+        this.inspector = inspector;
+        this.out = out;
+        this.canRun = canRun;
+    }
+
+    /** @return false if there is no more room, which is marked in the text */
+    private boolean startItem(int index) {
+        if (index > 0) {
+            this.out.write(", ");
+        }
+        if (index < MAX_RESULT_ITEMS && this.out.length() < MAX_RESULT_LENGTH) {
+            return true;
+        }
+        CodeColors.write(this.out, FOLDED, DARK);
+        return false;
+    }
+
+    private void writeName(String name) {
+        CodeColors.write(this.out, cut(name), CodeColors.PROPERTY);
+        this.out.write(": ");
+    }
+
+    void write(@Nullable Object value, int depth) {
+        Object array = value instanceof NativeJavaArray wrapper ? wrapper.unwrap() : null;
+        if (value == Scriptable.NOT_FOUND) {
+            CodeColors.write(this.out, "getter", DARK);
+        }
+        else if (RhinoInternals.isProxy(value)) {
+            writeValue(this.out, value);
+        }
+        else if (value instanceof NativeArray items && depth < MAX_RESULT_DEPTH) {
+            this.out.write("[");
+            for (int i = 0; i < items.getLength() && this.startItem(i); i++) {
+                this.write(items.has(i, items) ? this.inspector.read(items, i) : Undefined.instance, depth + 1);
+            }
+            this.out.write("]");
+        }
+        else if (array != null && depth < MAX_RESULT_DEPTH) {
+            this.out.write("[");
+            for (int i = 0; i < Array.getLength(array) && this.startItem(i); i++) {
+                this.write(Context.javaToJS(Array.get(array, i), this.inspector.scope), depth + 1);
+            }
+            this.out.write("]");
+        }
+        else if (value instanceof NativeObject object && depth < MAX_RESULT_DEPTH) {
+            Object[] ids = object.getIds();
+            this.out.write("{");
+            for (int i = 0; i < ids.length && this.startItem(i); i++) {
+                String name = ids[i].toString();
+                this.writeName(ScopeInspector.isIdentifier(name) || ids[i] instanceof Integer ? name : quote(name));
+                Object item = ids[i] instanceof Integer index
+                    ? this.inspector.read(object, index)
+                    : this.inspector.read(object, name);
+                this.write(item, depth + 1);
+            }
+            this.out.write("}");
+        }
+        else if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent data &&
+            depth < MAX_RESULT_DEPTH) {
+            this.out.write("{");
+            int i = 0;
+            for (var field : ScopePersistent.fieldsOf(data).entrySet()) {
+                if (!this.startItem(i++)) {
+                    break;
+                }
+                this.writeName(field.getKey());
+                this.write(Context.javaToJS(field.getValue(), this.inspector.scope), depth + 1);
+            }
+            this.out.write("} ");
+            ScopeInspector.writeType(this.out, TypeLabel.of(data.getClass()));
+            // Two vectors can look the same without being the same object.
+            CodeColors.write(this.out, "@" + Integer.toHexString(System.identityHashCode(data)), DARK);
+        }
+        else {
+            String type = this.canRun && value instanceof ScriptableObject object ? object.getClassName() : "";
+            switch (type) {
+                case "Date" -> this.out.write(cut(Context.toString(value)));
+                case "Error" -> CodeColors.write(this.out, cut(Context.toString(value)), CodeColors.ERROR);
+                case "RegExp" -> CodeColors.write(this.out, cut(Context.toString(value)), CodeColors.REGEXP);
+                default -> writeValue(this.out, value);
+            }
+        }
+    }
+
+    /** Writes a value without its contents. */
+    static void writeValue(Formatter out, @Nullable Object value) {
+        if (value instanceof NativeJavaClass type) {
+            CodeColors.write(out, "class", CodeColors.KEYWORD);
+            out.write(" ");
+            ScopeInspector.writeType(out, TypeLabel.of(type.getClassObject()));
+            return;
+        }
+        if (value instanceof Function) {
+            List<ScopeInspector.Signature> signatures = ScopeInspector.findSignatures(value);
+            if (signatures.isEmpty()) {
+                CodeColors.write(out, "function", CodeColors.CLOSURE);
+            }
+            else {
+                signatures.getFirst().write(out);
+                out.write(ScopeInspector.describeOverloads(signatures.size()));
+            }
+            return;
+        }
+        if (value instanceof Wrapper wrapper) {
+            value = wrapper.unwrap();
+        }
+        switch (value) {
+            case null -> CodeColors.write(out, "null", CodeColors.KEYWORD);
+            case Object nothing when Undefined.isUndefined(nothing) ->
+                CodeColors.write(out, "undefined", CodeColors.KEYWORD);
+            case CharSequence string -> CodeColors.write(out, quote(string), CodeColors.STRING);
+            case Number number -> CodeColors.write(out, cut(Context.toString(number)), CodeColors.NUMBER);
+            case Boolean bool -> CodeColors.write(out, bool.toString(), CodeColors.KEYWORD);
+            case NativeArray array -> writeLength(out, array.getLength());
+            case Scriptable object -> {
+                out.write("{");
+                // A proxy that was revoked fails to give its class.
+                String name = RhinoInternals.isProxy(object) ? "Proxy" : object.getClassName();
+                ScopeInspector.writeType(out, TypeLabel.ofScript(name));
+                out.write("}");
+            }
+            case Object array when array.getClass().isArray() -> {
+                ScopeInspector.writeType(out, TypeLabel.of(array.getClass().getComponentType()));
+                writeLength(out, Array.getLength(array));
+            }
+            default -> {
+                String text = value.toString();
+                // Object's own toString only gives the full class name and a hash.
+                if (text.startsWith(value.getClass().getName() + "@")) {
+                    ScopeInspector.writeType(out, TypeLabel.of(value.getClass()));
+                }
+                else {
+                    out.write(cut(text));
+                }
+            }
+        }
+    }
+
+    private static void writeLength(Formatter out, long length) {
+        out.write("[");
+        CodeColors.write(out, Long.toString(length), CodeColors.NUMBER);
+        out.write("]");
+    }
+
+    private static String cut(String text) {
+        return text.length() > MAX_RESULT_LENGTH ? text.substring(0, MAX_RESULT_LENGTH) + "..." : text;
+    }
+
+    private static String quote(CharSequence text) {
+        return quote(text, MAX_STRING_LENGTH);
+    }
+
+    static String quote(CharSequence text, int maxLength) {
+        boolean isLong = text.length() > maxLength;
+        String start = isLong ? text.subSequence(0, maxLength) + "..." : text.toString();
+        return '"' + start.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + '"';
+    }
+}

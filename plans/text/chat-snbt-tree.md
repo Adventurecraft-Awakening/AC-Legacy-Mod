@@ -55,7 +55,7 @@ interface: the brackets, the number of children, and the key and value of the ch
 - **JSON** is new: nothing in the mod shows JSON yet.
   [JsonEscape](../../src/main/java/dev/adventurecraft/awakening/text/JsonEscape.java) can escape its strings.
 
-Results of `/eval` look much like JSON and could use the JSON node. `ScopeInspector.ContentsWriter` writes them today. Two
+Results of `/eval` look much like JSON and could use the JSON node. `ContentsWriter` writes them today. Two
 things to solve there:
 
 - They show more than JSON has: `undefined`, `getter`, functions, and types such as `Vec3`.
