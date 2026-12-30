@@ -5,7 +5,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.*;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
-import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
 import dev.adventurecraft.awakening.client.gui.ChatHistory;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMapEditHUD;
@@ -13,6 +13,7 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
 import dev.adventurecraft.awakening.commands.DataCommand;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
@@ -265,9 +266,9 @@ public class ServerCommands {
 
     public static int cmdChatHistory(CommandContext<ServerCommandSource> context) {
         var client = context.getSource().getClient();
-        client.gui.addMessage(AC_ChatScreen.isHistoryOn(client.player)
+        ((ExInGameHud) client.gui).addMessage(Node.text(AC_ChatScreen.isHistoryOn(client.player)
             ? "Chat history is enabled."
-            : "Chat history is disabled.");
+            : "Chat history is disabled."));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -290,13 +291,14 @@ public class ServerCommands {
         catch (IOException ex) {
             return failChatHistory(context, "clear chat history", ex);
         }
-        client.gui.addMessage("Chat history cleared.");
+        ((ExInGameHud) client.gui).addMessage(Node.text("Chat history cleared."));
         return Command.SINGLE_SUCCESS;
     }
 
     private static int failChatHistory(CommandContext<ServerCommandSource> context, String action, IOException ex) {
-        ACMod.LOGGER.error("Failed to {}.", action, ex);
-        context.getSource().getClient().gui.addMessage("§cFailed to " + action + ": " + ex);
+        ((ExInGameHud) context.getSource().getClient().gui).addMessage(ListNode.of(
+            Node.text("Failed to " + action + ": "), new ExceptionNode(ex)
+        ).withStyle(ChatFormat.RED.toStyle())); // Also logs it.
         return 0;
     }
 
@@ -376,7 +378,7 @@ public class ServerCommands {
             }
         }
 
-        source.getClient().gui.addMessage(String.format("Removed %d out of %d mobs", count, mobCount));
+        ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format("Removed %d out of %d mobs", count, mobCount)));
         return count;
     }
 
@@ -386,7 +388,7 @@ public class ServerCommands {
             var client = source.getClient();
             ((ExWorldEventRenderer) client.levelRenderer).resetAll();
 
-            client.gui.addMessage("Reset all blocks in loaded chunks");
+            ((ExInGameHud) client.gui).addMessage(Node.text("Reset all blocks in loaded chunks"));
             return Command.SINGLE_SUCCESS;
         }
         return 0;
@@ -400,10 +402,10 @@ public class ServerCommands {
             activeCamera.clearPoints();
             activeCamera.loadCameraEntities();
 
-            client.gui.addMessage(String.format("Cleared %d camera points", pointCount));
+            ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Cleared %d camera points", pointCount)));
             return pointCount;
         }
-        client.gui.addMessage("Need to be editing a camera block");
+        ((ExInGameHud) client.gui).addMessage(Node.text("Need to be editing a camera block"));
         return 0;
     }
 
@@ -431,7 +433,7 @@ public class ServerCommands {
                 info.clear();
             }
 
-            source.getClient().gui.addMessage(String.format("Reset %d script stats", count));
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format("Reset %d script stats", count)));
             return count;
         }
         return 0;
@@ -467,12 +469,12 @@ public class ServerCommands {
                 undoStack.undo(world);
             }
 
-            source.getClient().gui.addMessage(String.format(
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format(
                 "Undone %d actions (Undos left: %d, Redos left: %d)",
                 count,
                 undoStack.undoStack.size(),
                 undoStack.redoStack.size()
-            ));
+            )));
             return count;
         }
         return 0;
@@ -492,12 +494,12 @@ public class ServerCommands {
                 undoStack.redo(world);
             }
 
-            source.getClient().gui.addMessage(String.format(
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format(
                 "Redone %d actions (Undos left: %d, Redos left: %d)",
                 count,
                 undoStack.undoStack.size(),
                 undoStack.redoStack.size()
-            ));
+            )));
             return count;
         }
         return 0;
@@ -507,7 +509,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.levelEditing = value != null ? value : !AC_DebugMode.levelEditing;
 
-        client.gui.addMessage(String.format("Level Editing: %b", AC_DebugMode.levelEditing));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Level Editing: %b", AC_DebugMode.levelEditing)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -515,7 +517,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.renderPaths = value != null ? value : !AC_DebugMode.renderPaths;
 
-        client.gui.addMessage(String.format("Render Paths: %b", AC_DebugMode.renderPaths));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Render Paths: %b", AC_DebugMode.renderPaths)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -523,7 +525,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.renderFov = value != null ? value : !AC_DebugMode.renderFov;
 
-        client.gui.addMessage(String.format("Render FOV: %b", AC_DebugMode.renderFov));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Render FOV: %b", AC_DebugMode.renderFov)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -531,7 +533,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.renderCollisions = value != null ? value : !AC_DebugMode.renderCollisions;
 
-        client.gui.addMessage(String.format("Render Collisions: %b", AC_DebugMode.renderCollisions));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Render Collisions: %b", AC_DebugMode.renderCollisions)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -539,7 +541,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.renderRays = value != null ? value : !AC_DebugMode.renderRays;
 
-        client.gui.addMessage(String.format("Render Rays: %b", AC_DebugMode.renderRays));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Render Rays: %b", AC_DebugMode.renderRays)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -547,7 +549,7 @@ public class ServerCommands {
         var client = context.getSource().getClient();
         AC_DebugMode.isFluidHittable = value != null ? value : !AC_DebugMode.isFluidHittable;
 
-        client.gui.addMessage(String.format("Fluid Collision: %b", AC_DebugMode.isFluidHittable));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("Fluid Collision: %b", AC_DebugMode.isFluidHittable)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -557,11 +559,11 @@ public class ServerCommands {
         if (entity instanceof ExEntity exEntity) {
             exEntity.setIsFlying(value != null ? value : !exEntity.getIsFlying());
 
-            source.getClient().gui.addMessage(String.format(
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format(
                 "Flying: %b (speed: %s)",
                 exEntity.getIsFlying(),
                 exEntity.getFlightSpeed()
-            ));
+            )));
             return Command.SINGLE_SUCCESS;
         }
         return 0;
@@ -574,7 +576,7 @@ public class ServerCommands {
             if (value != null) {
                 exEntity.setFlightSpeed(value);
             }
-            source.getClient().gui.addMessage(String.format("Flight speed: %s", exEntity.getFlightSpeed()));
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format("Flight speed: %s", exEntity.getFlightSpeed())));
             return Command.SINGLE_SUCCESS;
         }
         return 0;
@@ -589,7 +591,7 @@ public class ServerCommands {
                 exEntity.setIsFlying(true);
             }
 
-            source.getClient().gui.addMessage(String.format("NoClip: %b", entity.noPhysics));
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format("NoClip: %b", entity.noPhysics)));
             return Command.SINGLE_SUCCESS;
         }
         return 0;
@@ -607,7 +609,7 @@ public class ServerCommands {
         if (value != null) {
             rule.set(value);
         }
-        source.getClient().gui.addMessage(String.format("%s = %b", key.id(), rule.get()));
+        ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format("%s = %b", key.id(), rule.get())));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -624,10 +626,10 @@ public class ServerCommands {
             activeCamera.addCameraPoint(time, x, y, z, entity.yRot, entity.xRot, AC_CutsceneCameraBlendType.QUADRATIC);
             activeCamera.loadCameraEntities();
 
-            client.gui.addMessage("Camera point added");
+            ((ExInGameHud) client.gui).addMessage(Node.text("Camera point added"));
             return Command.SINGLE_SUCCESS;
         }
-        client.gui.addMessage("Need to be editing a camera block");
+        ((ExInGameHud) client.gui).addMessage(Node.text("Need to be editing a camera block"));
         return 0;
     }
 
@@ -645,7 +647,7 @@ public class ServerCommands {
 
         var usageMap = dispatcher.getSmartUsage(dispatcher.getRoot(), source);
         int pageCount = (usageMap.size() + commandsPerPage - 1) / commandsPerPage;
-        client.gui.addMessage(String.format("§2Help page %d out of %d:", currentPage + 1, pageCount));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("§2Help page %d out of %d:", currentPage + 1, pageCount)));
 
         int logCount = usageMap
             .keySet()
@@ -670,7 +672,7 @@ public class ServerCommands {
                     stack.pop();
                 }
 
-                client.gui.addMessage(String.join("\n", lines));
+                ((ExInGameHud) client.gui).addMessage(Node.text(String.join("\n", lines)));
                 return 1;
             })
             .reduce(0, Integer::sum);
@@ -738,7 +740,7 @@ public class ServerCommands {
             lines.add(String.format("§cNo command node for \"§f%s§c\"", path));
             result = 0;
         }
-        client.gui.addMessage(String.join("§r\n", lines));
+        ((ExInGameHud) client.gui).addMessage(Node.text(String.join("§r\n", lines)));
         return result;
     }
 
@@ -748,11 +750,11 @@ public class ServerCommands {
         if (world instanceof ExWorld exWorld) {
             var undoStack = exWorld.getUndoStack();
 
-            source.getClient().gui.addMessage(String.format(
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format(
                 "Undos left: %d, Redos left: %d",
                 undoStack.undoStack.size(),
                 undoStack.redoStack.size()
-            ));
+            )));
             return Command.SINGLE_SUCCESS;
         }
         return 0;
@@ -767,11 +769,11 @@ public class ServerCommands {
             int redoCount = undoStack.redoStack.size();
             undoStack.clear();
 
-            source.getClient().gui.addMessage(String.format(
+            ((ExInGameHud) source.getClient().gui).addMessage(Node.text(String.format(
                 "Undos cleared: %d, Redos cleared: %d",
                 undoCount,
                 redoCount
-            ));
+            )));
             return Command.SINGLE_SUCCESS;
         }
         return 0;

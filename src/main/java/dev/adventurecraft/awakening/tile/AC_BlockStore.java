@@ -2,6 +2,8 @@ package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStoreDebug;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.inventory.ExPlayerInventory;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityStore;
@@ -49,7 +51,7 @@ public class AC_BlockStore extends TileEntityTile implements AC_ITriggerBlock {
         if (entity.sellItemID != 0) {
             var inv = ((ExPlayerInventory) player.inventory);
             if (!inv.consumeItemAmount(entity.sellItemID, entity.sellItemDamage, entity.sellItemAmount)) {
-                Minecraft.instance.gui.addMessage("Don't have enough to trade.");
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text("Don't have enough to trade."));
                 return true;
             }
         }

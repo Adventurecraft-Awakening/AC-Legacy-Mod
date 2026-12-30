@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.common.mixin;
 
 import dev.adventurecraft.awakening.common.AC_TextureAnimated;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.image.ImageBuffer;
 import dev.adventurecraft.awakening.image.ImageFormat;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -33,12 +35,12 @@ public abstract class MixinAC_TextureAnimated extends MixinTextureBinder {
 
         // TODO: improve error message and log to logger
         if (image == null) {
-            Minecraft.instance.gui.addMessage(String.format("Unable to load texture '%s'", name));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Unable to load texture '%s'", name)));
         } else if (this.width != image.getWidth()) {
-            Minecraft.instance.gui.addMessage(String.format(
-                "Animated texture width of %d didn't match the specified width of %d", image.getWidth(), this.width));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format(
+                "Animated texture width of %d didn't match the specified width of %d", image.getWidth(), this.width)));
         } else if (0 != image.getHeight() % this.height) {
-            Minecraft.instance.gui.addMessage(String.format("Animated texture height of %d isn't a multiple of the specified height of %d", image.getHeight(), this.height));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Animated texture height of %d isn't a multiple of the specified height of %d", image.getHeight(), this.height)));
         } else {
             this.numFrames = image.getHeight() / this.height;
             this.imageData = this.allocImageData(image.getWidth(), image.getHeight());

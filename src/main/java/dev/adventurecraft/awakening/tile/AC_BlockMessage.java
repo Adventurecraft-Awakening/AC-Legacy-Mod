@@ -2,6 +2,8 @@ package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMessage;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMessage;
 import net.minecraft.client.Minecraft;
@@ -37,7 +39,7 @@ public class AC_BlockMessage extends TileEntityTile implements AC_ITriggerDebugB
     public void onTriggerActivated(Level world, int x, int y, int z) {
         var entity = ((ExWorld) world).ac$getTileEntity(x, y, z, AC_TileEntityMessage.class);
         if (!entity.message.isEmpty()) {
-            Minecraft.instance.gui.addMessage(entity.message);
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(entity.message));
         }
 
         if (!entity.sound.isEmpty()) {

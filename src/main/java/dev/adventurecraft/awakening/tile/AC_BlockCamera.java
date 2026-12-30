@@ -2,7 +2,9 @@ package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.gui.AC_GuiCameraBlock;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityCamera;
 import net.minecraft.client.Minecraft;
@@ -54,7 +56,7 @@ public class AC_BlockCamera extends TileEntityTile implements AC_ITriggerDebugBl
             return false;
         }
         var entity = ((ExWorld) world).ac$getTileEntity(x, y, z, AC_TileEntityCamera.class);
-        Minecraft.instance.gui.addMessage("Set Active Editing Camera");
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text("Set Active Editing Camera"));
         ((ExMinecraft) Minecraft.instance).setActiveCutsceneCamera(entity.getCamera());
         entity.getCamera().loadCameraEntities();
         AC_GuiCameraBlock.showUI(entity);

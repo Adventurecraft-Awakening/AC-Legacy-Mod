@@ -237,7 +237,8 @@ public class Script implements Closeable {
             return this.cx.compileString(sourceCode, sourceName, 1, null);
         }
         catch (Exception e) {
-            Minecraft.instance.gui.addMessage("(JS) Compile: " + e.getMessage());
+            var error = EcmaErrorNode.describe(e, ACMod.JS_LOGGER.isTraceEnabled());
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) Compile: "), error));
             return null;
         }
     }

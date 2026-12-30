@@ -1002,10 +1002,10 @@ public abstract class MixinMinecraft implements ExMinecraft {
         else if (eventKey == Keyboard.KEY_F4) {
             AC_DebugMode.active = !AC_DebugMode.active;
             if (AC_DebugMode.active) {
-                this.gui.addMessage("Debug Mode Active");
+                ((ExInGameHud) this.gui).addMessage(Node.text("Debug Mode Active"));
             }
             else {
-                this.gui.addMessage("Debug Mode Deactivated");
+                ((ExInGameHud) this.gui).addMessage(Node.text("Debug Mode Deactivated"));
             }
             ((ExWorldEventRenderer) this.levelRenderer).updateAllTheRenderers();
         }
@@ -1160,7 +1160,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
             if (AC_DebugMode.active && menuDown) {
                 AC_DebugMode.reachDistance += wheelDelta;
                 AC_DebugMode.reachDistance = MathF.clamp(AC_DebugMode.reachDistance, 2, 100);
-                this.gui.addMessage(String.format("Reach Changed to %d", AC_DebugMode.reachDistance));
+                ((ExInGameHud) this.gui).addMessage(Node.text(String.format("Reach Changed to %d", AC_DebugMode.reachDistance)));
             }
             else {
                 if (ctrlDown) {

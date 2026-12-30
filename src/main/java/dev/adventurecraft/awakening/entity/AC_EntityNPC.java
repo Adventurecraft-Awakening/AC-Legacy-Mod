@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.entity;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
@@ -136,7 +138,7 @@ public class AC_EntityNPC extends AC_EntityLivingScript {
     public boolean interact(Player entity) {
         if (super.interact(entity)) {
             if (this.chatMsg != null && !this.chatMsg.isEmpty()) {
-                Minecraft.instance.gui.addMessage(String.format("<%s> %s", this.npcName, this.chatMsg));
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("<%s> %s", this.npcName, this.chatMsg)));
             }
             return true;
         }

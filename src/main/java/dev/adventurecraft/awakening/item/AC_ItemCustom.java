@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.script.ScriptItem;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -32,21 +34,21 @@ public class AC_ItemCustom extends Item implements AC_IUseDelayItem {
             properties.load(new FileInputStream(file));
             int id = Integer.parseInt(properties.getProperty("itemID", "-1"));
             if (id == -1) {
-                Minecraft.instance.gui.addMessage(String.format("ItemID for %s is unspecified", file.getName()));
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("ItemID for %s is unspecified", file.getName())));
             } else if (id <= 0) {
-                Minecraft.instance.gui.addMessage(String.format("ItemID for %s specifies a negative itemID", file.getName()));
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("ItemID for %s specifies a negative itemID", file.getName())));
             } else {
                 if (Item.items[id] == null) {
                     return new AC_ItemCustom(id, file.getName(), properties);
                 }
-                Minecraft.instance.gui.addMessage(String.format("ItemID (%d) for %s is already in use by %s", id, file.getName(), Item.items[id].toString()));
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("ItemID (%d) for %s is already in use by %s", id, file.getName(), Item.items[id].toString())));
             }
         } catch (FileNotFoundException ex) {
             ex.printStackTrace();
         } catch (IOException ex) {
             ex.printStackTrace();
         } catch (NumberFormatException var5) {
-            Minecraft.instance.gui.addMessage(String.format("ItemID for %s is specified invalidly '%s'", file.getName(), properties.getProperty("itemID")));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("ItemID for %s is specified invalidly '%s'", file.getName(), properties.getProperty("itemID"))));
         }
         return null;
     }
@@ -97,7 +99,7 @@ public class AC_ItemCustom extends Item implements AC_IUseDelayItem {
             Integer parsed = Integer.parseInt(value);
             return parsed;
         } catch (NumberFormatException ex) {
-            Minecraft.instance.gui.addMessage(String.format("Item File '%s' Property '%s' is specified invalidly '%s'", this.fileName, name, value));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Item File '%s' Property '%s' is specified invalidly '%s'", this.fileName, name, value)));
             return null;
         }
     }

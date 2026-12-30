@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.client.Minecraft;
@@ -57,7 +59,7 @@ public class AC_ItemCursor extends Item implements AC_ILeftClickItem {
             message += String.format("\nCursor Volume [%d, %d, %d]: %d blocks", width, height, depth, blockCount);
         }
 
-        Minecraft.instance.gui.addMessage(message);
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(message));
         return false;
     }
 

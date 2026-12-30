@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.common;
 
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.layout.IntBox;
 import dev.adventurecraft.awakening.world.BlockPos;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -213,8 +215,8 @@ public final class AC_TriggerManager {
      * @param z the z coordinate to check
      */
     public void outputTriggerSources(int x, int y, int z) {
-        var gui = Minecraft.instance.gui;
-        gui.addMessage(String.format("Outputting active triggerings for (%d, %d, %d)", x, y, z));
+        var gui = (ExInGameHud) Minecraft.instance.gui;
+        gui.addMessage(Node.text(String.format("Outputting active triggerings for (%d, %d, %d)", x, y, z)));
 
         for (var entry : this.triggerAreas.entrySet()) {
             for (AC_TriggerArea area : entry.getValue().values()) {
@@ -222,7 +224,7 @@ public final class AC_TriggerManager {
                     continue;
                 }
                 BlockPos pos = entry.getKey();
-                gui.addMessage(String.format("Triggered by (%d, %d, %d)", pos.x(), pos.y(), pos.z()));
+                gui.addMessage(Node.text(String.format("Triggered by (%d, %d, %d)", pos.x(), pos.y(), pos.z())));
             }
         }
     }

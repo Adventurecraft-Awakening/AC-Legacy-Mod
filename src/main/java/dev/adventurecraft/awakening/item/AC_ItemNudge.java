@@ -1,6 +1,9 @@
 package dev.adventurecraft.awakening.item;
 
-import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.world.AC_BlockCopyUtils;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.client.Minecraft;
@@ -114,7 +117,6 @@ public class AC_ItemNudge extends Item implements AC_ILeftClickItem {
     }
 
     private void logException(Exception e) {
-        ACMod.LOGGER.error("Failed to nudge blocks: ", e);
-        Minecraft.instance.gui.addMessage("Failed to nudge blocks: " + e.getMessage());
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("Failed to nudge blocks: "), new ExceptionNode(e))); // Also logs it.
     }
 }
