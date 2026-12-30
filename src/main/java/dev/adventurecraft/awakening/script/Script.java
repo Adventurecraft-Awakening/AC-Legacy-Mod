@@ -9,10 +9,12 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.*;
 
 import java.io.Closeable;
 import java.util.*;
+import java.util.function.Supplier;
 
 @SuppressWarnings("unused")
 public class Script implements Closeable {
@@ -106,6 +108,10 @@ public class Script implements Closeable {
         this.timers = new Timers() {
             protected @Override long getTimeMillis() {
                 return time.getTickCount() * TickTime.MILLIS_PER_TICK;
+            }
+
+            protected @Override void runCallback(Supplier<Object> callback) {
+                Script.this.run(callback, globalScope);
             }
         };
         this.timers.install(this.globalScope);
@@ -223,13 +229,20 @@ public class Script implements Closeable {
     public Object runScript(org.mozilla.javascript.Script script, Scriptable scope) {
         // TODO: move AC_JScriptInfo into here?
         //       it makes more sense, and allows us to track <init> and <cmd> scripts
+        Scriptable target = scope != null ? scope : this.curScope;
+        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+    }
 
+    /**
+     * Starts or resumes a script. Errors are shown in chat.
+     *
+     * @return the result, or null if the script failed or sleeps
+     */
+    private @Nullable Object run(Supplier<Object> code, Scriptable scope) {
         Scriptable prevScope = this.curScope;
         try {
-            if (scope != null) {
-                this.curScope = scope;
-            }
-            return this.cx.executeScriptWithContinuations(script, this.curScope);
+            this.curScope = scope;
+            return code.get();
         }
         catch (ContinuationPending c) {
             this.newContinuations.add(c);
@@ -266,20 +279,7 @@ public class Script implements Closeable {
             }
 
             iterator.remove();
-            Scriptable prevScope = this.curScope;
-            try {
-                this.curScope = scope;
-                this.cx.resumeContinuation(item.getContinuation(), this.curScope, null);
-            }
-            catch (ContinuationPending c) {
-                this.newContinuations.add(c);
-            }
-            catch (RhinoException e) {
-                this.printRhinoException(e);
-            }
-            finally {
-                this.curScope = prevScope;
-            }
+            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope);
         }
     }
 

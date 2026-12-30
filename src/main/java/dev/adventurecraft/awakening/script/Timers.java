@@ -2,19 +2,29 @@ package dev.adventurecraft.awakening.script;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import org.mozilla.javascript.*;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.SortedSet;
+import java.util.PriorityQueue;
+import java.util.function.Supplier;
 
 public abstract class Timers {
 
     private int lastId;
     private final Int2ObjectMap<Timeout> timers = new Int2ObjectOpenHashMap<>();
-    private final SortedSet<Timeout> timerQueue = new ObjectLinkedOpenHashSet<>();
+    private final PriorityQueue<Timeout> timerQueue = new PriorityQueue<>();
+    private final ArrayDeque<Timeout> dueTimers = new ArrayDeque<>();
 
     protected abstract long getTimeMillis();
+
+    /**
+     * Runs the callback of a timer. Override it to handle errors, and to resume a callback that sleeps;
+     * by default, both are thrown out of {@link #runTimers}.
+     */
+    protected void runCallback(Supplier<Object> callback) {
+        callback.get();
+    }
 
     public void install(Scriptable scope) {
         installMethod(scope, "setTimeout", this::setTimeout);
@@ -27,40 +37,25 @@ public abstract class Timers {
     }
 
     public void runTimers(Context cx, Scriptable scope) {
-        if (this.timerQueue.isEmpty()) {
-            return;
-        }
         long time = this.getTimeMillis();
-
-        // Check if first timer is due.
-        var first = this.timerQueue.getFirst();
-        if (!first.isDue(time)) {
-            return; // Safe to early-exit, since the queue is sorted.
+        // Taken out before any runs, so that one that starts itself again runs once per call.
+        while (!this.timerQueue.isEmpty() && this.timerQueue.peek().isDue(time)) {
+            this.dueTimers.add(this.timerQueue.poll());
         }
-        this.timerQueue.removeFirst();
-        this.execute(cx, scope, first);
-
-        // Don't invoke iterator unless there are more items.
-        if (!this.timerQueue.isEmpty()) {
-            this.checkTimers(cx, scope, time);
-        }
-    }
-
-    private void checkTimers(Context cx, Scriptable scope, long time) {
-        var iterator = this.timerQueue.iterator();
-        while (iterator.hasNext()) {
-            var item = iterator.next();
-            if (item.isDue(time)) {
-                iterator.remove();
-                this.execute(cx, scope, item);
+        // If a callback throws, the rest runs in the next call.
+        while (!this.dueTimers.isEmpty()) {
+            Timeout t = this.dueTimers.poll();
+            // One that ran before it may have cleared it.
+            if (this.timers.remove(t.id) != null) {
+                this.runCallback(() -> {
+                    cx.processMicrotasks();
+                    // Only functions from a script can sleep. Rhino refuses others here, such as bound ones.
+                    return t.func instanceof JSFunction
+                        ? cx.callFunctionWithContinuations(t.func, scope, t.funcArgs)
+                        : t.func.call(cx, scope, scope, t.funcArgs);
+                });
             }
         }
-    }
-
-    private void execute(Context cx, Scriptable scope, Timeout t) {
-        this.timers.remove(t.id);
-        cx.processMicrotasks();
-        t.func.call(cx, scope, scope, t.funcArgs);
     }
 
     private Object setTimeout(Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
@@ -71,10 +66,9 @@ public abstract class Timers {
             throw ScriptRuntime.typeError("Expected first argument to be a function");
         }
 
-        long expiration = 0;
+        long expiration = this.getTimeMillis();
         if (args.length > 1) {
-            int delay = ScriptRuntime.toInt32(args[1]);
-            expiration = delay + this.getTimeMillis();
+            expiration += ScriptRuntime.toInt32(args[1]);
         }
 
         Object[] funcArgs = ScriptRuntime.emptyArgs;
@@ -107,18 +101,8 @@ public abstract class Timers {
         }
 
         public @Override int compareTo(Timeout o) {
-            return Long.compare(this.expiration, o.expiration);
-        }
-
-        public @Override boolean equals(Object obj) {
-            if (obj instanceof Timeout timeout) {
-                return this.expiration == timeout.expiration;
-            }
-            return false;
-        }
-
-        public @Override int hashCode() {
-            return Long.hashCode(this.expiration);
+            int order = Long.compare(this.expiration, o.expiration);
+            return order != 0 ? order : Integer.compare(this.id, o.id);
         }
     }
 }
