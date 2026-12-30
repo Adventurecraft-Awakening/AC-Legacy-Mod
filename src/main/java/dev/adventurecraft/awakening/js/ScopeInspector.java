@@ -649,7 +649,7 @@ public final class ScopeInspector {
             return null;
         }
         var out = newLayout();
-        if (value instanceof CharSequence string) {
+        if ((value instanceof Wrapper wrapper ? wrapper.unwrap() : value) instanceof CharSequence string) {
             CodeColors.write(out, ContentsWriter.quote(string, MAX_PREVIEW_LENGTH), CodeColors.STRING);
         }
         else {

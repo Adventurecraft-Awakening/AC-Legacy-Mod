@@ -408,6 +408,11 @@ class CodeSuggestionTest {
         assertEquals("\"a\\nb\"", this.preview("'a\\n' + 'b'"));
         this.run(this.global, "var long = 'ab'.repeat(5000);");
         assertTrue(this.preview("long + long").length() < 600);
+        // Text of Java is wrapped, and has the same limit.
+        String text = "ab".repeat(100);
+        ScriptableObject.putProperty(this.global, "javaText",
+            this.cx.getWrapFactory().wrapAsJavaObject(this.cx, this.global, text, String.class));
+        assertEquals('"' + text + '"', this.preview("javaText"));
     }
 
     @Test
