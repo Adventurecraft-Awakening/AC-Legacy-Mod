@@ -103,7 +103,7 @@ class CodeSuggestionTest {
         "wo|", "x = wo|", "typeof wo|", "f(1, wo|)", "`x${wo|}`", "{ wo|", "wo|rld.spawn",
         // After the head of a statement, and after a block.
         "{ if (f()) wo|", "for (;;) wo|", "with (obj) wo|", "for (let x of wo|", "if (true) {} wo|",
-        "function g() {} wo|"
+        "function g() {} wo|", "if (true) /* a */ wo|", "++wo|"
     })
     void suggestsNamesAnywhere(String text) {
         assertEquals("world", this.names(text).getFirst());
@@ -112,7 +112,7 @@ class CodeSuggestionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "x = world.sp|", "world?.sp|", "world . sp|", "(world).sp|", "world.sp|awn('a')", "if (world.sp|) {}",
-        "function a() { world.sp|"
+        "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|"
     })
     void suggestsMembersAnywhere(String text) {
         assertEquals(List.of("spawn"), this.names(text));
@@ -124,7 +124,8 @@ class CodeSuggestionTest {
         "'wo|'", "'wo|", "`wo|", "// wo|", "/* wo|", "/wo|/", "5.|",
         // Where no name can be, or it is a new or a whole one.
         "f() wo|", "if (true) f() wo|", "arr[0] wo|", "x = {} wo|", "x = function() {} wo|", "x = () => {} wo|",
-        "a of wo|", "var wo|", "world|",
+        "a of wo|", "var wo|", "var /* a */ wo|", "arr++ wo|", "world|",
+        "switch (a) wo|", "function g() wo|", "/a/g|",
         // Members of what isn't known, or what only running code would tell.
         ".wo|", "nothing.|", "undefined.|", "missing.|", "f().|", "obj.trap.|", "proxy.|", "child.|", "world.file.|",
         "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|"
@@ -160,7 +161,7 @@ class CodeSuggestionTest {
         assertEquals("x", this.names("this.mine.|").getFirst());
         assertEquals("amount", this.names("function g(amount) { amo| }").getFirst());
         assertEquals("abc", this.names("var abc = 1; ab|").getFirst());
-        assertFalse(this.names("foo.barbaz; barb|").contains("barbaz"));
+        assertFalse(this.names("foo./* a */barbaz; barb|").contains("barbaz"));
     }
 
     @Test
@@ -299,7 +300,7 @@ class CodeSuggestionTest {
     @CsvSource(delimiter = ';', quoteCharacter = '`', value = {
         "f(|; 0", "f(1 |, 2); 0", "f(1,| 2); 1", "f(1, |; 1", "f(1, |); 1", "f(1, typeof |; 1", "f(1, world.|, 3); 1",
         "f(a., world.|; 1", "f(a., |); 1", "f(1, [2, |; 1", "f(() => [1, |2]); 0", "f(() => 1, |2); 1",
-        "f(1, () => { world.|; 1", "f(1, 'a, b|; 1", "f(1, /* a, */ |; 1"
+        "f(1, () => { world.|; 1", "f(1, 'a, b|; 1", "f(1, /* a, */ |; 1", "f(1, /* a */ |); 1"
     })
     void findsTheArgument(String text, int argument) {
         CodeSite.Call call = locate(text).call();
