@@ -69,16 +69,22 @@ public class Script implements Closeable {
             cx.setLanguageVersion(Context.VERSION_ECMASCRIPT);
             cx.setInterpretedMode(true);
             cx.setClassShutter(CustomContextFactory::isVisibleToScripts);
-            // For JSON.stringify, which only gives the toString of Java objects otherwise.
-            var toJson = cx.getJavaToJSONConverter();
-            cx.setJavaToJSONConverter(object ->
-                object instanceof ScopePersistent data ? copyFields(data) : toJson.apply(object));
             return cx;
         }
 
-        /** An object of JavaScript, as a Java map isn't visible to scripts. */
-        private static Scriptable copyFields(ScopePersistent data) {
-            var object = new NativeObject();
+        /**
+         * Lets JSON.stringify write the fields of vectors, as it only gives the toString of Java objects otherwise.
+         *
+         * @param scope has the prototype for their copies, which a replacer function can get to see
+         */
+        static void convertVectorsToJson(Context cx, Scriptable scope) {
+            var toJson = cx.getJavaToJSONConverter();
+            cx.setJavaToJSONConverter(object ->
+                object instanceof ScopePersistent data ? copyFields(data, cx.newObject(scope)) : toJson.apply(object));
+        }
+
+        /** Into an object of JavaScript, as a Java map isn't visible to scripts. */
+        private static Scriptable copyFields(ScopePersistent data, Scriptable object) {
             ScopePersistent.fieldsOf(data).forEach((name, value) -> object.put(name, object, value));
             return object;
         }
@@ -102,6 +108,7 @@ public class Script implements Closeable {
         this.globalScope = gameOptions.getAllowJavaInScript()
             ? this.cx.initStandardObjects(null, false)
             : this.cx.initSafeStandardObjects(null, false);
+        CustomContextFactory.convertVectorsToJson(this.cx, this.globalScope);
         this.curScope = this.globalScope;
         this.runScope = this.cx.newObject(this.globalScope);
         this.runScope.setParentScope(this.globalScope);
