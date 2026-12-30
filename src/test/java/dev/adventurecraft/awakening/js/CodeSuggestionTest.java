@@ -9,12 +9,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Wrapper;
+import org.mozilla.javascript.ast.Name;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -54,6 +57,13 @@ class CodeSuggestionTest {
 
     private Object run(Scriptable scope, String code) {
         return this.cx.evaluateString(scope, code, "test", 1, null);
+    }
+
+    private static CodeSite locate(String text) {
+        int cursor = text.indexOf('|');
+        String source = text.substring(0, cursor) + text.substring(cursor + 1);
+        // On a thread without a context, like in the game.
+        return CompletableFuture.supplyAsync(() -> CodeSite.locate(CodeTree.parse(source), cursor)).join();
     }
 
     private TextLayout result(String code) {
@@ -122,5 +132,29 @@ class CodeSuggestionTest {
             """).text();
         assertTrue(text.endsWith(", <...>], <...>]}"), text);
         assertTrue(text.length() > 2000 && text.length() < 2100);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', quoteCharacter = '`', value = {
+        "f(|; 0", "f(1 |, 2); 0", "f(1,| 2); 1", "f(1, |; 1", "f(1, |); 1", "f(1, typeof |; 1", "f(1, world.|, 3); 1",
+        "f(a., world.|; 1", "f(a., |); 1", "f(1, [2, |; 1", "f(() => [1, |2]); 0", "f(() => 1, |2); 1",
+        "f(1, () => { world.|; 1", "f(1, 'a, b|; 1", "f(1, /* a, */ |; 1"
+    })
+    void findsTheArgument(String text, int argument) {
+        CodeSite.Call call = locate(text).call();
+        assertNotNull(call);
+        assertEquals("f", call.name());
+        assertEquals(argument, call.argument());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "world.| + 1", "1 ? world.| : 2", "f(world.|, 2)", "for (var i = 0; i < world.|", "world /* a */ . |",
+        "world.|[0]", "world.|; f()", "f(a., world.|", "'😀' + world.|"
+    })
+    void keepsWhatIsBeforeADotWithoutName(String text) {
+        CodeSite site = locate(text);
+        assertEquals(CodeSite.Kind.MEMBER, site.kind());
+        assertEquals("world", assertInstanceOf(Name.class, site.receiver()).getIdentifier());
     }
 }
