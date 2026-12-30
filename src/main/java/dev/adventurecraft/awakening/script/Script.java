@@ -342,18 +342,15 @@ public class Script implements Closeable {
         var iterator = this.continuations.iterator();
         while (iterator.hasNext()) {
             var item = iterator.next();
-            if (!(item.getApplicationState() instanceof ScriptContinuation state)) {
+            if (!(item.getApplicationState() instanceof ScriptContinuation(long wakeUp, Scriptable scope, var output))) {
                 continue;
             }
-            if (state.wakeUp() > currentTime) {
+            if (wakeUp > currentTime) {
                 continue;
             }
 
             iterator.remove();
-            this.run(
-                () -> this.cx.resumeContinuation(item.getContinuation(), state.scope(), null),
-                state.scope(), state.output()
-            );
+            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope, output);
         }
     }
 
