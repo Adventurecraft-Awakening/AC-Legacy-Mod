@@ -65,6 +65,13 @@ public final class LineBreaker {
                 if (space >= 0) {
                     lineEnd = space;
                     pos = space + 1;
+                    // The rest of the gap would indent the next line, or be a line of its own before a newline.
+                    while (pos < length && text.charAt(pos) == ' ') {
+                        pos++;
+                    }
+                    if (pos < length && text.charAt(pos) == '\n') {
+                        pos++;
+                    }
                     span = firstSpan;
                     width = measure(layout, measurer, firstSpan, lineStart, lineEnd);
                 }

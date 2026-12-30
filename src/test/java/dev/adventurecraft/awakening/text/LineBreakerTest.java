@@ -75,6 +75,10 @@ class LineBreakerTest {
         assertEquals(List.of("ab"), lines("ab ", 5));
         assertEquals(List.of("a ", "b"), lines("a  b", 9));
         assertEquals(List.of("  a", "bc"), lines("  abc", 8)); // Not a line of only spaces.
+        assertEquals(List.of("ab", "cab"), lines("ab  cab", 6));
+        assertEquals(List.of("ab", "cd"), lines("ab \ncd", 5));
+        assertEquals(List.of("ab", "", "cd"), lines("ab \n\ncd", 5));
+        assertEquals(List.of("ab"), lines("ab \n", 5));
     }
 
     @Test
