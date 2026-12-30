@@ -12,9 +12,9 @@ public final class LineBreaker {
     }
 
     /**
-     * Breaks after a newline, and before the char that would make a line wider than
-     * {@code maxWidth}; that can be any char, not only a space. A line holds at least one char, so
-     * a char wider than {@code maxWidth} gets a line of its own.
+     * Breaks after a newline, and where a line would get wider than {@code maxWidth}: at the last
+     * space, which is left out of both lines, or inside of a word that is too long for a line. A line
+     * holds at least one char, so a char wider than {@code maxWidth} gets a line of its own.
      */
     public static List<TextLine> split(TextLayout layout, TextMeasurer measurer, int maxWidth) {
         String text = layout.text();
@@ -25,6 +25,10 @@ public final class LineBreaker {
         while (pos < length) {
             int lineStart = pos;
             int width = 0;
+            while (layout.spanEnd(span) <= pos) {
+                span++;
+            }
+            int firstSpan = span;
             while (pos < length) {
                 while (layout.spanEnd(span) <= pos) {
                     span++;
@@ -56,8 +60,43 @@ public final class LineBreaker {
             if (text.charAt(lineEnd - 1) == '\n') {
                 lineEnd--;
             }
+            else if (pos < length) {
+                int space = findLastSpace(text, lineStart, pos);
+                if (space >= 0) {
+                    lineEnd = space;
+                    pos = space + 1;
+                    // The rest of the gap would indent the next line, or be a line of its own before a newline.
+                    while (pos < length && text.charAt(pos) == ' ') {
+                        pos++;
+                    }
+                    if (pos < length && text.charAt(pos) == '\n') {
+                        pos++;
+                    }
+                    span = firstSpan;
+                    width = measure(layout, measurer, firstSpan, lineStart, lineEnd);
+                }
+            }
             lines.add(new TextLine(lineStart, lineEnd, width));
         }
         return lines;
+    }
+
+    /** Finds the last space up to and including the end, or -1 if there is no word before one. */
+    private static int findLastSpace(String text, int start, int end) {
+        int space = end;
+        while (space > start && text.charAt(space) != ' ') {
+            space--; // Not lastIndexOf, which goes on to the start of the text.
+        }
+        return space > start && !text.substring(start, space).isBlank() ? space : -1;
+    }
+
+    private static int measure(TextLayout layout, TextMeasurer measurer, int span, int start, int end) {
+        int width = 0;
+        for (int pos = start; pos < end; span++) {
+            int partEnd = Math.min(layout.spanEnd(span), end);
+            width += measurer.measureText(layout.text(), pos, partEnd).width();
+            pos = partEnd;
+        }
+        return width;
     }
 }

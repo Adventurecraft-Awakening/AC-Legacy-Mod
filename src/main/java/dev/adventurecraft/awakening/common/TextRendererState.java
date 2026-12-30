@@ -37,6 +37,47 @@ public final class TextRendererState implements TextMeasurer {
         return ((ExTextRenderer) this.font).measureText(text, start, end, maxWidth, newLines);
     }
 
+    /** The width of text whose {@code §} codes are shown instead of applied, as in a {@link TextLayout}. */
+    public int measureLiteral(CharSequence text, int start, int end) {
+        validateCharSequence(text, start, end);
+        var font = (ExTextRenderer) this.font;
+        int[] widthLookup = font.getCharWidths();
+        int width = 0;
+        for (int i = start; i < end; i++) {
+            int ch = font.getCharIndex(text.charAt(i));
+            width += ch == -1 ? 0 : widthLookup[ch];
+        }
+        return width;
+    }
+
+    /** Finds the end of the chars from {@code start} that fit the width, measured like {@link #measureLiteral}. */
+    public int fitLiteral(CharSequence text, int start, int maxWidth) {
+        int width = 0;
+        for (int i = start; i < text.length(); i++) {
+            width += this.measureLiteral(text, i, i + 1);
+            if (width > maxWidth) {
+                return i;
+            }
+        }
+        return text.length();
+    }
+
+    /** Finds the start of the chars before {@code end} that fit the width, measured like {@link #measureLiteral}. */
+    public int fitLiteralBefore(CharSequence text, int end, int maxWidth) {
+        int width = 0;
+        for (int i = end; i > 0; i--) {
+            width += this.measureLiteral(text, i - 1, i);
+            if (width > maxWidth) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    public int measure(TextLayout layout) {
+        return this.measureLiteral(layout.text(), 0, layout.text().length());
+    }
+
     public void bindTexture() {
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.font.fontTexture);

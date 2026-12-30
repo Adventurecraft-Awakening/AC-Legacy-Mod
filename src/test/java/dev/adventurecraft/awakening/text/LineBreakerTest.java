@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.text;
 
 import dev.adventurecraft.awakening.common.TextRect;
 import dev.adventurecraft.awakening.dom.ArrayListNode;
+import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.dom.StyleRule;
@@ -59,9 +60,34 @@ class LineBreakerTest {
     }
 
     @Test
-    void breaksAtAnyChar() {
+    void breaksLongWordsAtAnyChar() {
         // a=2, b=3, c=1: "abca" is 8 wide.
         assertEquals(List.of("abca", "bc"), lines("abcabc", 8));
+        assertEquals(List.of("a", "abca", "bc"), lines("a abcabc", 8));
+    }
+
+    @Test
+    void breaksAtSpaces() {
+        // A space is 3 wide.
+        assertEquals(List.of("ab", "abc"), lines("ab abc", 10));
+        assertEquals(List.of("ab abc"), lines("ab abc", 14));
+        assertEquals(List.of("ab", "ca"), lines("ab ca", 5)); // The space is what doesn't fit.
+        assertEquals(List.of("ab"), lines("ab ", 5));
+        assertEquals(List.of("a ", "b"), lines("a  b", 9));
+        assertEquals(List.of("  a", "bc"), lines("  abc", 8)); // Not a line of only spaces.
+        assertEquals(List.of("ab", "cab"), lines("ab  cab", 6));
+        assertEquals(List.of("ab", "cd"), lines("ab \ncd", 5));
+        assertEquals(List.of("ab", "", "cd"), lines("ab \n\ncd", 5));
+        assertEquals(List.of("ab"), lines("ab \n", 5));
+    }
+
+    @Test
+    void breaksAtSpacesOfEarlierSpans() {
+        Node node = ListNode.of(
+            Node.text("ab a", StyleRule.of(Style.COLOR, 1)), Node.text("b", StyleRule.of(Style.COLOR, 2)),
+            Node.text("c ab", StyleRule.of(Style.COLOR, 3)));
+        List<TextLine> lines = LineBreaker.split(TextLayout.of(node, SCHEMA), MEASURER, 10);
+        assertEquals(List.of(new TextLine(0, 2, 5), new TextLine(3, 6, 6), new TextLine(7, 9, 5)), lines);
     }
 
     @Test
@@ -113,7 +139,7 @@ class LineBreakerTest {
     @Test
     void spansBreakWhereOneStringDidBefore() {
         var random = new Random(1);
-        String alphabet = "abc \n";
+        String alphabet = "abcd\n"; // It didn't break at spaces.
         for (int round = 0; round < 2000; round++) {
             var text = new StringBuilder();
             var node = new ArrayListNode();
