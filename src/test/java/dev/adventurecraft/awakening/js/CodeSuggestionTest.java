@@ -67,6 +67,28 @@ class CodeSuggestionTest {
         return CompletableFuture.supplyAsync(() -> CodeSite.locate(CodeTree.parse(source), cursor)).join();
     }
 
+    private List<CodeSuggestion> suggest(String text) {
+        CodeSite site = locate(text);
+        var inspector = new ScopeInspector(this.cx, this.chat);
+        var suggestions = CodeSuggestion.match(site, inspector.findMembers(site));
+        for (CodeSuggestion suggestion : suggestions) {
+            inspector.describe(suggestion.member()); // Must not run anything either.
+        }
+        return suggestions;
+    }
+
+    private List<String> names(String text) {
+        return this.suggest(text).stream().map(CodeSuggestion::getText).toList();
+    }
+
+    private String describe(String text) {
+        return this.describe(this.suggest(text).getFirst().member()).detail().getString();
+    }
+
+    private ScopeInspector.Description describe(ScopeInspector.Member member) {
+        return new ScopeInspector(this.cx, this.chat).describe(member);
+    }
+
     private String signatures(String text) {
         CodeSite.Call call = locate(text).call();
         if (call == null) {
@@ -74,6 +96,111 @@ class CodeSuggestionTest {
         }
         List<Signature> signatures = new ScopeInspector(this.cx, this.chat).findSignatures(call.callee());
         return call.argument() + " " + signatures;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "wo|", "x = wo|", "typeof wo|", "f(1, wo|)", "`x${wo|}`", "{ wo|", "wo|rld.spawn",
+        // After the head of a statement, and after a block.
+        "{ if (f()) wo|", "for (;;) wo|", "with (obj) wo|", "for (let x of wo|", "if (true) {} wo|",
+        "function g() {} wo|"
+    })
+    void suggestsNamesAnywhere(String text) {
+        assertEquals("world", this.names(text).getFirst());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "x = world.sp|", "world?.sp|", "world . sp|", "(world).sp|", "world.sp|awn('a')", "if (world.sp|) {}",
+        "function a() { world.sp|"
+    })
+    void suggestsMembersAnywhere(String text) {
+        assertEquals(List.of("spawn"), this.names(text));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // In text, comments and numbers.
+        "'wo|'", "'wo|", "`wo|", "// wo|", "/* wo|", "/wo|/", "5.|",
+        // Where no name can be, or it is a new or a whole one.
+        "f() wo|", "if (true) f() wo|", "arr[0] wo|", "x = {} wo|", "x = function() {} wo|", "x = () => {} wo|",
+        "a of wo|", "var wo|", "world|",
+        // Members of what isn't known, or what only running code would tell.
+        ".wo|", "nothing.|", "undefined.|", "missing.|", "f().|", "obj.trap.|", "proxy.|", "child.|", "world.file.|",
+        "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|"
+    })
+    void suggestsNothing(String text) {
+        assertEquals(List.of(), this.names(text));
+    }
+
+    @Test
+    void knowsWhatCallsReturn() {
+        assertEquals(List.of("health", "getHealth", "setHealth"), this.names("world.spawn('Pig', 1).hea|"));
+        assertEquals(List.of("health", "getHealth", "setHealth"), this.names("world.findAll(5)[0].hea|"));
+        assertEquals("push", this.names("world.findAll(5).pus|").getFirst());
+        assertEquals("subtract", this.names("world.spawn('Pig').position.subt|").getFirst());
+        assertEquals("toFixed", this.names("world.spawn('Pig').getHealth().toF|").getFirst());
+        assertEquals("substring", this.names("world.getPlayer().getName().subst|").getFirst());
+    }
+
+    @Test
+    void knowsLiteralsAndBuiltIns() {
+        assertEquals("push", this.names("arr.pus|").getFirst());
+        assertEquals("substring", this.names("'abc'.substri|").getFirst());
+        assertEquals("getFullYear", this.names("new Date().getFull|").getFirst());
+        assertEquals("test", this.names("/a+/g.tes|").getFirst());
+        assertEquals("Date", this.names("new Da|").getFirst());
+        assertEquals(List.of("first"), this.names("list[0].fi|"));
+        assertEquals(List.of("gamma"), this.names("obj['beta'].ga|"));
+    }
+
+    @Test
+    void knowsNamesOfChatAndOfTheLine() {
+        assertEquals("mine", this.names("mi|").getFirst());
+        assertEquals("x", this.names("this.mine.|").getFirst());
+        assertEquals("amount", this.names("function g(amount) { amo| }").getFirst());
+        assertEquals("abc", this.names("var abc = 1; ab|").getFirst());
+        assertFalse(this.names("foo.barbaz; barb|").contains("barbaz"));
+    }
+
+    @Test
+    void sortsTheBestFirst() {
+        assertEquals(List.of("alpha", "beta", "trap"), this.names("obj.|").subList(0, 3));
+        assertEquals("arr", this.names("ar|").getFirst());
+        assertTrue(this.names("obj.|").stream().noneMatch(name -> name.startsWith("__")));
+        assertTrue(this.names("obj.__|").contains("__defineGetter__"));
+        assertFalse(this.names("world.|").contains("wait"));
+    }
+
+    @Test
+    void replacesTheWholeWord() {
+        var range = this.suggest("f(world.sp|awn)").getFirst().getRange();
+        assertEquals(8, range.getStart());
+        assertEquals(13, range.getEnd());
+    }
+
+    @Test
+    void describesMembers() {
+        assertEquals("20", this.describe("world.player.healt|"));
+        assertEquals("\"Bob\"", this.describe("world.player.nam|"));
+        assertEquals("(String type): Entity (+1)", this.describe("world.spaw|"));
+        assertEquals("(double): Entity[]", this.describe("world.findA|"));
+        assertEquals("", this.describe("world.broke|"));
+        var function = this.describe(new ScopeInspector.Member("f", 1, this.global));
+        assertEquals("(first, second)", function.detail().getString());
+        assertEquals("[2]", this.describe("ar|"));
+        assertEquals("null", this.describe("nothin|"));
+        assertEquals("", this.describe("obj.tra|"));
+        assertEquals("{Object}", this.describe("obj.bet|"));
+        // Without an instance, the type.
+        assertEquals("int", this.describe("world.spawn('Pig').healt|"));
+        assertEquals("(): int", this.describe("world.spawn('Pig').getHealt|"));
+    }
+
+    @Test
+    void settersWithSeveralArgumentsMakeNoProperty() {
+        assertEquals(List.of("getBlockID", "setBlockID"), this.names("world.blockI|"));
+        assertEquals("false true", this.run(this.global, "('blockID' in world) + ' ' + ('title' in world)"));
     }
 
     private TextLayout result(String code) {
@@ -204,5 +331,13 @@ class CodeSuggestionTest {
     void findsTheOwner(String code, String owner) {
         CodeSite.Call call = locate(code + "|").call();
         assertEquals(owner, new ScopeInspector(this.cx, this.chat).findOwner(call.callee()).name());
+    }
+
+    @Test
+    void countsTheParametersOfBuiltIns() {
+        assertEquals("0 [(a0)]", this.signatures("'a'.at(|"));
+        assertEquals("1 [(a0, a1)]", this.signatures("Math.max(1, |"));
+        assertEquals("2 [(a0, a1)]", this.signatures("Math.max(1, 2, |")); // Takes any number, but Rhino says 2.
+        assertEquals("(a0)", this.describe("Math.ab|"));
     }
 }

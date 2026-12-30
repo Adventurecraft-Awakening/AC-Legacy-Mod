@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 @Environment(EnvType.CLIENT)
@@ -49,6 +50,7 @@ public class AC_EditBox extends GuiComponent {
     private int boxBackColor;
     private int boxBorderColor;
 
+    private Function<String, TextLayout> highlighter = AC_EditBox::colorCodes;
     /** The value as it was last drawn. */
     private TextLayout coloredValue;
 
@@ -56,7 +58,7 @@ public class AC_EditBox extends GuiComponent {
         this.rect = rect;
         this.maxLength = Integer.MAX_VALUE;
         this.value = new StringBuilder(value);
-        this.coloredValue = colorCodes(value);
+        this.coloredValue = this.highlighter.apply(value);
 
         this.resetTextColor();
         this.resetBoxColor();
@@ -88,9 +90,22 @@ public class AC_EditBox extends GuiComponent {
         this.onValueChanged();
     }
 
+    /** Replaces a part of the text, and puts the caret after it. */
+    public void replace(int start, int end, CharSequence text) {
+        this.setSelection(new EditSelection(start, end));
+        this.deleteSelection();
+        this.append(text);
+    }
+
     /** Colors text by its {@code §} codes, which stay in it to be edited. */
     public static TextLayout colorCodes(String text) {
         return LegacyFormatter.layout(Node.text(text), StyleSchema.DRAWN, true);
+    }
+
+    /** Colors the text whenever it changed. The layout must have the same text. */
+    public void setHighlighter(Function<String, TextLayout> highlighter) {
+        this.highlighter = highlighter;
+        this.version++; // To color the current text.
     }
 
     public void setRect(IntRect rect) {
@@ -288,7 +303,7 @@ public class AC_EditBox extends GuiComponent {
     public void render(Font font) {
         if (this.renderVersion != this.version) {
             this.renderVersion = this.version;
-            this.coloredValue = colorCodes(this.getValue());
+            this.coloredValue = this.highlighter.apply(this.getValue());
             this.onRenderVersionChange();
         }
 
@@ -348,13 +363,6 @@ public class AC_EditBox extends GuiComponent {
         int x = rect.x + 4;
         int y = rect.y + (rect.h - 8) / 2;
         return new IntPoint(x, y);
-    }
-
-    public IntRect getValueRenderRect(Font font) {
-        IntPoint point = this.getValueRenderPoint();
-        int width = ((ExTextRenderer) font).measureText(this.getValueSpan()).width();
-        int height = 8; // TODO: multiline?
-        return new IntRect(point.x, point.y, width, height);
     }
 
     public @Nullable EditSelection getSelection() {

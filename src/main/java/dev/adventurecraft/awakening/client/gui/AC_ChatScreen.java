@@ -1,40 +1,37 @@
 package dev.adventurecraft.awakening.client.gui;
 
-import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.suggestion.Suggestion;
-import com.mojang.brigadier.suggestion.Suggestions;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
-import dev.adventurecraft.awakening.common.ServerCommandSource;
-import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
-import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
-import dev.adventurecraft.awakening.js.CodeSuggestion;
 import dev.adventurecraft.awakening.layout.IntBorder;
+import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
-import dev.adventurecraft.awakening.util.DrawUtil;
-import dev.adventurecraft.awakening.util.StringUtil;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
-import java.text.DecimalFormat;
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
+import java.util.Locale;
+import java.util.Objects;
 
 @Environment(EnvType.CLIENT)
 public class AC_ChatScreen extends Screen {
+
+    private static final int BOX_HEIGHT = 16;
+    /** The hearts and the hotbar. */
+    private static final int BAR_HEIGHT = 32; // TODO: drive value from InGameHud
+    /** How far the box, and so the end of the messages, is above the bottom of the screen. */
+    public static final int TOP_OFFSET = BOX_HEIGHT + BAR_HEIGHT;
 
     private static final int HISTORY_LIMIT = 1000;
 
@@ -49,7 +46,7 @@ public class AC_ChatScreen extends Screen {
 
     protected AC_EditBox messageBox;
 
-    private @Nullable CompletableFuture<Suggestions> suggestionFuture;
+    private ChatSuggestions suggestions;
 
     public AC_ChatScreen(LocalPlayer player) {
         this.player = player;
@@ -106,14 +103,13 @@ public class AC_ChatScreen extends Screen {
     public @Override void init() {
         Keyboard.enableRepeatEvents(true);
 
-        int chatH = 16;
-        int barOffset = 32; // TODO: drive value from InGameHud
         var border = new IntBorder(2);
 
-        var rect = new IntRect(0, this.height - chatH - barOffset, this.width, chatH).shrink(border);
+        var rect = new IntRect(0, this.height - TOP_OFFSET, this.width, BOX_HEIGHT).shrink(border);
         if (this.messageBox == null) {
             this.messageBox = new AC_EditBox(rect, "");
             this.messageBox.setActive(true);
+            this.suggestions = new ChatSuggestions(this.player, this.messageBox);
 
             this.messageBox.setBoxBackColor(Rgba.withAlpha(this.messageBox.getBoxBackColor(), 100));
             this.messageBox.setBoxBorderColor(Rgba.withAlpha(this.messageBox.getBoxBorderColor(), 100));
@@ -125,6 +121,7 @@ public class AC_ChatScreen extends Screen {
 
     public @Override void removed() {
         Keyboard.enableRepeatEvents(false);
+        this.suggestions.close();
     }
 
     public @Override void tick() {
@@ -133,6 +130,7 @@ public class AC_ChatScreen extends Screen {
     }
 
     protected void submitMessage() {
+        this.suggestions.close();
         String text = this.messageBox.getValue().trim();
         try {
             this.history.add(text);
@@ -156,45 +154,53 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (eventKey == Keyboard.KEY_ESCAPE) {
-            this.minecraft.setScreen(null);
+            if (this.suggestions.isOpen()) {
+                this.suggestions.close();
+            }
+            else {
+                this.leave();
+            }
         }
         else if (eventKey == Keyboard.KEY_RETURN) {
             this.minecraft.setScreen(null);
             this.submitMessage();
         }
         else if (eventKey == Keyboard.KEY_TAB) {
-
+            this.suggestions.tab(Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT));
+        }
+        else if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
+            boolean isUp = eventKey == Keyboard.KEY_UP;
+            if (this.suggestions.isOpen()) {
+                this.suggestions.moveSelection(isUp ? -1 : 1);
+            }
+            else {
+                this.recallLine(isUp ? this.history.older(this.messageBox.getValue()) : this.history.newer());
+            }
         }
         else {
-            if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
-                String line = eventKey == Keyboard.KEY_UP
-                    ? this.history.older(this.messageBox.getValue())
-                    : this.history.newer();
-                if (line == null) {
-                    return;
-                }
-                // Appending to the emptied box leaves the caret at the end.
-                this.messageBox.setValue("");
-                this.messageBox.append(line);
-            }
-            else {
-                this.messageBox.charTyped(eventCharacter, eventKey);
-            }
+            int version = this.messageBox.getVersion();
+            EditSelection selection = this.messageBox.getSelection();
+            this.messageBox.charTyped(eventCharacter, eventKey);
 
-            var message = this.messageBox.getValueSpan();
-            String cmdPrompt = ServerCommandSource.COMMAND_PROMPT;
-            if (StringUtil.startsWith(message, cmdPrompt)) {
-                var exPlayer = (ExAbstractClientPlayerEntity) this.player;
-                var dispatcher = exPlayer.getCommandDispatcher();
+            if (this.messageBox.getVersion() != version) {
+                this.suggestions.update(ChatSuggestions.Mode.TYPED);
+            }
+            else if (!Objects.equals(this.messageBox.getSelection(), selection)) {
+                this.suggestions.update(ChatSuggestions.Mode.HINT_ONLY);
+            }
+        }
+    }
 
-                var reader = new StringReader(message.subSequence(cmdPrompt.length(), message.length()).toString());
-                var parsed = dispatcher.parse(reader, exPlayer.createCommandSource());
-                int cursor = Math.max(0, this.messageBox.getSelectionOrFull().end() - cmdPrompt.length());
-                this.suggestionFuture = dispatcher.getCompletionSuggestions(parsed, cursor);
-            }
-            else {
-                this.suggestionFuture = null;
-            }
+    /** What Escape does, if it has no list to close. */
+    protected void leave() {
+        this.minecraft.setScreen(null);
+    }
+
+    private void recallLine(@Nullable String line) {
+        if (line != null) {
+            this.messageBox.replace(0, this.messageBox.getLength(), line);
+            // Without the list, so that Up and Down go on through the history.
+            this.suggestions.close();
         }
     }
 
@@ -211,57 +217,32 @@ public class AC_ChatScreen extends Screen {
         */
         this.messageBox.render(this.font);
 
-        if (this.suggestionFuture != null && this.suggestionFuture.isDone()) {
-            Suggestions suggestions = this.suggestionFuture.join();
-            if (suggestions.isEmpty()) {
-
-            }
-            else {
-                List<Suggestion> list = suggestions.getList();
-
-                IntRect rect = this.messageBox.getValueRenderRect(this.font);
-
-                var ts = Tesselator.instance;
-                var state = ((ExTextRenderer) font).createState();
-
-                var bgRect = rect.expand(new IntBorder(0, 100, list.size() * 10 + 2, -12));
-
-                DrawUtil.beginFill(ts);
-                DrawUtil.fillRect(ts, bgRect.expand(new IntBorder(1)).asFloat(), Rgba.withAlpha(Rgba.BLACK, 236));
-                DrawUtil.endFill(ts);
-
-                state.setColor(Rgba.fromRgb8(0xe0, 0xe0, 0xe0));
-                state.setShadowToColor();
-
-                var df = new DecimalFormat();
-                df.setMinimumFractionDigits(1);
-                df.setMaximumFractionDigits(3);
-
-                state.begin(ts);
-                for (int i = 0; i < list.size(); i++) {
-                    Suggestion sugg = list.get(list.size() - i - 1);
-                    int ty = rect.top() - i * 10 - 12;
-                    state.drawText(sugg.getText(), rect.x, ty);
-
-                    if (sugg instanceof CodeSuggestion codeSugg) {
-                        state.drawText(codeSugg.value().getString(), bgRect.right() + 2, ty);
-
-                        // TODO: render score in some kind of dev/debug mode?
-                        // state.drawText(df.format(codeSugg.getScore()), bgRect.right() + 2, ty);
-                    }
-                }
-                state.end();
-            }
-        }
+        this.suggestions.render(this.font, this.width, new IntPoint(mouseX, mouseY));
 
         super.render(mouseX, mouseY, a);
     }
 
+    public @Override void mouseEvent() {
+        int wheel = Mouse.getEventDWheel();
+        if (wheel != 0) {
+            int x = Mouse.getEventX() * this.width / this.minecraft.width;
+            int y = this.height - Mouse.getEventY() * this.height / this.minecraft.height - 1;
+            if (this.suggestions.scroll(new IntPoint(x, y), -Integer.signum(wheel))) {
+                return;
+            }
+        }
+        super.mouseEvent();
+    }
+
     protected @Override void mouseClicked(int mouseX, int mouseY, int button) {
         if (button == 0) {
+            if (this.suggestions.click(new IntPoint(mouseX, mouseY))) {
+                return;
+            }
             String name = this.minecraft.gui.selectedName;
             if (name != null) {
                 this.messageBox.append(name);
+                this.suggestions.update(ChatSuggestions.Mode.HINT_ONLY);
                 return;
             }
         }

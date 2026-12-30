@@ -23,10 +23,7 @@ public class AC_InBedChatScreen extends AC_ChatScreen {
     }
 
     protected @Override void keyPressed(char eventCharacter, int eventKey) {
-        if (eventKey == 1) {
-            this.sendWakeUp();
-        }
-        else if (eventKey == 28) {
+        if (eventKey == 28) {
             this.submitMessage();
 
             // Start over like a newly opened chat, since this one stays open.
@@ -36,6 +33,10 @@ public class AC_InBedChatScreen extends AC_ChatScreen {
         else {
             super.keyPressed(eventCharacter, eventKey);
         }
+    }
+
+    protected @Override void leave() {
+        this.sendWakeUp();
     }
 
     protected @Override void buttonClicked(Button button) {
