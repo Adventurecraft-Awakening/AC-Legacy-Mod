@@ -16,3 +16,4 @@ pluginManagement {
 }
 
 include "hostname-resolver"
+include "game-checks"

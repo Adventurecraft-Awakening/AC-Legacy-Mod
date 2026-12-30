@@ -1,0 +1,336 @@
+package dev.adventurecraft.awakening.checks;
+
+import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.suggestion.Suggestion;
+import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.ScreenshotSaver;
+import dev.adventurecraft.awakening.client.gui.AC_ChatScreen;
+import dev.adventurecraft.awakening.client.gui.EditSelection;
+import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
+import dev.adventurecraft.awakening.common.AC_ChatMessage;
+import dev.adventurecraft.awakening.common.AC_DebugMode;
+import dev.adventurecraft.awakening.common.AC_MapInfo;
+import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
+import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.js.ScopeInspector;
+import dev.adventurecraft.awakening.layout.IntPoint;
+import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.LineBreaker;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.Tesselator;
+import org.lwjgl.input.Keyboard;
+
+import java.util.*;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.stream.IntStream;
+
+/**
+ * Checks chat in the running game: its keys, {@code /eval} and the suggestions. Logs "chatcheck:" lines, takes
+ * screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
+ */
+public final class ChatCheck {
+    private static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
+    private static final List<IntPredicate> steps = new ArrayList<>();
+    private static Minecraft mc;
+    private static int index, frames, ticks, fails, passes, count;
+
+    private static void log(String s, Object... a) { ACMod.LOGGER.info("chatcheck: " + s.formatted(a)); }
+    private static void expect(boolean ok, String what, Object seen) {
+        if (ok) passes++; else fails++;
+        log("%s %s | saw: %s", ok ? "PASS" : "FAIL", what, seen);
+    }
+    private static void once(Runnable r) { steps.add(i -> { r.run(); return true; }); }
+    /** Waits until the last change is on the screen. */
+    private static void drawn() { steps.add(i -> i >= 1); }
+    /** Only for what the game itself does in ticks, since they are much slower than frames. */
+    private static void waitTicks(int n) { steps.add(i -> ticks >= n); }
+    /** Waits until the suggestions and the result for the text are there and drawn. */
+    private static void settle() {
+        drawn(); // Drawing is what asks for the result.
+        steps.add(i -> !(mc.screen instanceof AC_ChatScreen) ||
+            !(Boolean) get(CS, suggestions(), "isPending") && !(Boolean) get(CS, suggestions(), "isResultPending"));
+        drawn();
+    }
+
+    public static void tick() { ticks++; }
+
+    /** Runs the steps between frames. Each gets the number of frames that it has waited for. */
+    public static void afterRender(Minecraft minecraft) {
+        mc = minecraft;
+        if (steps.isEmpty()) addSteps();
+        if (index >= steps.size()) return;
+        try {
+            // As many steps as don't have to wait.
+            while (index < steps.size() && steps.get(index).test(frames++)) { index++; frames = ticks = 0; }
+            if (ticks > 1200) throw new IllegalStateException("step timed out");
+        }
+        catch (Throwable ex) {
+            // Later steps build on this one, so stop here.
+            fails++;
+            ACMod.LOGGER.error("chatcheck: FAIL step {} threw, the rest did not run", index, ex);
+            index = steps.size();
+        }
+        if (index >= steps.size()) { log("done, %d passed, %d failed", passes, fails); mc.stop(); }
+    }
+
+    // Reflection into protected members, so that the real screens handle the input.
+
+    private static Object get(Class<?> c, Object o, String name) {
+        try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); }
+        catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+    }
+    private static Object call(Class<?> c, Object o, String name, Class<?>[] types, Object... args) {
+        try { var m = c.getDeclaredMethod(name, types); m.setAccessible(true); return m.invoke(o, args); }
+        catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+    }
+    private static void key(char c, int key) {
+        call(Screen.class, mc.screen, "keyPressed", new Class<?>[] {char.class, int.class}, c, key);
+    }
+    private static void press(int id) {
+        for (Object o : mc.screen.buttons) {
+            if (o instanceof Button b && b.id == id) {
+                call(Screen.class, mc.screen, "buttonClicked", new Class<?>[] {Button.class}, b);
+                return;
+            }
+        }
+        throw new IllegalStateException("no button " + id + " in " + mc.screen);
+    }
+    private static String box() { return ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).getValue(); }
+
+    @SuppressWarnings("unchecked")
+    private static ArrayDeque<AC_ChatMessage> messages() {
+        return (ArrayDeque<AC_ChatMessage>) get(mc.gui.getClass(), mc.gui, "chatMessages");
+    }
+    private static String lastMessage() {
+        var all = messages();
+        return all.isEmpty() ? "" : all.getFirst().content.getString();
+    }
+
+    // Chat.
+
+    private static void openChat() { once(() -> mc.setScreen(new AC_ChatScreen(mc.player))); }
+    /** Whether the box takes keys. The real mouse and keyboard can prevent it, such as when switching to another app. */
+    private static boolean takesKeys(int waited) {
+        var box = (AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox");
+        var held = IntStream.of(Keyboard.KEY_LCONTROL, Keyboard.KEY_RCONTROL, Keyboard.KEY_LMETA, Keyboard.KEY_RMETA)
+            .filter(Keyboard::isKeyDown).mapToObj(Keyboard::getKeyName).toList();
+        boolean isBlocked = !box.isActive() || !held.isEmpty();
+        if (isBlocked && waited == 1) log("waiting to type, focused: %s, held: %s", box.isActive(), held);
+        return !isBlocked && box.getTickCount() >= 1;
+    }
+    private static void type(String line) {
+        steps.add(ChatCheck::takesKeys);
+        once(() -> {
+            for (char c : line.toCharArray()) key(c, Keyboard.KEY_NONE);
+            if (!box().equals(line)) throw new IllegalStateException("typed " + line + ", box has " + box());
+        });
+    }
+    private static void enter() { once(() -> key('\r', Keyboard.KEY_RETURN)); }
+    private static void send(String line) { openChat(); type(line); enter(); }
+    private static void message(String what, String part) {
+        // It may come a few ticks later.
+        steps.add(i -> {
+            boolean isThere = lastMessage().contains(part);
+            if (!isThere && ticks < 20) return false;
+            expect(isThere, what + ": message has \"" + part + "\"", lastMessage());
+            return true;
+        });
+    }
+
+    // Menus.
+
+    private static void title() { steps.add(i -> mc.level == null && mc.screen instanceof TitleScreen && i > 10); }
+    private static void inWorld(String save) {
+        steps.add(i -> mc.level != null && mc.player != null && i > 10);
+        once(() -> log("== in %s, save folder %s", save, ((ExWorld) mc.level).getSaveDir()));
+    }
+    private static void quit() { once(() -> { mc.setLevel(null); mc.setScreen(new TitleScreen()); }); }
+    private static void pickMap() {
+        steps.add(i -> mc.screen instanceof AC_GuiMapSelect && i > 4);
+        once(() -> {
+            var list = get(AC_GuiMapSelect.class, mc.screen, "listWidget");
+            var maps = (List<?>) get(list.getClass(), list, "maps");
+            for (int i = 0; i < maps.size(); i++) {
+                if (((AC_MapInfo) maps.get(i)).name.equals(MAP)) {
+                    call(list.getClass(), list, "entryClicked", new Class<?>[] {int.class, int.class, boolean.class}, i, 0, false);
+                    press(6);
+                    return;
+                }
+            }
+            throw new IllegalStateException("map not found");
+        });
+    }
+    private static void newSave(String want) {
+        title(); once(() -> press(6)); pickMap(); inWorld("new save");
+        once(() -> {
+            String name = ((ExWorld) mc.level).getSaveDir().getName();
+            expect(name.equals(want), "new save gets the name " + want, name);
+        });
+    }
+    // Suggestions, through the private parts of the chat screen.
+
+    private static final Class<?> CS; static { try { CS = Class.forName("dev.adventurecraft.awakening.client.gui.ChatSuggestions"); } catch (ClassNotFoundException ex) { throw new RuntimeException(ex); } }
+    private static Object suggestions() { return get(AC_ChatScreen.class, mc.screen, "suggestions"); }
+    private static SuggestionPopup popup() {
+        return (SuggestionPopup) get(CS, suggestions(), "popup");
+    }
+    private static String picked() { var s = popup().getSelected(); return s == null ? "" : s.getText(); }
+    private static int listed() { return ((List<?>) get(popup().getClass(), popup(), "items")).size(); }
+    private static String hint() {
+        var hint = (ScopeInspector.Hint) get(CS, suggestions(), "hint");
+        return hint == null ? null : hint.text().text();
+    }
+    private static String shownResult() {
+        var text = (TextLayout) get(CS, suggestions(), "result");
+        return text == null ? null : text.text();
+    }
+    private static void result(String line, String want) {
+        put(line);
+        once(() -> expect(Objects.equals(want, shownResult()), "\"" + line + "\" shows " + want, shownResult()));
+    }
+    private static void tap(int key) { once(() -> key((char) 0, key)); settle(); }
+    private static void clear() { once(() -> { ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue(""); call(CS, suggestions(), "close", new Class<?>[0]); }); }
+    private static void pick(String line, String want) {
+        clear(); type(line); settle();
+        once(() -> expect(want.equals(picked()), "\"" + line + "\" suggests \"" + want + "\"", picked() + " of " + listed()));
+    }
+    private static void more(String text) { once(() -> { for (char c : text.toCharArray()) key(c, Keyboard.KEY_NONE); }); }
+    /** Of the last drawn frame, so what was changed since needs {@link #drawn} first. It is saved in the background. */
+    private static void shot(String what) {
+        once(() -> ScreenshotSaver.grab(Minecraft.getWorkingDirectory().toPath(), mc.width, mc.height)
+            .whenComplete((path, ex) -> log("shot of %s: %s %s", what, path, ex)));
+    }
+
+    private static final IntPoint IN_LIST() {
+        var r = (IntRect) get(popup().getClass(), popup(), "bounds");
+        return new IntPoint(r.x + 5, r.y + 25); // the third row
+    }
+    private static boolean mouse(String what, Object... args) {
+        var types = Arrays.stream(args).map(a -> a instanceof Integer ? int.class : a.getClass()).toArray(Class<?>[]::new);
+        return (Boolean) call(CS, suggestions(), what, types, args);
+    }
+    private static void boxIs(String want, String what) { once(() -> expect(want.equals(box()), what, box())); }
+    private static void put(String line) { clear(); type(line); settle(); }
+    private static String[] name = new String[3];
+
+    private static int colors(String line) {
+        return ((TextLayout) call(CS, suggestions(), "highlight", new Class<?>[] {String.class}, line)).spanCount();
+    }
+    /** Through the event queue of the keyboard, so that the game itself decides what the key does. */
+    private static void pressKey(IntSupplier key, boolean opens, String what) {
+        once(() -> mc.setScreen(null));
+        once(() -> {
+            Object keyboard = get(Keyboard.class, null, "implementation");
+            var types = new Class<?>[] {int.class, byte.class, int.class, long.class, boolean.class};
+            for (byte down = 1; down >= 0; down--) {
+                call(keyboard.getClass(), keyboard, "putKeyboardEvent", types, key.getAsInt(), down, 0, System.nanoTime(), false);
+            }
+        });
+        waitTicks(2);
+        once(() -> expect(opens ? mc.screen instanceof AC_ChatScreen && box().isEmpty() : mc.screen == null, what + (opens ? " opens chat" : " does nothing"), mc.screen));
+    }
+
+    private static void addSteps() {
+        newSave(SAVE);
+        send("/eval 1 + 2"); message("/eval", "(JS) 3");
+        once(() -> expect(!AC_DebugMode.active, "debug mode is off", ""));
+        pressKey(() -> mc.options.keyChat.key, false, "T with debug mode off");
+        once(() -> AC_DebugMode.active = true);
+        pressKey(() -> mc.options.keyChat.key, true, "T in debug mode");
+        pressKey(() -> Keyboard.KEY_F10, true, "F10 in debug mode");
+        once(() -> AC_DebugMode.active = false);
+        pressKey(() -> Keyboard.KEY_F10, true, "F10 with debug mode off"); type("4 + 5"); enter();
+        once(() -> expect(lastMessage().equals("<" + mc.player.name + "> 4 + 5"), "plain text is a message", lastMessage()));
+        send("var leaked = 1"); send("/eval typeof leaked"); message("plain text runs nothing", "(JS) \"undefined\"");
+        send("/eval ({name: 'Bob', age: 5, tags: ['a', true, null], deep: {pos: [1.5, -2]}, 'odd key': undefined})");
+        message("an object", "{name: \"Bob\", age: 5, tags: [\"a\", true, null], deep: {pos: [1.5, -2]}, \"odd key\": undefined}");
+        send("/eval world"); message("a Java object", "(JS) World");
+        send("/eval (function add(a, b) { return a + 'x' + b; })"); message("a function", "return a + 'x' + b;");
+        once(() -> count = messages().size());
+        send("/eval nope.x"); message("an error", "(JS) ReferenceError: \"nope\" is not defined");
+        send("/eval 1 +"); message("a syntax error", "(JS) Unexpected end of file");
+        send("/eval ({*"); message("code that Rhino fails on", "(JS) java.lang.IllegalArgumentException");
+        once(() -> expect(messages().size() == count + 3, "one message for each error", messages().size() - count));
+        send("/eval function inner() { late.x; } function outer() { time.sleep(0.05); inner(); } outer()");
+        message("an error after sleeping", "(JS) ReferenceError: \"late\" is not defined");
+        send("/eval time.sleep(0.05); time.sleep(0.05); 'awake'"); message("a result after sleeping twice", "(JS) \"awake\"");
+        once(() -> expect(messages().size() == count + 5, "also one message for each that sleeps", messages().size() - count));
+        send("/eval setTimeout(function() { timed.x; }, 50); 'set'"); message("a result before a timer", "(JS) \"set\"");
+        message("an error of a timer", "(JS) ReferenceError: \"timed\" is not defined");
+        send("/eval var got = 0; Promise.resolve(7).then(function(v) { got = v; }); 'sent'"); message("a result before its promise", "(JS) \"sent\"");
+        send("/eval got"); message("the callback of a promise ran", "(JS) 7");
+        send("/eval Promise.reject(new TypeError('lost')); 1"); message("an error in a promise", "(JS) Uncaught (in promise) TypeError: lost");
+        drawn(); shot("results");
+        send("/eval var mine = {deep: 1}"); send("/eval mine.deep"); message("/eval keeps variables", "(JS) 1");
+        once(() -> {
+            var font = (ExTextRenderer) mc.font;
+            var layout = TextLayout.of(Node.text("hello world\nfoo"), StyleSchema.DRAWN);
+            var lines = LineBreaker.split(layout, font, font.measureText("hello world").width());
+            expect(lines.size() == 2, "a line that just fits before a line break stays whole", lines);
+        });
+        openChat();
+        put("world.sp"); once(() -> expect(listed() == 0, "plain text opens no list", listed()));
+        tap(Keyboard.KEY_TAB); once(() -> expect(listed() == 0, "nor does Tab", listed())); boxIs("world.sp", "and Tab types nothing");
+        put("world.rayTraceBlocks("); once(() -> expect(hint() == null, "plain text has no hint", hint()));
+        put("var x = 'a'"); once(() -> expect(colors("var x = 'a'") == 1 && colors("/eval var x = 'a'") > 1, "only /eval has colors", colors("/eval var x = 'a'")));
+        put("world.ra"); tap(Keyboard.KEY_UP); boxIs("/eval mine.deep", "Up is history in plain text");
+        tap(Keyboard.KEY_UP); boxIs("/eval var mine = {deep: 1}", "Up again"); tap(Keyboard.KEY_DOWN); tap(Keyboard.KEY_DOWN); boxIs("world.ra", "Down to the draft");
+        // /eval
+        put("/eval world.r"); once(() -> { name[0] = picked(); expect(listed() > 2, "/eval opens the list", picked() + " of " + listed()); }); shot("eval");
+        tap(Keyboard.KEY_TAB); once(() -> expect(box().equals("/eval world." + name[0]) && listed() > 2, "Tab accepts and keeps the list", box()));
+        tap(Keyboard.KEY_TAB); once(() -> { name[1] = picked(); expect(!name[1].equals(name[0]) && box().equals("/eval world." + name[1]), "Tab takes the next", box()); });
+        tap(Keyboard.KEY_UP); once(() -> expect(picked().equals(name[0]) && box().equals("/eval world." + name[1]), "Up selects without typing", picked() + ", " + box()));
+        tap(Keyboard.KEY_TAB); boxIs2(0, "Tab then accepts that one");
+        tap(Keyboard.KEY_ESCAPE); once(() -> expect(listed() == 0 && mc.screen != null, "Escape hides the list", listed()));
+        put("/eval 'a' + world.spawnEntity('Pig', 1, 100, 1).entityI"); once(() -> expect(picked().equals("entityID"), "after a call", picked()));
+        put("/eval f(mi"); once(() -> expect(picked().equals("mine"), "variables", picked()));
+        put("/eval world.rayTraceBlocks("); once(() -> expect(hint() != null && hint().contains("pointA"), "hint", hint())); shot("eval hint");
+        put("/eval 'a'.at("); once(() -> expect("String.at(a0)".equals(hint()), "hint of a built-in", hint())); shot("built-in hint");
+        // The result while typing.
+        result("/eval 2 * 2", "4"); shot("result");
+        result("/eval 'a'.at(1)", null); result("/eval mine.deep = 5", null); result("2 * 2", null);
+        result("/eval mine.deep", "1"); result("/eval player.entityID >= 0", "true");
+        put("/eval mine.de"); tap(Keyboard.KEY_TAB); once(() -> expect("1".equals(shownResult()), "Tab updates the result", box()));
+        put("/eval [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].join(' and so on and on and on ')"); shot("long result");
+        put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(6, 20))); drawn(); shot("selection");
+        // Codes are shown, and measured as they are drawn.
+        for (String line : List.of("/eval 1*§§§§1111§§aa§§", "a§cred§rb§§")) {
+            put(line); once(() -> {
+                var state = ((ExTextRenderer) mc.font).createState();
+                var colored = (TextLayout) call(CS, suggestions(), "highlight", new Class<?>[] {String.class}, line);
+                state.begin(Tesselator.instance); int drawn = state.drawText(colored, 0, 0, -1).width(); state.end();
+                expect(drawn == state.measure(colored) && drawn > state.measureText(line).width(), "\"" + line + "\" is as wide as it is drawn", drawn + " and " + state.measure(colored));
+                call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(line.length() - 2));
+            }); drawn(); shot("codes");
+        }
+        once(() -> { var seen = (TextLayout) get(AC_EditBox.class, new AC_EditBox(IntRect.zero, "a§cred"), "coloredValue"); expect(seen.spanCount() == 2, "a new box has the colors of codes", seen); });
+        // The mouse, in a long list.
+        put("/eval player."); shot("long list");
+        once(() -> { name[0] = picked(); expect(mouse("scroll", IN_LIST(), 5) && picked().equals(name[0]), "the wheel scrolls, not selects", get(popup().getClass(), popup(), "scroll")); });
+        drawn(); shot("scrolled"); once(() -> { expect(mouse("click", IN_LIST()), "click", ""); expect(!picked().equals(name[0]) && box().equals("/eval player." + picked()), "a click accepts", box()); });
+        put("/eval player."); once(() -> {
+            var last = IN_LIST().add(new IntPoint(0, 50));
+            popup().open(List.of(new Suggestion(StringRange.at(0), "only")), s -> new SuggestionPopup.Row(TextLayout.of(Node.text(s.getText()), StyleSchema.DRAWN), TextLayout.of(Node.EMPTY, StyleSchema.DRAWN)));
+            expect(!mouse("click", last) && picked().equals("only"), "a click on a row that is gone does nothing", picked());
+        });
+        put("/eval wo"); steps.add(ChatCheck::takesKeys); once(() -> { key('r', Keyboard.KEY_NONE); boolean isOver = mouse("click", IN_LIST().add(new IntPoint(0, -20))); expect(isOver && box().equals("/eval wor"), "a click right after typing doesn't use the old list", box()); });
+        put("/eval player."); tap(Keyboard.KEY_TAB); once(() -> { popup().selectAt(IN_LIST()); name[0] = picked(); });
+        tap(Keyboard.KEY_TAB); once(() -> expect(box().equals("/eval player." + name[0]), "Tab takes the row under the mouse", box() + ", not " + name[0]));
+        put("/eval player."); tap(Keyboard.KEY_UP); once(() -> expect((Integer) get(popup().getClass(), popup(), "scroll") > 100, "Up wraps to the end", picked()));  shot("wrapped");
+        put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
+        put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
+        put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
+        openChat(); put("world."); tap(Keyboard.KEY_ESCAPE); once(() -> expect(mc.screen == null, "once for plain text", mc.screen));
+        quit(); title();
+    }
+    private static void boxIs2(int i, String what) { once(() -> expect(box().equals("/eval world." + name[i]), what, box())); }
+}

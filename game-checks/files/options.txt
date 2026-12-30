@@ -1,0 +1,2 @@
+viewDistance:8
+guiScale:2
