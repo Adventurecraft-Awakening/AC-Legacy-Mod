@@ -41,6 +41,7 @@ class JsTokenTest {
     void tellsRegularExpressionsFromDivisions() {
         assertEquals("K:if P:( R:/a\\/[/]b/g P:. N:test P:( N:x P:) P:)", scan("if (/a\\/[/]b/g.test(x))"));
         assertEquals("N:a P:/ N:b P:/ N:c", scan("a / b / c"));
+        assertEquals("N:a P:++ P:/ N:b P:/ N:c", scan("a++ / b / c"));
         assertEquals("N:a P:/= N:2 P:; N:b P:= R:/=x/", scan("a /= 2; b = /=x/"));
     }
 

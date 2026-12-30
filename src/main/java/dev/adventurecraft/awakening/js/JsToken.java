@@ -58,13 +58,12 @@ public record JsToken(Kind kind, int type, int start, int end) {
                 case Token.THIS, Token.SUPER, Token.NULL, Token.UNDEFINED, Token.TRUE, Token.FALSE -> true;
                 default -> false;
             };
-            case PUNCTUATION -> last.isCloser();
+            case PUNCTUATION -> switch (last.type) {
+                case Token.RP, Token.RB, Token.RC -> true;
+                case Token.INC, Token.DEC -> endsValue(tokens.subList(0, index)); // "a++", but not "++a".
+                default -> false;
+            };
             case COMMENT, ERROR -> false;
         };
-    }
-
-    private boolean isCloser() {
-        return this.kind == Kind.PUNCTUATION &&
-            (this.type == Token.RP || this.type == Token.RB || this.type == Token.RC);
     }
 }
