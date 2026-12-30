@@ -8,6 +8,7 @@ import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Token;
 import org.mozilla.javascript.ast.*;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -20,8 +21,13 @@ import java.util.stream.Stream;
  * {@link ErrorNode}. Nothing changes it, so any thread may use it.
  *
  * @param openText where a string, template or regular expression starts that isn't closed, or the end of the script
+ * @param mistakes what is wrong in the script, without what is only unfinished
  */
-public record CodeTree(String source, AstRoot root, int openText) {
+public record CodeTree(String source, AstRoot root, int openText, List<Mistake> mistakes) {
+
+    /** An error of the parser, and the text that it is about. */
+    public record Mistake(String message, int start, int end) {
+    }
 
     /** The errors for text that isn't closed. */
     private static final Set<String> OPEN_TEXT_ERRORS = Stream
@@ -46,11 +52,12 @@ public record CodeTree(String source, AstRoot root, int openText) {
                 }
                 return true;
             });
-            return new CodeTree(source, root, findOpenText(source, errors.getErrors()));
+            int openText = findOpenText(source, errors.getErrors());
+            return new CodeTree(source, root, openText, findMistakes(source, openText, errors.getErrors()));
         }
         catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
             // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
-            return new CodeTree(source, new AstRoot(), source.length());
+            return new CodeTree(source, new AstRoot(), source.length(), List.of());
         }
     }
 
@@ -62,6 +69,30 @@ public record CodeTree(String source, AstRoot root, int openText) {
             }
         }
         return source.length();
+    }
+
+    private static List<Mistake> findMistakes(String source, int openText, List<ParseProblem> errors) {
+        int sourceEnd = Math.min(source.stripTrailing().length(), openText);
+        var mistakes = new ArrayList<Mistake>();
+        for (ParseProblem error : errors) {
+            int start = error.getFileOffset();
+            // At the end, something is still missing, as in "f(1, 2".
+            if (start < 0 || start >= sourceEnd || error.getType() != ParseProblem.Type.Error) {
+                continue;
+            }
+            int end = start + 1;
+            if (Character.isJavaIdentifierPart(source.charAt(start))) {
+                // The parser's own end is one char off for some words.
+                while (end < sourceEnd && Character.isJavaIdentifierPart(source.charAt(end))) {
+                    end++;
+                }
+            }
+            else {
+                end = Math.clamp(start + error.getLength(), end, sourceEnd);
+            }
+            mistakes.add(new Mistake(error.getMessage(), start, end));
+        }
+        return mistakes;
     }
 
     /**

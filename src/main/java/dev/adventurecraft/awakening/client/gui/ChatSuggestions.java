@@ -81,6 +81,10 @@ final class ChatSuggestions {
 
     /** The code that was parsed last. */
     private @Nullable CodeTree tree;
+    /** Where the code starts in the text that was colored last, or -1 if it has none. */
+    private int codeStart = -1;
+    /** What is wrong in that code, or null if nothing is. */
+    private @Nullable TextLayout mistake;
 
     private final CallHint hint = new CallHint();
     private int offset;
@@ -166,14 +170,21 @@ final class ChatSuggestions {
 
     private TextLayout highlight(String text) {
         int start = this.findCode(text);
+        this.codeStart = start;
+        this.mistake = null;
         if (start < 0) {
             return AC_EditBox.colorCodes(text);
         }
         // At once and not in the background, so that the colors never belong to an earlier text.
         var out = new LayoutFormatter(StyleSchema.DRAWN);
         out.write(text.substring(0, start));
+        CodeTree code = this.parseCode(text.substring(start));
+        if (!code.mistakes().isEmpty()) {
+            // The others are often only there because of the first.
+            this.mistake = layout(Node.text(code.mistakes().getFirst().message()));
+        }
         try {
-            CodeHighlighter.highlight(this.parseCode(text.substring(start)), this.createInspector()::isFromGame, out);
+            CodeHighlighter.highlight(code, this.createInspector()::isFromGame, out);
         }
         catch (StackOverflowError ex) {
             return layout(Node.text(text)); // Rhino visits nested code recursively, such as a sum of 100,000 numbers.
@@ -435,9 +446,15 @@ final class ChatSuggestions {
             this.updateResult();
         }
         int maxWidth = screenWidth - this.box.getValueRenderPoint().x - 4;
+        if (this.mistake != null) {
+            this.renderLines(font, this.tree.mistakes());
+        }
+        int rowBottom = this.box.getRect().bot() + 1 + ROW_HEIGHT;
         if (this.result != null) {
-            int bottom = this.box.getRect().bot() + 1 + ROW_HEIGHT;
-            this.renderRow(font, this.result, bottom, maxWidth, SuggestionPopup.DETAIL_COLOR);
+            this.renderRow(font, this.result, rowBottom, maxWidth, SuggestionPopup.DETAIL_COLOR);
+        }
+        else if (this.mistake != null) { // Code with a mistake has no result.
+            this.renderRow(font, this.mistake, rowBottom, maxWidth, CodeColors.ERROR);
         }
 
         int bottom = this.box.getRect().top() - 2;
@@ -454,6 +471,23 @@ final class ChatSuggestions {
             this.popup.render(font, x, bottom, screenWidth, mouse);
             this.renderRest(font, text, start);
         }
+    }
+
+    /** Draws a line under each mistake in the code. */
+    private void renderLines(Font font, List<CodeTree.Mistake> mistakes) {
+        CharSequence text = this.box.getValueSpan();
+        IntPoint point = this.box.getValueRenderPoint();
+        TextRendererState state = ((ExTextRenderer) font).createState();
+        var ts = Tesselator.instance;
+        DrawUtil.beginFill(ts);
+        for (CodeTree.Mistake mistake : mistakes) {
+            int start = this.codeStart + mistake.start();
+            int left = point.x + state.measureLiteral(text, 0, start);
+            int right = left + state.measureLiteral(text, start, this.codeStart + mistake.end());
+            var line = IntRect.fromEdges(left, point.y + 9, right, point.y + 10);
+            DrawUtil.fillRect(ts, line.asFloat(), CodeColors.ERROR);
+        }
+        DrawUtil.endFill(ts);
     }
 
     /** Shows the rest of the selected suggestion after the text, if the caret is there. */

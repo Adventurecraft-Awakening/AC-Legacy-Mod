@@ -38,6 +38,18 @@ class CodeTreeTest {
     }
 
     @Test
+    void findsMistakesButNotWhatIsUnfinished() {
+        for (String code : List.of("f(1 [2])", "a [#] b", "a [b] c", "if (a [b]) c()", "x = [/a/]q", "foo[)] + 1")) {
+            var mistake = CodeTree.parse(code.replaceAll("[\\[\\]]", "")).mistakes().getFirst();
+            assertEquals(code.indexOf('['), mistake.start(), code);
+            assertEquals(code.indexOf(']') - 1, mistake.end(), code);
+        }
+        for (String code : List.of("f(1, 2", "world.", "x = 'a b", "x = /a b", "1 + ", "if (a) {", "f(1 + 2)")) {
+            assertEquals(List.of(), CodeTree.parse(code).mistakes(), code);
+        }
+    }
+
+    @Test
     void neverFailsOrChangesTheText() {
         String[] parts = {
             "a", "world", ".", "?.", "(", ")", "[", "]", "{", "}", "`", "${", "'", "\"", "/", "/*", "*/", "//", "\\",
