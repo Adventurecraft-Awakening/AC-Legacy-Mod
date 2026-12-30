@@ -221,7 +221,8 @@ public final class ScopeInspector {
             case NativeArray array -> writeLength(out, array.getLength());
             case Scriptable object -> {
                 out.write("{");
-                writeType(out, TypeLabel.ofScript(object.getClassName()));
+                // A proxy that was revoked fails to give its class.
+                writeType(out, TypeLabel.ofScript(RhinoInternals.isProxy(object) ? "Proxy" : object.getClassName()));
                 out.write("}");
             }
             case Object array when array.getClass().isArray() -> {
