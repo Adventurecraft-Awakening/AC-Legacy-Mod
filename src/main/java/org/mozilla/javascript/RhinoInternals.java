@@ -27,6 +27,11 @@ public final class RhinoInternals {
         return object instanceof NativeProxy;
     }
 
+    /** The Java type of a wrapper that was made with a type but no object, or null for any other object. */
+    public static @Nullable Class<?> getTypeWithoutInstance(Object object) {
+        return object instanceof NativeJavaObject java && java.unwrap() == null ? java.staticType.asClass() : null;
+    }
+
     /** Removes the properties of a Java class that have neither a getter nor a setter. */
     public static void dropUnusableProperties(Map<String, ?> properties) {
         properties.values().removeIf(value ->

@@ -99,11 +99,11 @@ public final class Rgba {
     }
 
     public static int scale(int color, float r, float g, float b) {
-        return fromRgba8(
-            saturateToByte(red(color) * r),
-            saturateToByte(green(color) * g),
-            saturateToByte(blue(color) * b),
-            color
+        return saturateFromRgba8(
+            Math.round(red(color) * r),
+            Math.round(green(color) * g),
+            Math.round(blue(color) * b),
+            getAlpha(color)
         );
     }
 

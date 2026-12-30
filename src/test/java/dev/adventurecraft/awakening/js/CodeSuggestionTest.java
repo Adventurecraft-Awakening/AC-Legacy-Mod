@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.js.ScopeInspector.Signature;
 import dev.adventurecraft.awakening.script.SampleApi;
 import dev.adventurecraft.awakening.script.Script;
 import dev.adventurecraft.awakening.text.TextLayout;
@@ -64,6 +65,15 @@ class CodeSuggestionTest {
         String source = text.substring(0, cursor) + text.substring(cursor + 1);
         // On a thread without a context, like in the game.
         return CompletableFuture.supplyAsync(() -> CodeSite.locate(CodeTree.parse(source), cursor)).join();
+    }
+
+    private String signatures(String text) {
+        CodeSite.Call call = locate(text).call();
+        if (call == null) {
+            return "no call";
+        }
+        List<Signature> signatures = new ScopeInspector(this.cx, this.chat).findSignatures(call.callee());
+        return call.argument() + " " + signatures;
     }
 
     private TextLayout result(String code) {
@@ -134,6 +144,19 @@ class CodeSuggestionTest {
         assertTrue(text.length() > 2000 && text.length() < 2100);
     }
 
+    @Test
+    void findsTheCall() {
+        String spawn = "[(String type): Entity, (String type, double x): Entity]";
+        assertEquals("0 " + spawn, this.signatures("world.spawn(|"));
+        assertEquals("1 " + spawn, this.signatures("world.spawn('Pig', |)"));
+        assertEquals("1 " + spawn, this.signatures("world.spawn(f(1, 2, [3, 4]), (5 + |"));
+        assertEquals("0 [(first, second)]", this.signatures("world.spawn('Pig', f(|"));
+        assertEquals("no call", this.signatures("world.spawn('Pig')|"));
+        assertEquals("no call", this.signatures("if (|"));
+        assertEquals("no call", this.signatures("f(1; |"));
+        assertEquals("0 []", this.signatures("missing(|"));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = ';', quoteCharacter = '`', value = {
         "f(|; 0", "f(1 |, 2); 0", "f(1,| 2); 1", "f(1, |; 1", "f(1, |); 1", "f(1, typeof |; 1", "f(1, world.|, 3); 1",
@@ -156,5 +179,30 @@ class CodeSuggestionTest {
         CodeSite site = locate(text);
         assertEquals(CodeSite.Kind.MEMBER, site.kind());
         assertEquals("world", assertInstanceOf(Name.class, site.receiver()).getIdentifier());
+    }
+
+    @Test
+    void parameterOfAFunctionIsNoArgument() {
+        assertEquals("no call", this.signatures("function g(|amount) {}"));
+        assertNull(locate("var a = 1; function {1n|").receiver()); // Rhino itself fails on this.
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "'a'.at( | String",
+        "arr.push( | Array",
+        "Array.of( | Array",
+        "Math.max( | Math",
+        "world.spawn( | SampleApi",
+        "world.spawn('Pig').setHealth( | Entity",
+        "world.findAll(5).push( | Entity[]",
+        "f( | ``",
+        "new Date( | ``",
+        "obj.missing( | ``",
+        "proxy.x( | ``"
+    })
+    void findsTheOwner(String code, String owner) {
+        CodeSite.Call call = locate(code + "|").call();
+        assertEquals(owner, new ScopeInspector(this.cx, this.chat).findOwner(call.callee()).name());
     }
 }

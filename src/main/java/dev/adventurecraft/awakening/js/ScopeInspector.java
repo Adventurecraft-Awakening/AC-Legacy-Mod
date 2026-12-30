@@ -1,17 +1,22 @@
 package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.*;
 import org.mozilla.javascript.ast.*;
+import org.mozilla.javascript.lc.type.TypeInfoFactory;
 
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -26,15 +31,61 @@ import java.util.regex.Pattern;
  */
 public final class ScopeInspector {
 
+    /** Members that every Java object has and that are of no use to scripts. {@code wait} would freeze the game. */
+    private static final Set<String> HIDDEN_JAVA_MEMBERS =
+        Set.of("class", "getClass", "notify", "notifyAll", "wait", "hashCode", "equals");
+
     /** Parameter names that decompilers and compilers make up. */
     private static final Pattern MADE_UP_NAME = Pattern.compile("(var|arg)\\d+");
 
+    private static final int DARK = CodeColors.COMMENT;
+    /** How bright the types of the other parameters are. */
+    private static final float DARK_TYPE = 0.6F;
+
     private final Context context;
     final Scriptable scope;
+    private final SafeEvaluator evaluator;
 
     public ScopeInspector(Context context, Scriptable scope) {
         this.context = context;
         this.scope = scope;
+        this.evaluator = new SafeEvaluator(context, scope, this);
+    }
+
+    /**
+     * What is known about an expression: its value, or else only its Java type.
+     *
+     * @param value never null or undefined, as those have no members
+     */
+    private record Known(@Nullable Object value, @Nullable Class<?> type) {
+
+        static @Nullable Known ofValue(@Nullable Object value) {
+            boolean isNothing = value == null || value == Scriptable.NOT_FOUND || Undefined.isUndefined(value);
+            return isNothing ? null : new Known(value, null);
+        }
+
+        static @Nullable Known ofType(Class<?> type) {
+            return type == void.class ? null : new Known(null, type);
+        }
+    }
+
+    /**
+     * A name that can be suggested.
+     *
+     * @param distance how far it is from what was asked for: more for inherited and built-in names
+     * @param owner what {@link #describe} reads it from, or null for a name that is only known from the text
+     */
+    public record Member(String name, int distance, @Nullable Scriptable owner) {
+    }
+
+    /**
+     * What a member is.
+     *
+     * @param nameColor the color of its name, or 0 if it has none
+     * @param detail how to call it, or its value; empty if neither is known
+     */
+    public record Description(int nameColor, TextLayout detail) {
+        static final Description NONE = new Description(0, newLayout().build());
     }
 
     /** One of the type and the name can be empty, if it isn't known. */
@@ -45,6 +96,11 @@ public final class ScopeInspector {
             out.write(this.spacedName());
         }
 
+        void writeDark(Formatter out) {
+            CodeColors.write(out, this.type.name(), Rgba.scale(this.type.color(), DARK_TYPE));
+            CodeColors.write(out, this.spacedName(), DARK);
+        }
+
         private String spacedName() {
             return this.type.isEmpty() || this.name.isEmpty() ? this.name : " " + this.name;
         }
@@ -52,6 +108,14 @@ public final class ScopeInspector {
         public @Override String toString() {
             return (this.type + " " + this.name).trim();
         }
+    }
+
+    /**
+     * A call with one of its parameters highlighted.
+     *
+     * @param activeEnd where that parameter ends in the text, or 0 if there is none
+     */
+    public record Hint(TextLayout text, int activeEnd) {
     }
 
     /** How to call a function. The result is empty if it isn't known. */
@@ -66,6 +130,34 @@ public final class ScopeInspector {
             }
             out.write(this.result.isEmpty() ? ")" : "): ");
             writeType(out, this.result);
+        }
+
+        /**
+         * The whole call, with all but one parameter darkened.
+         *
+         * @param owner the type that the function is a member of, or empty
+         */
+        public Hint highlight(TypeLabel owner, String name, int active, int overloads) {
+            var out = newLayout();
+            writeType(out, owner);
+            CodeColors.write(out, owner.isEmpty() ? "" : ".", DARK);
+            CodeColors.write(out, name, CodeColors.FUNCTION);
+            CodeColors.write(out, "(", DARK);
+            int activeEnd = 0;
+            for (int i = 0; i < this.parameters.size(); i++) {
+                CodeColors.write(out, i == 0 ? "" : ", ", DARK);
+                if (i == active) {
+                    this.parameters.get(i).write(out);
+                    activeEnd = out.length();
+                }
+                else {
+                    this.parameters.get(i).writeDark(out);
+                }
+            }
+            CodeColors.write(out, this.result.isEmpty() ? ")" : "): ", DARK);
+            writeType(out, this.result);
+            CodeColors.write(out, describeOverloads(overloads), DARK);
+            return new Hint(out.build(), activeEnd);
         }
 
         public @Override String toString() {
@@ -88,6 +180,69 @@ public final class ScopeInspector {
         return count <= 1 ? "" : " (+" + (count - 1) + ")";
     }
 
+    /** Lists what can be typed at the site. */
+    public List<Member> findMembers(CodeSite site) {
+        return switch (site.kind()) {
+            case NONE -> List.of();
+            case NAME -> this.listNames(site.words());
+            case MEMBER -> {
+                Known receiver = site.receiver() == null ? null : this.resolve(site.receiver());
+                yield receiver == null ? List.of() : this.listMembers(receiver);
+            }
+        };
+    }
+
+    private List<Member> listNames(Set<String> words) {
+        var members = new ArrayList<Member>();
+        var seen = new HashSet<String>();
+        for (Scriptable scope = this.scope; scope != null; scope = scope.getParentScope()) {
+            if (RhinoInternals.isProxy(scope)) {
+                break;
+            }
+            Set<Object> enumerable = new HashSet<>(Arrays.asList(scope.getIds()));
+            boolean isGlobal = scope.getParentScope() == null;
+            for (Object id : getAllIds(scope)) {
+                if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
+                    // JavaScript's own names aren't enumerable.
+                    int distance = !isGlobal ? 0 : enumerable.contains(name) || this.isFromGame(name) ? 1 : 2;
+                    members.add(new Member(name, distance, scope));
+                }
+            }
+        }
+        for (String word : words) {
+            if (seen.add(word)) {
+                members.add(new Member(word, 0, null));
+            }
+        }
+        return members;
+    }
+
+    private List<Member> listMembers(Known receiver) {
+        Scriptable object = this.toObject(receiver);
+        var members = new ArrayList<Member>();
+        var seen = new HashSet<String>();
+        int distance = 0;
+        for (Scriptable link = object; link != null; link = link.getPrototype()) {
+            if (RhinoInternals.isProxy(link)) {
+                break;
+            }
+            for (Object id : getAllIds(link)) {
+                if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
+                    if (!(link instanceof NativeJavaObject && HIDDEN_JAVA_MEMBERS.contains(name))) {
+                        members.add(new Member(name, distance, object));
+                    }
+                }
+            }
+            distance++;
+        }
+        return members;
+    }
+
+    /** Also those that aren't enumerable, such as the functions of Math. */
+    private static Object[] getAllIds(Scriptable object) {
+        return object instanceof ScriptableObject o ? o.getAllIds() : object.getIds();
+    }
+
     static boolean isIdentifier(String name) {
         return !name.isEmpty() &&
             (Character.isUnicodeIdentifierStart(name.charAt(0)) || name.charAt(0) == '$' || name.charAt(0) == '_') &&
@@ -97,6 +252,32 @@ public final class ScopeInspector {
     /** Whether the name is an object or class that the game gives to scripts. */
     public boolean isFromGame(String name) {
         return this.read(ScriptableObject.getTopLevelScope(this.scope), name) instanceof NativeJavaObject;
+    }
+
+    /** An object with the members of what is known. If only the type is known, there is no instance behind it. */
+    private @Nullable Scriptable toObject(Known known) {
+        if (known.value != null) {
+            return Context.toObject(known.value, this.scope);
+        }
+        Class<?> type = known.type;
+        if (type == boolean.class) {
+            return Context.toObject(false, this.scope);
+        }
+        if (type.isPrimitive()) {
+            return Context.toObject(0, this.scope);
+        }
+        if (type.isArray()) {
+            return this.context.newArray(this.scope, 0);
+        }
+        try {
+            if (type == String.class) {
+                return this.context.getWrapFactory().wrapAsJavaObject(this.context, this.scope, "", String.class);
+            }
+            return new NativeJavaObject(this.scope, null, TypeInfoFactory.GLOBAL.create(type));
+        }
+        catch (EvaluatorException ex) {
+            return null; // Scripts aren't allowed to use this class.
+        }
     }
 
     /**
@@ -146,6 +327,166 @@ public final class ScopeInspector {
         return false;
     }
 
+    private @Nullable Known resolve(AstNode node) {
+        Object value = this.evaluator.evaluate(node);
+        return value == Scriptable.NOT_FOUND ? this.resolveType(node) : Known.ofValue(value);
+    }
+
+    /** For an expression whose value isn't known. */
+    private @Nullable Known resolveType(AstNode node) {
+        return switch (node) {
+            case ParenthesizedExpression parens -> this.resolve(parens.getExpression());
+            case TemplateLiteral ignored -> Known.ofValue("");
+            case ArrayLiteral ignored -> Known.ofValue(this.context.newArray(this.scope, 0));
+            case ObjectLiteral ignored -> Known.ofValue(this.context.newObject(this.scope));
+            case RegExpLiteral ignored -> this.readName("RegExp") instanceof Scriptable type
+                ? Known.ofValue(this.read(type, "prototype"))
+                : null;
+            case Assignment assignment when assignment.getType() == Token.ASSIGN -> this.resolve(assignment.getRight());
+            case NewExpression creation -> this.resolveNew(creation);
+            case FunctionCall call -> this.resolveCall(call);
+            case PropertyGet get -> {
+                Known target = this.resolve(get.getTarget());
+                yield target == null ? null : this.resolveProperty(target, get.getProperty().getIdentifier());
+            }
+            case ElementGet get -> this.resolveElement(get);
+            default -> null;
+        };
+    }
+
+    Object readName(String name) {
+        for (Scriptable scope = this.scope; scope != null; scope = scope.getParentScope()) {
+            if (findHolder(scope, name) != null) {
+                // Also if it can't be read, or this would be the value of another variable.
+                return this.read(scope, name);
+            }
+        }
+        return Scriptable.NOT_FOUND;
+    }
+
+    private @Nullable Known resolveProperty(Known target, String name) {
+        Scriptable object = this.toObject(target);
+        if (object == null || name.isEmpty()) {
+            return null; // The name is empty where it is missing, as in "a. .b".
+        }
+        if (target.type == null || !(object instanceof NativeJavaObject)) {
+            return Known.ofValue(this.read(object, name));
+        }
+
+        // There is no instance, so only methods can be read. Properties are known by their getter.
+        Function function = findMethod(target.type, object, name);
+        if (function != null) {
+            return Known.ofValue(function);
+        }
+        String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        for (String getter : List.of("get" + suffix, "is" + suffix)) {
+            for (Executable overload : RhinoInternals.getOverloads(findMethod(target.type, object, getter))) {
+                if (overload instanceof Method method && method.getParameterCount() == 0) {
+                    return Known.ofType(method.getReturnType());
+                }
+            }
+        }
+        for (var field : target.type.getFields()) {
+            if (field.getName().equals(name)) {
+                return Known.ofType(field.getType());
+            }
+        }
+        return null;
+    }
+
+    /** Reads a method of an object without an instance, where reading a property would fail. */
+    private static @Nullable Function findMethod(Class<?> type, Scriptable object, String name) {
+        for (Method method : type.getMethods()) {
+            if (method.getName().equals(name)) {
+                return object.get(name, object) instanceof Function function ? function : null;
+            }
+        }
+        return null;
+    }
+
+    private @Nullable Known resolveElement(ElementGet get) {
+        Known target = this.resolve(get.getTarget());
+        if (target == null) {
+            return null;
+        }
+        if (target.type != null && target.type.isArray()) {
+            return Known.ofType(target.type.getComponentType());
+        }
+        Known element = this.resolve(get.getElement());
+        if (element == null) {
+            return null;
+        }
+        if (element.value instanceof Number number && number.doubleValue() == number.intValue()) {
+            Scriptable object = this.toObject(target);
+            return object == null ? null : Known.ofValue(this.read(object, number.intValue()));
+        }
+        return element.value instanceof String name ? this.resolveProperty(target, name) : null;
+    }
+
+    private @Nullable Known resolveNew(NewExpression creation) {
+        Known target = this.resolve(creation.getTarget());
+        if (target == null) {
+            return null;
+        }
+        if (target.value instanceof NativeJavaClass type) {
+            return Known.ofType(type.getClassObject());
+        }
+        if (target.value instanceof BaseFunction function) {
+            return Known.ofValue(this.read(function, "prototype"));
+        }
+        return null;
+    }
+
+    private @Nullable Known resolveCall(FunctionCall call) {
+        Known target = this.resolve(call.getTarget());
+        if (target == null || target.value == null) {
+            return null;
+        }
+        Method best = null;
+        for (Executable overload : RhinoInternals.getOverloads(target.value)) {
+            if (overload instanceof Method method) {
+                if (best == null || method.getParameterCount() == call.getArguments().size()) {
+                    best = method;
+                }
+            }
+        }
+        return best == null ? null : Known.ofType(best.getReturnType());
+    }
+
+    /** The ways to call a function, or none if they aren't known. */
+    public List<Signature> findSignatures(AstNode callee) {
+        boolean isNew = callee instanceof NewExpression;
+        Known known = this.resolve(callee instanceof NewExpression creation ? creation.getTarget() : callee);
+        if (known == null || known.value == null) {
+            return List.of();
+        }
+        boolean isCallable = known.value instanceof BaseFunction || (isNew && known.value instanceof NativeJavaClass);
+        return isCallable ? findSignatures(known.value) : List.of();
+    }
+
+    /** The type that a function is a member of, or empty if it has none or it isn't known. */
+    public TypeLabel findOwner(AstNode callee) {
+        Known owner = callee instanceof PropertyGet get ? this.resolve(get.getTarget()) : null;
+        if (owner == null || RhinoInternals.isProxy(owner.value)) {
+            return TypeLabel.NONE;
+        }
+        return switch (owner.value) {
+            case null -> TypeLabel.of(owner.type);
+            case NativeJavaClass type -> TypeLabel.of(type.getClassObject());
+            case NativeJavaObject object -> TypeLabel.of(object.unwrap().getClass());
+            case BaseFunction function -> {
+                // Either a type, such as Array in Array.of, or a function that isn't one, as in f.call.
+                String name = function.getFunctionName();
+                boolean isType = !name.isEmpty() && Character.isUpperCase(name.charAt(0));
+                yield isType ? TypeLabel.ofScript(name) : new TypeLabel(name, CodeColors.CLOSURE);
+            }
+            default -> {
+                String name = Context.toObject(owner.value, this.scope).getClassName();
+                yield name.equals("Object") ? TypeLabel.NONE : TypeLabel.ofScript(name);
+            }
+        };
+    }
+
     static List<Signature> findSignatures(Object function) {
         List<String> names = RhinoInternals.getParameterNames(function);
         if (names != null) {
@@ -172,6 +513,39 @@ public final class ScopeInspector {
             ? Integer.compare(a.parameters.size(), b.parameters.size())
             : a.toString().compareTo(b.toString()));
         return signatures;
+    }
+
+    public Description describe(Member member) {
+        Scriptable owner = member.owner;
+        if (owner == null) {
+            return Description.NONE;
+        }
+        var detail = newLayout();
+        Class<?> type = RhinoInternals.getTypeWithoutInstance(owner);
+        if (type != null) {
+            Function method = findMethod(type, owner, member.name);
+            if (method != null) {
+                ContentsWriter.writeValue(detail, method);
+                return new Description(CodeColors.FUNCTION, detail.build());
+            }
+            Known property = this.resolveProperty(new Known(null, type), member.name);
+            if (property == null || property.type == null) {
+                return Description.NONE;
+            }
+            writeType(detail, TypeLabel.of(property.type));
+            return new Description(0, detail.build());
+        }
+
+        Object value = this.read(owner, member.name);
+        if (value == Scriptable.NOT_FOUND) {
+            return Description.NONE;
+        }
+        // As in the text that is typed, where only the names of the game itself have its color.
+        boolean isGlobal = owner == ScriptableObject.getTopLevelScope(this.scope);
+        boolean isFromGame = isGlobal && value instanceof NativeJavaObject;
+        int color = isFromGame ? CodeColors.GAME : value instanceof Function ? CodeColors.FUNCTION : 0;
+        ContentsWriter.writeValue(detail, value);
+        return new Description(color, detail.build());
     }
 
     /**
