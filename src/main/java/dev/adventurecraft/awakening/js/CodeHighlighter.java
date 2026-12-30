@@ -55,7 +55,7 @@ public final class CodeHighlighter implements NodeVisitor {
     }
 
     public @Override boolean visit(AstNode node) {
-        int start = Math.min(node.getAbsolutePosition(), this.source.length());
+        int start = Math.min(CodeTree.startOf(node), this.source.length());
         int end = this.tree.endOf(node);
         int color = switch (node) {
             case Name name -> this.colorOf(name, end);
@@ -106,9 +106,9 @@ public final class CodeHighlighter implements NodeVisitor {
 
     /** Writes text that has no nodes: comments, keywords and punctuation. */
     private void writeBetween(int to) {
-        while (!this.comments.isEmpty() && this.comments.peek().getAbsolutePosition() < to) {
+        while (!this.comments.isEmpty() && CodeTree.startOf(this.comments.peek()) < to) {
             Comment comment = this.comments.poll();
-            this.writeWords(comment.getAbsolutePosition());
+            this.writeWords(CodeTree.startOf(comment));
             this.write(this.tree.endOf(comment), CodeColors.COMMENT);
         }
         this.writeWords(to);

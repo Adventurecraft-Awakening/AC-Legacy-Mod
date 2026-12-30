@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.js;
 
+import dev.adventurecraft.awakening.extension.js.ExAstNode;
 import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Parser;
@@ -39,10 +40,16 @@ public record CodeTree(String source, AstRoot root, int openText) {
         var errors = new ErrorCollector();
         try {
             AstRoot root = new Parser(env, errors).parse(toScannable(source), "<code>", 1);
+            root.visit(node -> {
+                if (node instanceof ExAstNode keeper) {
+                    keeper.keepPosition(startOf(node));
+                }
+                return true;
+            });
             return new CodeTree(source, root, findOpenText(source, errors.getErrors()));
         }
-        catch (IllegalArgumentException | IllegalStateException | NullPointerException ex) {
-            // Rhino itself fails on some nonsense, such as "({*" and "function {1n".
+        catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
+            // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
             return new CodeTree(source, new AstRoot(), source.length());
         }
     }
@@ -78,10 +85,25 @@ public record CodeTree(String source, AstRoot root, int openText) {
         return comments == null ? Collections.emptySortedSet() : comments;
     }
 
+    /**
+     * Where a node starts. Rhino only knows that relative to the parent, and {@link AstNode#getAbsolutePosition} climbs
+     * to the root. This stops at the first node that keeps its position.
+     */
+    static int startOf(AstNode node) {
+        int sum = 0;
+        for (AstNode next = node; next != null; next = next.getParent()) {
+            if (next instanceof ExAstNode keeper && keeper.getKeptPosition() >= 0) {
+                return sum + keeper.getKeptPosition();
+            }
+            sum += next.getPosition();
+        }
+        return sum;
+    }
+
     /** Where a node ends. */
     int endOf(AstNode node) {
         // The length of these is one too long.
         int length = node instanceof KeywordLiteral ? Token.keywordToName(node.getType()).length() : node.getLength();
-        return Math.min(node.getAbsolutePosition() + length, this.source.length());
+        return Math.min(startOf(node) + length, this.source.length());
     }
 }

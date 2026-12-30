@@ -150,6 +150,7 @@
     "item.MixinSwordItem",
     "item.MixinTileItemWithoutTranslation",
     "js.MixinCatchClause",
+    "js.MixinChainNode",
     "js.MixinContext",
     "js.MixinFunctionNode",
     "js.MixinInterpreter",
