@@ -1,14 +1,18 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
+import dev.adventurecraft.awakening.chat.LegacyFormatter;
 import dev.adventurecraft.awakening.client.gui.EditSelection;
 import dev.adventurecraft.awakening.client.gui.TextInputArea;
 import dev.adventurecraft.awakening.common.ClipboardHandler;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextInput;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.util.ReverseMatcher;
@@ -20,7 +24,6 @@ import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 
-import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Environment(EnvType.CLIENT)
@@ -46,10 +49,14 @@ public class AC_EditBox extends GuiComponent {
     private int boxBackColor;
     private int boxBorderColor;
 
+    /** The value as it was last drawn. */
+    private TextLayout coloredValue;
+
     public AC_EditBox(IntRect rect, String value) {
         this.rect = rect;
         this.maxLength = Integer.MAX_VALUE;
         this.value = new StringBuilder(value);
+        this.coloredValue = colorCodes(value);
 
         this.resetTextColor();
         this.resetBoxColor();
@@ -79,6 +86,11 @@ public class AC_EditBox extends GuiComponent {
         this.value.append(msg);
         this.clampSelection();
         this.onValueChanged();
+    }
+
+    /** Colors text by its {@code §} codes, which stay in it to be edited. */
+    public static TextLayout colorCodes(String text) {
+        return LegacyFormatter.layout(Node.text(text), StyleSchema.DRAWN, true);
     }
 
     public void setRect(IntRect rect) {
@@ -276,6 +288,7 @@ public class AC_EditBox extends GuiComponent {
     public void render(Font font) {
         if (this.renderVersion != this.version) {
             this.renderVersion = this.version;
+            this.coloredValue = colorCodes(this.getValue());
             this.onRenderVersionChange();
         }
 
@@ -293,23 +306,24 @@ public class AC_EditBox extends GuiComponent {
         if (sel != null && !sel.isEmpty()) {
             // TODO: measure selection once per change
             int i = sel.absStart();
-            int left = point.x - 1 + state.measureText(this.value, 0, i).width();
-            int right = left + 1 + state.measureText(this.value, i, sel.absEnd()).width();
+            int left = point.x - 1 + state.measureLiteral(this.value, 0, i);
+            int right = left + 1 + state.measureLiteral(this.value, i, sel.absEnd());
             var selRect = IntRect.fromEdges(left, rect.top(), right, rect.bot());
 
             DrawUtil.fillRect(ts, selRect.asFloat(), Rgba.fromRgba8(0, 0, 0xff, 0xa0));
         }
         DrawUtil.endFill(ts);
 
-        state.setColor(this.visible ? this.activeTextColor : this.inactiveTextColor);
-        state.setShadowToColor();
-
+        int color = this.visible ? this.activeTextColor : this.inactiveTextColor;
         state.begin(ts);
-        state.drawText(this.value, point.x, point.y);
+        state.drawText(this.coloredValue, point.x, point.y, color);
+        state.setColor(color);
+        state.setShadowToColor();
+        state.resetFormat();
         if (sel != null) {
             boolean showCaret = this.tickCount / 6 % 2 == 0;
             if (showCaret) {
-                int width = state.measureText(this.value, 0, sel.end()).width();
+                int width = state.measureLiteral(this.value, 0, sel.end());
                 state.drawText("_", point.x + width, point.y + 1);
             }
         }
@@ -325,7 +339,7 @@ public class AC_EditBox extends GuiComponent {
             return;
         }
         int caretX = this.getValueRenderPoint().x
-            + ((ExTextRenderer) font).measureText(this.value, 0, sel.end()).width();
+            + ((ExTextRenderer) font).createState().measureLiteral(this.value, 0, sel.end());
         TextInputArea.report(this.rect.asFloat(), caretX);
     }
 
@@ -450,17 +464,5 @@ public class AC_EditBox extends GuiComponent {
     public void resetBoxColor() {
         this.resetBoxBackColor();
         this.resetBoxBorderColor();
-    }
-
-    public static Optional<Float> parseFloat(AC_EditBox box) {
-        box.resetTextColor();
-        try {
-            return Optional.of(Float.parseFloat(box.toString()));
-        }
-        catch (NumberFormatException ignored) {
-        }
-        box.setActiveTextColor(Rgba.fromRgb8(0xff, 0, 0));
-        box.setInactiveTextColor(Rgba.fromRgb8(0x8f, 0, 0));
-        return Optional.empty();
     }
 }
