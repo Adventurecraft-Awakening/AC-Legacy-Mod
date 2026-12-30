@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.world.level.storage;
 
-import com.github.luben.zstd.ZstdOutputStream;
+import dev.adventurecraft.awakening.util.ZstdUtil;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,6 +10,7 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Random;
 import java.util.zip.DeflaterOutputStream;
@@ -41,7 +42,7 @@ class RegionFileTest {
         }
         var zstd = new ByteArrayOutputStream();
         new DataOutputStream(zstd).writeUTF("adventurecraft:zstd");
-        try (var out = new ZstdOutputStream(zstd, 7).setChecksum(true)) {
+        try (var out = ZstdUtil.compressTo(zstd, 7)) {
             out.write(data);
         }
         byte[] damaged = zstd.toByteArray();
@@ -61,9 +62,7 @@ class RegionFileTest {
                 assertArrayEquals(data, in.readAllBytes(), "chunk " + x);
             }
         }
-        try (var in = region.readChunk(2, 0)) {
-            assertThrows(IOException.class, in::readAllBytes);
-        }
+        assertThrows(UncheckedIOException.class, () -> region.readChunk(2, 0));
         region.close();
     }
 }

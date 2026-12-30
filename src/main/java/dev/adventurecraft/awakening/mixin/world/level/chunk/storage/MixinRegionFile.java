@@ -1,11 +1,10 @@
 package dev.adventurecraft.awakening.mixin.world.level.chunk.storage;
 
-import com.github.luben.zstd.ZstdInputStream;
-import com.github.luben.zstd.ZstdOutputStream;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.util.BufferOutputStream;
+import dev.adventurecraft.awakening.util.ZstdUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.spongepowered.asm.mixin.Final;
@@ -70,7 +69,15 @@ public abstract class MixinRegionFile {
                     cir.setReturnValue(null);
                     return;
                 }
-                cir.setReturnValue(new DataInputStream(new BufferedInputStream(new ZstdInputStream(byStream))));
+                byte[] data;
+                try {
+                    data = ZstdUtil.decompress(byStream.readAllBytes());
+                }
+                catch (IOException ex) {
+                    // Vanilla would catch it and return null, and the chunk would be generated anew.
+                    throw new UncheckedIOException(ex);
+                }
+                cir.setReturnValue(new DataInputStream(new ByteArrayInputStream(data)));
             }
         }
     }
@@ -134,9 +141,7 @@ public abstract class MixinRegionFile {
         var out = ((RegionFile) (Object) this).new ChunkBuffer(x, z);
         if (((ExGameOptions) Minecraft.instance.options).getImprovedWorldFormat()) {
             new DataOutputStream(out).writeUTF(NAME_ZSTD);
-            // The checksum finds damaged chunks, as zlib's does.
-            var zstdOut = new ZstdOutputStream(out, ZSTD_LEVEL).setChecksum(true);
-            return new DataOutputStream(new BufferOutputStream(zstdOut, 1024));
+            return new DataOutputStream(ZstdUtil.compressTo(out, ZSTD_LEVEL));
         }
         var deflater = new Deflater(); // TODO: use faster compression level based on saves vs. mapedit?
         var deflaterOut = new DeflaterOutputStream(out, deflater, 512);
