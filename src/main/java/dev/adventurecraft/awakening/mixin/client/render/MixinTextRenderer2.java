@@ -260,6 +260,10 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
             }
 
             char c = text.charAt(i);
+            if (newLines && c == '\n') {
+                i++; // It ends the line, so it needs no room.
+                break;
+            }
             int charIndex = this.getCharIndex(c);
             if (charIndex == -1) {
                 continue;
@@ -267,10 +271,6 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
             width += widthLookup[charIndex];
 
             if (width > maxWidth) {
-                break;
-            }
-            else if (newLines && c == '\n') {
-                i++;
                 break;
             }
         }

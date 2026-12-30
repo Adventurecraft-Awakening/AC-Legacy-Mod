@@ -16,8 +16,6 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
 
 ## Later, each its own change
 
-- **Word wrap** in LineBreaker: remember the last space and break there. Today it breaks at any char, as the
-  old code did.
 - **Bold, italic, underline, strikethrough** in
   [TextRendererState](../../src/main/java/dev/adventurecraft/awakening/common/TextRendererState.java).
   `StyleSchema.DRAWN` must keep them too. Bold changes the width, so
