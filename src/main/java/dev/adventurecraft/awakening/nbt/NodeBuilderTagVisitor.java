@@ -100,7 +100,8 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     }
 
     public @Override void visit(IntTag intTag) {
-        this.appendNumber(NumberNode.of(intTag.data), TYPE_INT);
+        // No suffix: a whole number without one is an int.
+        this.result.append(NumberNode.of(intTag.data).withStyle(HIGHLIGHT_NUMBER));
     }
 
     public @Override void visit(LongTag longTag) {
