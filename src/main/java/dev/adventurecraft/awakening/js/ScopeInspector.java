@@ -271,7 +271,7 @@ public final class ScopeInspector {
     public TextLayout describeResult(@Nullable Object value) {
         var out = newLayout();
         if (value instanceof BaseFunction) {
-            new CodeHighlighter(this::isFromGame).highlight(Context.toString(value).trim(), out);
+            CodeHighlighter.highlight(CodeTree.parse(Context.toString(value).trim()), this::isFromGame, out);
         }
         else if ((value instanceof Wrapper wrapper ? wrapper.unwrap() : value) instanceof CharSequence string) {
             // As it is, so that lines stay lines.
