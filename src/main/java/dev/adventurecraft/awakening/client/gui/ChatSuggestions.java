@@ -38,6 +38,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
+import org.mozilla.javascript.Context;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -195,7 +196,8 @@ final class ChatSuggestions {
     /** Parses code once for both its colors and its suggestions. */
     private CodeTree parseCode(String code) {
         if (this.tree == null || !this.tree.source().equals(code)) {
-            this.tree = CodeTree.parse(code);
+            Context context = ((ExWorld) this.player.level).getScript().getContext();
+            this.tree = CodeTree.parse(code).checkRegExps(context);
         }
         return this.tree;
     }

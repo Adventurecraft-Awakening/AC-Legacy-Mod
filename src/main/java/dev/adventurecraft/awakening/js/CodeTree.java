@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.js;
 import dev.adventurecraft.awakening.extension.js.ExAstNode;
 import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.EcmaError;
 import org.mozilla.javascript.Parser;
 import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Token;
@@ -13,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -108,6 +110,52 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
             }
         }
         return builder.append('\n').toString();
+    }
+
+    /**
+     * This tree with the mistakes in its regular expressions too. The parser only finds where those end.
+     *
+     * @param context one that the current thread may use
+     */
+    public CodeTree checkRegExps(Context context) {
+        var all = new ArrayList<>(this.mistakes);
+        try {
+            this.root.visit(node -> {
+                if (node instanceof RegExpLiteral regExp && startOf(node) < this.openText) {
+                    this.checkRegExp(context, regExp, all);
+                }
+                return true;
+            });
+        }
+        catch (StackOverflowError ex) {
+            return this; // Rhino reads groups in groups recursively.
+        }
+        return all.size() == this.mistakes.size() ? this : new CodeTree(this.source, this.root, this.openText, all);
+    }
+
+    private void checkRegExp(Context context, RegExpLiteral regExp, List<Mistake> mistakes) {
+        int start = startOf(regExp);
+        int end = this.endOf(regExp);
+        String flags = regExp.getFlags();
+        // Not the value of the node, which has no surrogates.
+        String pattern = this.source.substring(start + 1, end - flags.length() - 1);
+        try {
+            ScriptRuntime.checkRegExpProxy(context).compileRegExp(context, pattern, flags);
+        }
+        catch (EcmaError error) {
+            String piece = error.lineSource(); // From MixinNativeRegExp. Not every error is about one.
+            if (piece != null) {
+                int patternEnd = start + 1 + pattern.length();
+                start += error.columnNumber();
+                end = start + piece.length();
+                // Rhino may stop inside a piece, such as before the "]" of "[b-a]".
+                Matcher pieces = CodeHighlighter.REGEXP_PIECE.matcher(this.source).region(start, patternEnd);
+                while (pieces.find() && pieces.start() < end) {
+                    end = Math.max(end, pieces.end());
+                }
+            }
+            mistakes.add(new Mistake(error.getErrorMessage(), start, end));
+        }
     }
 
     /** The comments, in the order of the text. */

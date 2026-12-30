@@ -1,8 +1,10 @@
 package dev.adventurecraft.awakening.js;
 
+import dev.adventurecraft.awakening.script.Script;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import org.junit.jupiter.api.Test;
+import org.mozilla.javascript.Context;
 
 import java.util.List;
 import java.util.Random;
@@ -46,6 +48,24 @@ class CodeTreeTest {
         }
         for (String code : List.of("f(1, 2", "world.", "x = 'a b", "x = /a b", "1 + ", "if (a) {", "f(1 + 2)")) {
             assertEquals(List.of(), CodeTree.parse(code).mistakes(), code);
+        }
+    }
+
+    @Test
+    void findsMistakesInRegularExpressions() {
+        try (Context context = new Script.CustomContextFactory().enterContext()) {
+            // The piece with the mistake, or all if Rhino doesn't tell.
+            for (String code : List.of("x = /a*<*>/g + /b/", "/(a|<[b-a]>)/", "/a<)>b/", "/a<b{3,1}>c/", "</(?<n>a)\\k<m>/>")) {
+                int start = code.indexOf('<');
+                int end = code.lastIndexOf('>') - 1;
+                String script = code.substring(0, start) + code.substring(start + 1, end + 1) + code.substring(end + 2);
+                var mistake = CodeTree.parse(script).checkRegExps(context).mistakes().getFirst();
+                assertEquals(code.substring(start + 1, end + 1), script.substring(mistake.start(), mistake.end()));
+            }
+            // The last one has too many groups in groups to check.
+            for (String code : List.of("/[a-\uD83D\uDE00]/", "/(a", "/" + "(".repeat(100_000) + "/")) {
+                assertEquals(List.of(), CodeTree.parse(code).checkRegExps(context).mistakes());
+            }
         }
     }
 

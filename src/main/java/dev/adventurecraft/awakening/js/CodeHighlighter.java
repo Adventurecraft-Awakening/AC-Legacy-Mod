@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 public final class CodeHighlighter implements NodeVisitor {
 
     /** The pieces of a regular expression that aren't plain text. Rhino's own parser doesn't tell where they are. */
-    private static final Pattern REGEXP_PIECE = Pattern.compile("""
+    static final Pattern REGEXP_PIECE = Pattern.compile("""
         (?<set> \\[ (?: \\\\. | [^\\]\\\\] )*+ ]? | \\. )
         | (?<escape> \\\\ (?: u\\{\\w*} | u\\w{4} | x\\w{2} | c\\w | [pP]\\{[^}]*} | k<\\w*> | \\d+ | . ) )
         | (?<repeat> (?: [*+?] | \\{\\d+(?:,\\d*)?} ) \\?? )
