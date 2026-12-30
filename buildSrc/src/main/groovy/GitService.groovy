@@ -40,11 +40,11 @@ abstract class GitService implements BuildService<Parameters> {
         status.isEmpty() && isPlain
     }
 
-    Provider<String> version = describe.zip(isCleanTag) { desc, isClean ->
+    Provider<String> version = describe.zip(status) { desc, changes ->
         if (desc == null) {
             return null
         }
-        return desc + (isClean ? "" : ".dirty")
+        return desc + (changes.isEmpty() ? "" : ".dirty")
     }
 
     Provider<Long> commitDistance = describe.map {
