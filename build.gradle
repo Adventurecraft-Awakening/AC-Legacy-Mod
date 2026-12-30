@@ -7,6 +7,7 @@ plugins {
 import groovy.json.StringEscapeUtils
 import org.gradle.internal.os.OperatingSystem
 
+import java.time.Duration
 import java.util.stream.Collectors
 import java.util.stream.Stream
 
@@ -294,6 +295,17 @@ def resetGameChecks = tasks.register("resetGameChecks", Sync) {
 tasks.named("runGameChecks") {
     dependsOn(resetGameChecks)
     classpath(configurations.gameChecks)
+    timeout = Duration.ofMinutes(10) // The checks can't tell when the game itself hangs.
+
+    def result = file("game-checks/build/run/result.txt")
+    doLast {
+        if (!result.exists()) {
+            throw new GradleException("The game closed before the checks were done, see its log.")
+        }
+        if (!result.text.endsWith(", 0 failed")) {
+            throw new GradleException("Game checks: ${result.text}, see the log of the game.")
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

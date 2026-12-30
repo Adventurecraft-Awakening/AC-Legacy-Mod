@@ -28,6 +28,9 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.Tesselator;
 import org.lwjgl.input.Keyboard;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
@@ -79,7 +82,15 @@ public final class ChatCheck {
             ACMod.LOGGER.error("chatcheck: FAIL step {} threw, the rest did not run", index, ex);
             index = steps.size();
         }
-        if (index >= steps.size()) { log("done, %d passed, %d failed", passes, fails); mc.stop(); }
+        if (index >= steps.size()) { finish(); mc.stop(); }
+    }
+
+    /** Tells runGameChecks the result, as the exit code of the game is 0 even after a crash. */
+    private static void finish() {
+        String result = "%d passed, %d failed".formatted(passes, fails);
+        log("done, " + result);
+        try { Files.writeString(Minecraft.getWorkingDirectory().toPath().resolve("result.txt"), result); }
+        catch (IOException ex) { throw new UncheckedIOException(ex); }
     }
 
     // Reflection into protected members, so that the real screens handle the input.

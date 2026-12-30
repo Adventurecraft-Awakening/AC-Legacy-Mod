@@ -3,7 +3,7 @@
 Requested by the user, 2026-12-29: the checks on local branches go into the mod in [game-checks](../../game-checks),
 in a PR of their own after #188.
 
-**Status:** not started. `ChatCheck` is there already and passes 62 of 62.
+**Status:** not started. `ChatCheck` is there already and passes 66 of 66.
 
 ## Now
 
@@ -40,9 +40,9 @@ Hooks and lines were read on the branches. None has been moved or compiled again
 2. **One game start for several checks,** since each start opens a window and blocks other work on the machine. A
    check must then say that it is done, or that it threw, where it now closes the game with `mc.stop()` or `halt(1)`.
    The runner starts the next one from the title screen, and stops the game after the last.
-3. **Fail the build** if a check failed. Now `runGameChecks` succeeds either way, and only the log tells. The runner
-   can write its result to a file that the Gradle task reads, or exit with another code; exiting early may lose
-   screenshots that are still being saved.
+3. **Fail the build** if a check failed: done for `ChatCheck`. It writes `result.txt` into the game folder, and
+   `runGameChecks` fails if a check failed or the file is missing, as after a crash. The exit code is 0 even then. The
+   runner has to write that file after the last check.
 4. **Share the driver.** There are two kinds: `ChatCheck` has a list of steps that run between frames, while
    `LightCheck` and `PathCheck` have a thread that hands tasks to the tick and waits for them. The second reads like a
    normal program. Take both over as they are first, and only share the code that is the same: opening and leaving
@@ -59,11 +59,9 @@ only for looking at.
 - **A job of its own,** next to the one in [wiki-assets.yml](../../.github/workflows/wiki-assets.yml), which starts the
   game already: `xvfb-run` with Mesa's software renderer (llvmpipe), and `ALSOFT_DRIVERS=null` for sound. The setup is
   the same, so it could be shared.
-- **It needs a result for Gradle** (3), or the job would pass with failed checks.
 - **Upload the log and the screenshots,** also if a check failed, as nobody sees the window.
 - **Start with `ChatCheck`,** and add others once they pass there several times in a row. Not tried yet, and may differ:
   - The software renderer is slow, and checks wait a number of ticks or frames. `ChatCheck` gives a message 20 ticks.
-  - `ChatCheck` waits until the text box takes keys, which may never happen without a window manager to give focus.
   - `RenderCheck` and the far teleports of `HoleCheck` draw a lot of terrain. They may need a smaller view distance, or
     only run by hand or on a schedule.
 
@@ -92,8 +90,7 @@ only for looking at.
 
 ## Steps
 
-1. The runner: choosing, one start for several, and a result for Gradle, with `ChatCheck` alone. It still has to pass
-   62 of 62.
+1. The runner: choosing, and one start for several, with `ChatCheck` alone. It still has to pass all of its checks.
 2. The job in CI, with `ChatCheck`.
 3. `HoleCheck` and `LightCheck`, the simplest. To see that they still find something, run each once with its fix
    undone: `hole` failed without `2eea3410`, and `light` fails without the border comparison (`45bb0b77`).
