@@ -154,10 +154,7 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (eventKey == Keyboard.KEY_ESCAPE) {
-            if (this.suggestions.isOpen()) {
-                this.suggestions.close();
-            }
-            else {
+            if (!this.suggestions.closeTopmost()) {
                 this.leave();
             }
         }
@@ -170,10 +167,7 @@ public class AC_ChatScreen extends Screen {
         }
         else if (eventKey == Keyboard.KEY_UP || eventKey == Keyboard.KEY_DOWN) {
             boolean isUp = eventKey == Keyboard.KEY_UP;
-            if (this.suggestions.isOpen()) {
-                this.suggestions.moveSelection(isUp ? -1 : 1);
-            }
-            else {
+            if (!this.suggestions.moveSelection(isUp ? -1 : 1)) {
                 this.recallLine(isUp ? this.history.older(this.messageBox.getValue()) : this.history.newer());
             }
         }
@@ -191,7 +185,7 @@ public class AC_ChatScreen extends Screen {
         }
     }
 
-    /** What Escape does, if it has no list to close. */
+    /** What Escape does, if it has no list or hint to close. */
     protected void leave() {
         this.minecraft.setScreen(null);
     }

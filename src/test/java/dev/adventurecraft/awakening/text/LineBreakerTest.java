@@ -55,6 +55,17 @@ class LineBreakerTest {
         return lines;
     }
 
+    @Test
+    void breaksAfterCommasIfAsked() {
+        var layout = TextLayout.of(Node.text("(aa b, cc d, ee f): g"), SCHEMA);
+        int width = MEASURER.measureText("(aa b, cc", 0, 9).width();
+        var lines = LineBreaker.split(layout, MEASURER, width, true).stream()
+            .map(line -> layout.text().substring(line.start(), line.end()))
+            .toList();
+        assertEquals(List.of("(aa b,", "cc d,", "ee f): g"), lines);
+        assertEquals("(aa b, cc", lines(layout, width).getFirst());
+    }
+
     static List<String> lines(String text, int maxWidth) {
         return lines(TextLayout.of(Node.text(text), SCHEMA), maxWidth);
     }

@@ -176,47 +176,23 @@ public final class SuggestionPopup {
         for (int row = 0; row < rows; row++) {
             Row content = this.getRow(this.scroll + row);
             int y = top + PADDING + row * ROW_HEIGHT;
-            drawText(state, content.name, 0, x, y, nameWidth, NAME_COLOR);
-            drawText(state, content.detail, 0, x + nameWidth + GAP, y, detailWidth, DETAIL_COLOR);
+            drawText(state, content.name, x, y, nameWidth, NAME_COLOR);
+            drawText(state, content.detail, x + nameWidth + GAP, y, detailWidth, DETAIL_COLOR);
         }
         state.end();
     }
 
-    /**
-     * Cuts the text to the width.
-     *
-     * @param keepEnd the end of what has to stay visible: if it doesn't fit, the start of the text is cut as well
-     */
-    public static void drawText(
-        TextRendererState state,
-        TextLayout text,
-        int keepEnd,
-        int x,
-        int y,
-        int maxWidth,
-        int color
-    ) {
+    /** Cuts the text to the width. */
+    public static void drawText(TextRendererState state, TextLayout text, int x, int y, int maxWidth, int color) {
         if (state.measure(text) <= maxWidth) {
             state.drawText(text, x, y, color);
             return;
         }
         String chars = text.text();
-        int right = x + maxWidth;
-        int dots = state.measure(ELLIPSIS);
-        int start = 0;
-        if (keepEnd > 0 && state.measureLiteral(chars, 0, keepEnd) > maxWidth - dots) {
-            start = state.fitLiteralBefore(chars, keepEnd, maxWidth - dots * 2);
-            x += state.drawText(ELLIPSIS, x, y, color).width();
-        }
-        int end = chars.length();
-        if (state.measureLiteral(chars, start, end) > right - x) {
-            end = state.fitLiteral(chars, start, right - x - dots);
-        }
-        if (end > start) {
-            x += state.drawText(text, start, end, x, y, color).width();
-            if (end < chars.length()) {
-                state.drawText(ELLIPSIS, x, y, color);
-            }
+        int end = state.fitLiteral(chars, 0, maxWidth - state.measure(ELLIPSIS));
+        if (end > 0) {
+            x += state.drawText(text, 0, end, x, y, color).width();
+            state.drawText(ELLIPSIS, x, y, color);
         }
     }
 }

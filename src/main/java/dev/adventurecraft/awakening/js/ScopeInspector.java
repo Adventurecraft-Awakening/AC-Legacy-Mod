@@ -119,14 +119,6 @@ public final class ScopeInspector {
         }
     }
 
-    /**
-     * A call with one of its parameters highlighted.
-     *
-     * @param activeEnd where that parameter ends in the text, or 0 if there is none
-     */
-    public record Hint(TextLayout text, int activeEnd) {
-    }
-
     /** How to call a function. The result is empty if it isn't known, or for a constructor. */
     public record Signature(List<Parameter> parameters, TypeLabel result) {
 
@@ -146,18 +138,16 @@ public final class ScopeInspector {
          *
          * @param owner the type that the function is a member of, or empty
          */
-        public Hint highlight(TypeLabel owner, String name, int active, int overloads) {
+        public TextLayout highlight(TypeLabel owner, String name, int active) {
             var out = newLayout();
             writeType(out, owner);
             CodeColors.write(out, owner.isEmpty() ? "" : ".", DARK);
             CodeColors.write(out, name, CodeColors.FUNCTION);
             CodeColors.write(out, "(", DARK);
-            int activeEnd = 0;
             for (int i = 0; i < this.parameters.size(); i++) {
                 CodeColors.write(out, i == 0 ? "" : ", ", DARK);
                 if (i == active) {
                     this.parameters.get(i).write(out);
-                    activeEnd = out.length();
                 }
                 else {
                     this.parameters.get(i).writeDark(out);
@@ -165,8 +155,7 @@ public final class ScopeInspector {
             }
             CodeColors.write(out, this.result.isEmpty() ? ")" : "): ", DARK);
             writeType(out, this.result);
-            CodeColors.write(out, describeOverloads(overloads), DARK);
-            return new Hint(out.build(), activeEnd);
+            return out.build();
         }
 
         public @Override String toString() {

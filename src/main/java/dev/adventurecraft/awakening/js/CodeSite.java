@@ -38,13 +38,21 @@ public record CodeSite(
         MEMBER
     }
 
-    /** @param argument the index of the argument that the cursor is in */
-    public record Call(AstNode callee, int argument) {
+    /**
+     * @param argument the index of the argument that the cursor is in
+     * @param count how many arguments there are, or 0 if none has been typed
+     */
+    public record Call(AstNode callee, int argument, int count) {
+
+        /** Where the function starts in the text. */
+        public int start() {
+            return CodeTree.startOf(this.callee);
+        }
 
         /** The name of the function, without what it is a member of. Empty if it has none. */
         public String name() {
             return switch (this.callee) {
-                case NewExpression creation -> "new " + new Call(creation.getTarget(), 0).name();
+                case NewExpression creation -> "new " + new Call(creation.getTarget(), 0, 0).name();
                 case PropertyGet get -> get.getProperty().getIdentifier();
                 case Name name -> name.getIdentifier();
                 default -> "";
@@ -236,7 +244,12 @@ public record CodeSite(
             }
             index++;
         }
-        return new Call(call instanceof NewExpression ? call : call.getTarget(), index);
+        // Rhino has an error in place of the first argument if the call isn't closed.
+        boolean isAtStart = before - 1 == CodeTree.startOf(call) + call.getLp();
+        boolean isEmpty = arguments.isEmpty() ||
+            isAtStart && arguments.size() == 1 && arguments.getFirst() instanceof ErrorNode;
+        int count = isEmpty ? 0 : Math.max(index + 1, arguments.size());
+        return new Call(call instanceof NewExpression ? call : call.getTarget(), index, count);
     }
 
     private static boolean isCharAt(String source, int index, char ch) {

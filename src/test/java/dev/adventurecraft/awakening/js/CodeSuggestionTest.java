@@ -383,6 +383,15 @@ class CodeSuggestionTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "f(|; 0", "f( /* */ |; 0", "f(|); 0", "f(world.|; 1", "f((|; 1", "f(a|; 1", "f(a, |; 2", "f(a, |); 2",
+        "f(a|, b, c); 3"
+    })
+    void countsTheArguments(String text, int count) {
+        assertEquals(count, locate(text).call().count());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         "world.| + 1", "1 ? world.| : 2", "f(world.|, 2)", "for (var i = 0; i < world.|", "world /* a */ . |",
         "world.|[0]", "world.|; f()", "f(a., world.|", "'😀' + world.|"
