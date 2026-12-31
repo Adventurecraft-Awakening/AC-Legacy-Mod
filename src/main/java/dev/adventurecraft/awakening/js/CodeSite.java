@@ -260,6 +260,18 @@ public record CodeSite(
         return index >= 0 && index < source.length() && source.charAt(index) == ch;
     }
 
+    /**
+     * Makes a script that looks like an object give that object, as in the consoles of browsers. By itself,
+     * <code>{a: 1}</code> is a block with a label.
+     */
+    public static String preferObject(String script) {
+        if (!script.stripLeading().startsWith("{")) {
+            return script;
+        }
+        String object = "(" + script + "\n)"; // The script may end with a comment.
+        return parseExpression(object) instanceof ParenthesizedExpression ? object : script;
+    }
+
     /** Parses a script that is one expression. Returns null for any other, and for one that isn't finished. */
     public static @Nullable AstNode parseExpression(String script) {
         var env = new CompilerEnvirons();

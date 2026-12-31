@@ -97,6 +97,7 @@ final class SafeEvaluator {
                 default -> throw new UnknownValue();
             };
             case ArrayLiteral array -> this.context.newArray(this.scope, this.valuesOf(array.getElements()));
+            case ObjectLiteral object -> this.createObject(object);
             case ConditionalExpression choice -> this.valueOf(ScriptRuntime.toBoolean(
                 this.valueOf(choice.getTestExpression())) ? choice.getTrueExpression() : choice.getFalseExpression());
             case UnaryExpression unary -> applyUnary(unary.getOperator(), this.valueOf(unary.getOperand()));
@@ -112,6 +113,23 @@ final class SafeEvaluator {
 
     private Object[] valuesOf(List<AstNode> nodes) {
         return nodes.stream().map(this::valueOf).toArray();
+    }
+
+    private Object createObject(ObjectLiteral literal) {
+        int size = literal.getElements().size();
+        Object[] names = new Object[size];
+        Object[] values = new Object[size];
+        for (int i = 0; i < size; i++) {
+            if (!(literal.getElements().get(i) instanceof ObjectProperty property)) {
+                throw new UnknownValue(); // Such as "...other".
+            }
+            names[i] = RhinoInternals.getPropertyKey(property);
+            if (names[i] == null) {
+                throw new UnknownValue(); // Such as "[name]: 1".
+            }
+            values[i] = this.valueOf(property.getValue());
+        }
+        return ScriptRuntime.newObjectLiteral(names, values, this.context, this.scope);
     }
 
     private static Object known(@Nullable Object value) {

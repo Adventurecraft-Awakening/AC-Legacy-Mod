@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
@@ -304,9 +305,11 @@ class CodeSuggestionTest {
         "[1 == '1', 1 != 2, 1 === '1', 1 !== 2, nothing == undefined, obj != null]",
         "[hits || 'none', hits && f(), nothing ?? 'none', hits ? f() : 'no']", "null ?? null",
         "'abc'[1]", "'abc'.slice(1)", "arr.join('-')", "Math.max(1, 5, 3)", "(3.14159).toFixed(2)", "parseInt('12px')",
-        "obj.beta", "mine.x + 1", "world.width * 2", "world.player.name + '!'"
+        "obj.beta", "mine.x + 1", "world.width * 2", "world.player.name + '!'",
+        "{a: Math.PI > 3, 'b c': {d: [1 + 1]}, 3: 'x', nothing}", " {} // empty", "{a: 1}.a + 1", "({__proto__: obj}).alpha"
     })
     void previewsWhatRunningGives(String code) {
+        code = CodeSite.preferObject(code);
         assertEquals(this.result(code).toString(), this.coloredPreview(code).toString());
     }
 
@@ -321,11 +324,27 @@ class CodeSuggestionTest {
         "f()", "hits = 5", "hits++", "delete obj.alpha", "arr.push(3)", "world.spawn('Pig')", "world.width = 3",
         "new Date()", "[1].map(f)", "f.call()",
         // Would run code of the script.
-        "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`"
+        "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
+        "({get a() { return f(); }}).a"
     })
     void previewsNothing(String code) {
         assertNull(this.preview(code));
         assertEquals("[1,2] 1 5", this.run(this.global, "JSON.stringify(arr) + ' ' + obj.alpha + ' ' + world.width"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{a: 1} | {a: 1}", "{a: 1, b: 2} | {a: 1, b: 2}", "{a: Math.pi} | {a: undefined}", "{} | {}",
+        "{a: 1}; | 1", "{var q = 1; q + 1} | 2", "{a: 1; 5} | 5", "{a: 1}) + ({b: 2} | error"
+    })
+    void readsBracesAsAnObjectIfTheyCanBeOne(String code, String shown) {
+        String script = CodeSite.preferObject(code);
+        if (shown.equals("error")) {
+            assertThrows(EvaluatorException.class, () -> this.result(script));
+        }
+        else {
+            assertEquals(shown, this.result(script).text());
+        }
     }
 
     @Test

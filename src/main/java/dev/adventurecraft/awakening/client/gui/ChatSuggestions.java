@@ -257,7 +257,7 @@ final class ChatSuggestions {
             return;
         }
         CompletableFuture
-            .supplyAsync(() -> CodeSite.parseExpression(text.substring(start)), BACKGROUND)
+            .supplyAsync(() -> CodeSite.parseExpression(CodeSite.preferObject(text.substring(start))), BACKGROUND)
             .thenApplyAsync(code -> code == null ? null : this.createInspector().preview(code), this.mainThread)
             .whenCompleteAsync(
                 (result, error) -> {
