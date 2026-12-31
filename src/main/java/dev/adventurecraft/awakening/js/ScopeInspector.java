@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.script.ScopePersistent;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
@@ -553,7 +554,12 @@ public final class ScopeInspector {
         boolean isGlobal = owner == ScriptableObject.getTopLevelScope(this.scope);
         boolean isFromGame = isGlobal && value instanceof NativeJavaObject;
         int color = isFromGame ? CodeColors.GAME : value instanceof Function ? CodeColors.FUNCTION : 0;
-        ContentsWriter.writeValue(detail, value);
+        if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent) {
+            new ContentsWriter(this, detail, true).write(value, 0); // Vectors are short enough to show their fields.
+        }
+        else {
+            ContentsWriter.writeValue(detail, value);
+        }
         return new Description(color, detail.build());
     }
 
@@ -573,7 +579,7 @@ public final class ScopeInspector {
             CodeColors.write(out, "\"" + string + "\"", CodeColors.STRING);
         }
         else {
-            new ContentsWriter(this, out, true).write(value, 0);
+            new ContentsWriter(this, out, false).write(value, 0);
         }
         return out.build();
     }

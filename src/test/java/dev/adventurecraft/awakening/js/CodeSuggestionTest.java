@@ -251,6 +251,14 @@ class CodeSuggestionTest {
     }
 
     @Test
+    void roundsNumbersInSuggestedVectors() {
+        this.run(this.chat, "var at = world.player.position; at.x = 16.37616437800554; at.y = -0.0784;");
+        String shown = this.describe("a|");
+        assertTrue(shown.startsWith("{x: 16.376, y: -0.078, z: 3} Vec3@"), shown);
+        assertTrue(this.result("at").text().startsWith("{x: 16.37616437800554, y: -0.0784, z: 3}"));
+    }
+
+    @Test
     void codesInTextKeepTheColorOfTheText() {
         for (var text : List.of(this.result("['a§cb']"))) {
             assertTrue(text.text().contains("\"a§cb\""));
