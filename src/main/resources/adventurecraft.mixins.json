@@ -149,6 +149,7 @@
     "item.MixinRedstoneItem",
     "item.MixinSwordItem",
     "item.MixinTileItemWithoutTranslation",
+    "js.AccessJavaMembers",
     "js.AccessRegExpState",
     "js.MixinCatchClause",
     "js.MixinChainNode",

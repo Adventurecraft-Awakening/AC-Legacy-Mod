@@ -284,7 +284,7 @@ class CodeSuggestionTest {
             assertEquals("length", this.names(text).getFirst(), text);
             assertEquals("", this.describe(text), text);
         }
-        assertEquals("", this.describe("world.getPlayer().getName().empt|"));
+        assertEquals("", this.describe("world.spawn('Pig').getName().empt|"));
         assertEquals("2", this.describe("arr.lengt|"));
         assertEquals("", this.describe("new Uint8Array(4).lengt|"));
         assertEquals(List.of(), this.names("new Uint8Array(4).length.|"));
@@ -331,6 +331,7 @@ class CodeSuggestionTest {
         "/(a+)+$/.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!')", "Math.random()",
         // Would change something.
         "f()", "hits = 5", "hits++", "delete obj.alpha", "arr.push(3)", "world.spawn('Pig')", "world.width = 3",
+        "world.getBlockID(1, 2, 3)", "world.setTitle('a')",
         "new Date()", "[1].map(f)", "f.call()",
         // Would run code of the script.
         "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
@@ -493,6 +494,12 @@ class CodeSuggestionTest {
         String shown = this.describe("a|");
         assertTrue(shown.startsWith("{x: 16.376, y: -0.078, z: 3} Vec3@"), shown);
         assertTrue(this.result("at").text().startsWith("{x: 16.37616437800554, y: -0.0784, z: 3}"));
+    }
+
+    @Test
+    void previewsGettersOfTheApi() {
+        assertEquals("20", this.preview("world.getPlayer().getHealth()"));
+        assertEquals("2", this.preview("world.getPlayer().getPosition().x * 2"));
     }
 
     @Test

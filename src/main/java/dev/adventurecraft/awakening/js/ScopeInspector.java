@@ -391,7 +391,7 @@ public final class ScopeInspector {
         if (object == null || name.isEmpty()) {
             return null; // The name is empty where it is missing, as in "a. .b".
         }
-        if (target.type == null || !(object instanceof NativeJavaObject)) {
+        if (target.type == null || !(object instanceof NativeJavaObject java)) {
             return Known.of(this.read(object, name), target.isExample);
         }
 
@@ -400,13 +400,9 @@ public final class ScopeInspector {
         if (function != null) {
             return Known.ofValue(function);
         }
-        String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-        for (String getter : List.of("get" + suffix, "is" + suffix)) {
-            for (Executable overload : RhinoInternals.getOverloads(findMethod(target.type, object, getter))) {
-                if (overload instanceof Method method && method.getParameterCount() == 0) {
-                    return Known.ofType(method.getReturnType());
-                }
-            }
+        Method getter = RhinoInternals.findGetter(java, name);
+        if (getter != null) {
+            return Known.ofType(getter.getReturnType());
         }
         for (var field : target.type.getFields()) {
             if (field.getName().equals(name)) {

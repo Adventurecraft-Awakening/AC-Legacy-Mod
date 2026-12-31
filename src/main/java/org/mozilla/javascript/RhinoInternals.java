@@ -1,9 +1,11 @@
 package org.mozilla.javascript;
 
+import dev.adventurecraft.awakening.mixin.js.AccessJavaMembers;
 import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.ast.ObjectProperty;
 
 import java.lang.reflect.Executable;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -38,6 +40,24 @@ public final class RhinoInternals {
     public static void dropUnusableProperties(Map<String, ?> properties) {
         properties.values().removeIf(value ->
             value instanceof BeanProperty property && property.getter == null && property.setter == null);
+    }
+
+    private static Map<String, Object> getMembers(NativeJavaObject object) {
+        return ((AccessJavaMembers) (Object) object.members).getMembers();
+    }
+
+    /** The method that Rhino runs to read a property of a Java object, or null if there is none. */
+    public static @Nullable Method findGetter(NativeJavaObject object, String name) {
+        return getMembers(object).get(name) instanceof BeanProperty property && property.getter != null
+            ? property.getter.methods[0].method()
+            : null;
+    }
+
+    /** Whether Rhino also runs the function to read a property of the object, such as getPosition for "position". */
+    public static boolean isGetter(NativeJavaObject object, @Nullable Object function) {
+        return function instanceof NativeJavaMethod method && getMembers(object).values().stream().anyMatch(
+            member -> member instanceof BeanProperty property && property.getter != null &&
+                Arrays.asList(method.methods).contains(property.getter.methods[0]));
     }
 
     /** The Java methods that a function stands for, or none if it isn't from Java. */

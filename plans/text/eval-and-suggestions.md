@@ -83,7 +83,10 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
 
 - Operators and functions only get plain values, or they could run a `valueOf` or `toString` of a script. `undefined`
   isn't shown. The row is kept free also while chat is closed, so that the messages don't jump.
-- **Left out on purpose:** functions of scripts, methods of the script API, regular expressions (matching changes
+- **Getters of the script API also run when called** (User, 2026-12-31), as `player.getPosition()` is the method that
+  `player.position` runs. A getter is what Rhino holds as one in a `BeanProperty`, so the methods themselves are compared.
+  Ruled out (User: hacky): finding the property by the name of the method, or a name check of our own.
+- **Left out on purpose:** functions of scripts, other methods of the script API, regular expressions (matching changes
   `RegExp.$1` and `lastIndex`), BigInt, `repeat`, `padStart`, `padEnd` and `replaceAll` (huge results), and `split`,
   `replace` and the `slice` of arrays, which look up functions that a script can replace. Computing those three in Java
   would bring them back.

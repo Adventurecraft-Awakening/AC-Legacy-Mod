@@ -282,7 +282,10 @@ final class SafeEvaluator {
         }
         // By its own name, as a script can put another function in its place.
         String name = RhinoInternals.getBuiltInName(function);
-        if (name == null || !allowed.contains(name)) {
+        // ScriptGetterTest checks that the getters of the script API only read.
+        boolean isGetter = target instanceof NativeJavaObject java && call.getArguments().isEmpty() &&
+            RhinoInternals.isGetter(java, function);
+        if (!isGetter && (name == null || !allowed.contains(name))) {
             throw new UnknownValue();
         }
 
