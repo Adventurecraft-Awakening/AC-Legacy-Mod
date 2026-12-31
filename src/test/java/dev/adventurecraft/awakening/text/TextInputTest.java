@@ -56,6 +56,8 @@ class TextInputTest {
     void charsKeepTheCellsOfAdventureCraft() {
         assertEquals(156, ExTextRenderer.getCharIndex('£'));
         assertEquals(159, ExTextRenderer.getCharIndex('ƒ')); // As in the signatures of functions.
+        assertEquals(26, ExTextRenderer.getCharIndex('→'));
+        assertEquals(21, ExTextRenderer.getCharIndex('§'));
         assertEquals(-1, ExTextRenderer.getCharIndex('€'));
         for (int ch = 176; ch < 256; ch++) {
             assertEquals(ch, ExTextRenderer.getCharIndex(ch));
