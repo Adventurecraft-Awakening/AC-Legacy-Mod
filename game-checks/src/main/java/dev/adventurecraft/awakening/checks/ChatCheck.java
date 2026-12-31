@@ -390,6 +390,12 @@ public final class ChatCheck {
             expect(bounds.top() >= 0 && mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 2) && (Integer) get(popup().getClass(), popup(), "scroll") == 0, "the wheel over the panel leaves the list", bounds);
         }); drawn(); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") == 2, "the wheel scrolls the panel", get(popup().getClass(), popup(), "panelScroll")));
         once(() -> { Object panel = get(popup().getClass(), popup(), "panel"); var bounds = (IntRect) get(panel.getClass(), panel, "bounds"); mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 1000); }); drawn(); shot("end of many overloads"); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") < 40, "not past the end", get(popup().getClass(), popup(), "panelScroll")));
+        for (String line : List.of("/health 20", "/fly true", "/undostack clear", "/help eval", "/data get entity @s Pos[1]", "/health many", "/nope 1", "/")) {
+            put(line); shot("colors of " + line); once(() -> {
+                String seen = ((TextLayout) call(CS, suggestions(), "highlight", new Class<?>[] {String.class}, line)).text();
+                expect(seen.equals(line), "\"" + line + "\" has all of its text", seen);
+            });
+        }
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });

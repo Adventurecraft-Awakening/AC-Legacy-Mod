@@ -25,6 +25,8 @@ public final class CodeColors {
     public static final int CLASS = Rgba.fromRgb8(0x78, 0xdc, 0x64);
     public static final int INTERFACE = Rgba.fromRgb8(0xe4, 0xe1, 0x58);
     public static final int CLOSURE = Rgba.fromRgb8(0xc3, 0x96, 0xff);
+    /** The words of a command, such as "/undostack clear". */
+    public static final int COMMAND = FUNCTION;
     /** The objects and classes that the game gives to scripts. */
     public static final int GAME = Rgba.fromRgb8(0xff, 0xf0, 0xa8);
     public static final int ERROR = Rgba.fromRgb8(0xff, 0x55, 0x55);

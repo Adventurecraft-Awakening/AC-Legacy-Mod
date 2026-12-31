@@ -3,8 +3,11 @@ package dev.adventurecraft.awakening.client.gui;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.context.ParsedArgument;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
@@ -41,12 +44,13 @@ import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Context;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * Suggests commands and code for a chat box, and colors the code in it.
+ * Suggests commands and code for a chat box, and colors them.
  * <p>
  * Like in modern vanilla, the list opens by itself in commands, including the code of {@code /eval}. Other text
  * is a message, and has no suggestions.
@@ -148,10 +152,10 @@ final class ChatSuggestions {
 
     /** Where code starts in the text, or -1 if there is none. */
     private int findCode(String text) {
-        if (!isCommand(text)) {
-            return -1;
-        }
-        var parsed = this.parse(text);
+        return isCommand(text) ? this.findCode(this.parse(text)) : -1;
+    }
+
+    private int findCode(ParseResults<ServerCommandSource> parsed) {
         var end = parsed.getContext().findSuggestionContext(parsed.getReader().getTotalLength());
         boolean isCode = end.parent == this.getDispatcher().getRoot().getChild(ServerCommands.EVAL);
         return isCode ? ServerCommandSource.COMMAND_PROMPT.length() + end.startPos : -1;
@@ -173,15 +177,59 @@ final class ChatSuggestions {
         return TextLayout.of(node, StyleSchema.DRAWN);
     }
 
+    /** Writes a command up to an offset, in the colors of its parts. What Brigadier can't read stays plain. */
+    private static void writeCommand(
+        LayoutFormatter out,
+        String text,
+        int to,
+        ParseResults<ServerCommandSource> parsed
+    ) {
+        int written = 0;
+        for (var context = parsed.getContext(); context != null; context = context.getChild()) {
+            for (var part : context.getNodes()) {
+                int end = ServerCommandSource.COMMAND_PROMPT.length() + part.getRange().getEnd();
+                if (end > to) {
+                    break; // Code has colors of its own.
+                }
+                // The first word is colored with the slash.
+                int start = written == 0 ? 0 : ServerCommandSource.COMMAND_PROMPT.length() + part.getRange().getStart();
+                out.write(text.substring(written, start));
+                CodeColors.write(out, text.substring(start, end), colorOf(part.getNode(), context.getArguments()));
+                written = end;
+            }
+        }
+        out.write(text.substring(written, to));
+    }
+
+    private static int colorOf(
+        CommandNode<ServerCommandSource> node,
+        Map<String, ParsedArgument<ServerCommandSource, ?>> arguments
+    ) {
+        if (node instanceof LiteralCommandNode) {
+            return CodeColors.COMMAND;
+        }
+        return switch (arguments.get(node.getName()).getResult()) {
+            case Number _ -> CodeColors.NUMBER;
+            case Boolean _ -> CodeColors.KEYWORD;
+            case String _ -> CodeColors.STRING;
+            default -> CodeColors.PROPERTY; // Such as the path of /data.
+        };
+    }
+
     private TextLayout highlight(String text) {
-        int start = this.findCode(text);
-        this.codeStart = start;
-        if (start < 0) {
+        this.codeStart = -1;
+        if (!isCommand(text)) {
             return AC_EditBox.colorCodes(text);
         }
-        // At once and not in the background, so that the colors never belong to an earlier text.
+        var parsed = this.parse(text);
+        int start = this.findCode(parsed);
+        this.codeStart = start;
         var out = new LayoutFormatter(StyleSchema.DRAWN);
-        out.write(text.substring(0, start));
+        writeCommand(out, text, start < 0 ? text.length() : start, parsed);
+        if (start < 0) {
+            return out.build();
+        }
+        // At once and not in the background, so that the colors never belong to an earlier text.
         CodeTree code = this.parseCode(text.substring(start));
         try {
             CodeHighlighter.highlight(code, this.createInspector()::colorOf, out);
@@ -335,7 +383,9 @@ final class ChatSuggestions {
         String name = suggestion.getText();
         if (!(suggestion instanceof CodeSuggestion code)) {
             String tooltip = suggestion.getTooltip() == null ? "" : suggestion.getTooltip().getString();
-            return new SuggestionPopup.Row(layout(Node.text(name)), layout(Node.text(tooltip)));
+            var out = new LayoutFormatter(StyleSchema.DRAWN);
+            CodeColors.write(out, name, this.colorOf(suggestion));
+            return new SuggestionPopup.Row(out.build(), layout(Node.text(tooltip)));
         }
         try {
             ScopeInspector.Description description = this.createInspector().describe(code.member());
@@ -349,6 +399,19 @@ final class ChatSuggestions {
             ACMod.JS_LOGGER.error("Failed to describe \"{}\".", name, ex);
             return new SuggestionPopup.Row(layout(Node.text(name)), layout(Node.EMPTY));
         }
+    }
+
+    /** The color that a part of a command has once it is typed. */
+    private int colorOf(Suggestion suggestion) {
+        int start = this.offset + suggestion.getRange().getStart();
+        String text = this.box.getValue().substring(0, start) + suggestion.getText();
+        var context = this.parse(text).getContext().getLastChild();
+        if (context.getNodes().isEmpty()) {
+            return SuggestionPopup.NAME_COLOR;
+        }
+        var part = context.getNodes().getLast();
+        boolean isWhole = ServerCommandSource.COMMAND_PROMPT.length() + part.getRange().getEnd() == text.length();
+        return isWhole ? colorOf(part.getNode(), context.getArguments()) : SuggestionPopup.NAME_COLOR;
     }
 
     /** Darkens what wasn't typed, to show why the name is in the list. */

@@ -188,7 +188,15 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
     (2027-01-01): 2.5 µs instead of 1.7 without looking up names for a line of 59 chars with 2 members, 2.9 instead of 1.4
     for one of mostly members, and 3.0 instead of 2.2 for an object. Each member is worked out from the start of its chain
     again, so long chains cost the most.
-  - The names in the list have the same colors as in the text (User).
+  - The names in the list have the same colors as in the text (User), also commands and their arguments.
+- **Commands are colored by their parts:** `ChatSuggestions.writeCommand` goes over the nodes of Brigadier's parse result,
+  the same one that tells where code starts.
+  - The words of a command, such as `/undostack clear`, have `CodeColors.COMMAND`, the blue of functions, as both are
+    called. The slash belongs to the first one.
+  - Arguments have the color of their value, as in code: numbers green, `true` purple, text orange. Others, such as the
+    path of `/data`, look like properties. Not taken: a color for each position, as in vanilla, since a color would
+    then mean something else than in `/eval`. All are first picks, not decided by the User.
+  - What Brigadier can't read stays plain, such as the `many` in `/health many`. Vanilla makes it red.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.
