@@ -180,6 +180,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
     script could tell their value. Constants, such as `Math.PI`, are pink, #FFB8CA from the User's editor. So nearly all
     properties of the script API are blue, and fields and keys have `CodeColors.PROPERTY`.
   - **The game's objects are a light yellow** (User), to tell them from the yellow of interfaces.
+  - **Strings are orange, properties a pale aqua** (User). #55FFFF was too vibrant, #C4ECF6 too white. Numbers had the
+    orange before and are pale green now, a first pick. The text of NBT uses the same constants (User), and only its suffixes stay red.
   - **`Math` and the like show `{43 members}`** in the list (User), as `{Math}` only repeated the name. Other objects show
     their type without braces, like those of Java: `Map` for a `new Map()`.
   - **Local names of functions** are known from the tree: a parameter `world` isn't the `world` of the game. This also
