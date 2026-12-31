@@ -71,9 +71,15 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
 
 ## Results of /eval
 
-- **Vectors** (the User's design, 2026-12-29): `{x: 1, y: 2.5, z: 3} Vec3@1a2b3c`, for every `ScopePersistent`. The hash
-  of `player.position` changes with each look, as the getter makes a new Vec3. There is no `toString`, so `'' + vec` is
-  still the class name and hash.
+- **Vectors** (the User's design, 2026-12-29): `Vec3 {x: 1, y: 2.5, z: 3}`, for every `ScopePersistent`. The type was last
+  until the User saw it cut off (2026-12-31); Chromium has it first, too. Inside an object or array only the fields are
+  shown (User).
+  - Ruled out (User): a hash after the type, to tell equal vectors apart. It was wide, and that of `player.position` changed
+    with each look, as the getter makes a new Vec3. `===` tells whether two are the same.
+  - There is no `toString`, so `'' + vec` is still the class name and hash.
+- **Numbers inside objects and arrays are rounded** to 3 decimals, as in the live result, since all digits were too verbose
+  (User). A number on its own is exact, so `/eval player.position.x` shows all digits.
+- **An object inside itself** shows as `[Circular]` (User). One that is only there twice is written twice.
 - **Long ones** show 128 items per array or object, then `<...>`, and start no item after 2000 chars. All brackets are
   closed.
 - A result in chat is a `TextLayout`, so it stays as it was when the code ran.

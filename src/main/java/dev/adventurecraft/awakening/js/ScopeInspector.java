@@ -260,6 +260,14 @@ public final class ScopeInspector {
         return this.read(ScriptableObject.getTopLevelScope(this.scope), name) instanceof NativeJavaObject;
     }
 
+    /** Whether an object only holds functions and constants, such as Math, and isn't made by a constructor. */
+    static boolean isNamespace(Object value) {
+        return value instanceof ScriptableObject object && !(value instanceof NativeObject) &&
+            !(value instanceof Function) && !RhinoInternals.isProxy(value) &&
+            // Only Object.prototype has no prototype itself.
+            object.getPrototype() != null && object.getPrototype().getPrototype() == null;
+    }
+
     /** An object with the members of what is known. If only the type is known, there is no instance behind it. */
     private @Nullable Scriptable toObject(Known known) {
         if (known.value != null) {

@@ -18,7 +18,6 @@ import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
-import org.mozilla.javascript.Wrapper;
 import org.mozilla.javascript.ast.Name;
 
 import java.util.List;
@@ -223,7 +222,8 @@ class CodeSuggestionTest {
         assertEquals("", this.describe("obj.tra|"));
         assertEquals("{1 keys}", this.describe("obj.bet|"));
         assertEquals("{4 keys}", this.describe("ob|"));
-        assertEquals("{Math}", this.describe("Mat|"));
+        Object count = this.run(this.global, "Object.getOwnPropertyNames(Math).length");
+        assertEquals("{" + Context.toString(count) + " members}", this.describe("Mat|"));
         // Without an instance, the type.
         assertEquals("int", this.describe("world.spawn('Pig').healt|"));
         assertEquals("ƒ(): int", this.describe("world.spawn('Pig').getHealt|"));
@@ -413,7 +413,7 @@ class CodeSuggestionTest {
             var error = new Error('bad'), date = new Date(0);
             error.toString = date.toString = sly;
             """);
-        assertEquals("[{Error}, {Date}]", this.preview("[error, date]"));
+        assertEquals("[Error, Date]", this.preview("[error, date]"));
     }
 
     @Test
@@ -463,10 +463,13 @@ class CodeSuggestionTest {
         "[1, 'a', true, null, , undefined] | [1, \"a\", true, null, undefined, undefined]",
         "({a: 1, 'b c': {d: [2]}, 3: 'say \"hi\"'}) | {3: \"say \\\"hi\\\"\", a: 1, \"b c\": {d: [2]}}",
         "obj | {alpha: 1, beta: {gamma: 2}, trap: getter, \"not a name\": 1}",
-        "[proxy] | [{Proxy}]",
-        "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [{Proxy}]",
+        "[proxy] | [Proxy]",
+        "[new Map()] | [Map]",
+        "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [Proxy]",
         "child | {}",
-        "var a = {}; a.a = a | {a: {a: {a: {a: {1 keys}}}}}",
+        "var a = {}; a.a = a | {a: [Circular]}",
+        "var a = {}; a.b = [a, 1]; a | {b: [[Circular], 1]}",
+        "var a = {b: 1}; [a, a] | [{b: 1}, {b: 1}]",
         "[[[[[1]]]]] | [[[[[1 items]]]]]",
         "[f] | [ƒ(first, second)]",
         "/a+/g | /a+/g",
@@ -481,10 +484,9 @@ class CodeSuggestionTest {
     @Test
     void showsTheFieldsOfVectors() {
         this.run(this.chat, "var at = world.player.position; at.y = 2.5;");
-        var at = ((Wrapper) this.run(this.chat, "at")).unwrap();
-        String shown = "{x: 1, y: 2.5, z: 3} Vec3@" + Integer.toHexString(System.identityHashCode(at));
-        assertEquals(shown, this.result("at").text());
-        assertEquals("[" + shown + "]", this.result("[at]").text());
+        String fields = "{x: 1, y: 2.5, z: 3}";
+        assertEquals("Vec3 " + fields, this.result("at").text());
+        assertEquals("[" + fields + "]", this.result("[at]").text());
         assertEquals(this.result("at").toString(), this.coloredPreview("at").toString());
     }
 
@@ -492,8 +494,8 @@ class CodeSuggestionTest {
     void roundsNumbersInSuggestedVectors() {
         this.run(this.chat, "var at = world.player.position; at.x = 16.37616437800554; at.y = -0.0784;");
         String shown = this.describe("a|");
-        assertTrue(shown.startsWith("{x: 16.376, y: -0.078, z: 3} Vec3@"), shown);
-        assertTrue(this.result("at").text().startsWith("{x: 16.37616437800554, y: -0.0784, z: 3}"));
+        assertEquals("Vec3 {x: 16.376, y: -0.078, z: 3}", shown);
+        assertEquals("16.37616437800554", this.result("at.x").text());
     }
 
     @Test
