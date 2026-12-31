@@ -190,10 +190,12 @@ class CodeSuggestionTest {
         assertEquals("", this.describe("world.player.name.__prot|"));
         var function = this.describe(new ScopeInspector.Member("f", 1, this.global, false));
         assertEquals("(first, second)", function.detail().getString());
-        assertEquals("[2]", this.describe("ar|"));
+        assertEquals("[2 items]", this.describe("ar|"));
         assertEquals("null", this.describe("nothin|"));
         assertEquals("", this.describe("obj.tra|"));
-        assertEquals("{Object}", this.describe("obj.bet|"));
+        assertEquals("{1 keys}", this.describe("obj.bet|"));
+        assertEquals("{4 keys}", this.describe("ob|"));
+        assertEquals("{Math}", this.describe("Mat|"));
         // Without an instance, the type.
         assertEquals("int", this.describe("world.spawn('Pig').healt|"));
         assertEquals("(): int", this.describe("world.spawn('Pig').getHealt|"));
@@ -230,8 +232,8 @@ class CodeSuggestionTest {
         "[proxy] | [{Proxy}]",
         "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [{Proxy}]",
         "child | {}",
-        "var a = {}; a.a = a | {a: {a: {a: {a: {Object}}}}}",
-        "[[[[[1]]]]] | [[[[[1]]]]]",
+        "var a = {}; a.a = a | {a: {a: {a: {a: {1 keys}}}}}",
+        "[[[[[1]]]]] | [[[[[1 items]]]]]",
         "[f] | [(first, second)]",
         "/a+/g | /a+/g",
         "new TypeError('bad') | TypeError: bad",

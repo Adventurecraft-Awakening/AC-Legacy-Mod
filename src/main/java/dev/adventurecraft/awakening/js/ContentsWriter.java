@@ -173,7 +173,8 @@ final class ContentsWriter {
             case CharSequence string -> CodeColors.write(out, quote(string), CodeColors.STRING);
             case Number number -> CodeColors.write(out, cut(Context.toString(number)), CodeColors.NUMBER);
             case Boolean bool -> CodeColors.write(out, bool.toString(), CodeColors.KEYWORD);
-            case NativeArray array -> writeLength(out, array.getLength());
+            case NativeArray array -> writeCount(out, "[", array.getLength(), " items]");
+            case NativeObject object -> writeCount(out, "{", object.getIds().length, " keys}");
             case Scriptable object -> {
                 out.write("{");
                 // A proxy that was revoked fails to give its class.
@@ -183,7 +184,7 @@ final class ContentsWriter {
             }
             case Object array when array.getClass().isArray() -> {
                 ScopeInspector.writeType(out, TypeLabel.of(array.getClass().getComponentType()));
-                writeLength(out, Array.getLength(array));
+                writeCount(out, "[", Array.getLength(array), " items]");
             }
             default -> {
                 String text = value.toString();
@@ -198,10 +199,10 @@ final class ContentsWriter {
         }
     }
 
-    private static void writeLength(Formatter out, long length) {
-        out.write("[");
-        CodeColors.write(out, Long.toString(length), CodeColors.NUMBER);
-        out.write("]");
+    private static void writeCount(Formatter out, String open, long count, String close) {
+        out.write(open);
+        CodeColors.write(out, Long.toString(count), CodeColors.NUMBER);
+        out.write(close);
     }
 
     private static String cut(String text) {
