@@ -468,6 +468,13 @@ class CodeSuggestionTest {
     }
 
     @Test
+    void roundsNumbersInPreviews() {
+        this.run(this.chat, "var numbers = [1 / 3, {a: 2 / 3}, 0.01, 0.0014, -0.000123, 4e-20, 0, 1e300, 0 / 0];");
+        assertEquals("[0.333, {a: 0.667}, 0.01, 1.4e-3, -1.23e-4, 4e-20, 0, 1e+300, NaN]", this.preview("numbers"));
+        assertEquals("0.3333333333333333", this.preview("1 / 3"));
+    }
+
+    @Test
     void codesInTextKeepTheColorOfTheText() {
         for (var text : List.of(this.result("['a§cb']"), this.coloredPreview("'a§c' + 'b'"))) {
             assertTrue(text.text().contains("\"a§cb\""));
