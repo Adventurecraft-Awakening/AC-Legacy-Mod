@@ -264,7 +264,7 @@ public abstract class MixinTextRenderer2 implements ExTextRenderer {
                 i++; // It ends the line, so it needs no room.
                 break;
             }
-            int charIndex = this.getCharIndex(c);
+            int charIndex = ExTextRenderer.getCharIndex(c);
             if (charIndex == -1) {
                 continue;
             }

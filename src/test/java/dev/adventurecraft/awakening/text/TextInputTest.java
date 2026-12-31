@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.text;
 
+import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -48,5 +49,18 @@ class TextInputTest {
     void pasteOfNothingChangesNothing() {
         check(new String[] { "a", "", "", "" }, 0, "", 0, "a", "", "", "");
         check(new String[] { "a", "", "", "" }, 3, "\n", 3, "a", "", "", "");
+    }
+
+    /** Maps depend on these cells, which differ from vanilla's from 176 to 255. */
+    @Test
+    void charsKeepTheCellsOfAdventureCraft() {
+        assertEquals(156, ExTextRenderer.getCharIndex('£'));
+        assertEquals(159, ExTextRenderer.getCharIndex('ƒ')); // As in the signatures of functions.
+        assertEquals(26, ExTextRenderer.getCharIndex('→'));
+        assertEquals(21, ExTextRenderer.getCharIndex('§'));
+        assertEquals(-1, ExTextRenderer.getCharIndex('€'));
+        for (int ch = 176; ch < 256; ch++) {
+            assertEquals(ch, ExTextRenderer.getCharIndex(ch));
+        }
     }
 }

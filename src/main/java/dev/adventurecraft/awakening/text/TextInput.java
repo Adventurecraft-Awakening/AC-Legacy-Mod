@@ -11,7 +11,7 @@ public final class TextInput {
 
     /**
      * Whether the char can be typed: those of vanilla's font.txt, and {@code §} for format codes.
-     * font.txt can't list {@code §} itself, since the position of a char there picks its glyph.
+     * What the font draws is listed in AdventureCraft's font/default.txt instead.
      */
     public static boolean isAllowed(char ch) {
         return ch == ChatFormat.CODE_PREFIX || SharedConstants.acceptableLetters.indexOf(ch) >= 0;

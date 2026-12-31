@@ -44,7 +44,7 @@ public final class TextRendererState implements TextMeasurer {
         int[] widthLookup = font.getCharWidths();
         int width = 0;
         for (int i = start; i < end; i++) {
-            int ch = font.getCharIndex(text.charAt(i));
+            int ch = ExTextRenderer.getCharIndex(text.charAt(i));
             width += ch == -1 ? 0 : widthLookup[ch];
         }
         return width;
@@ -174,7 +174,7 @@ public final class TextRendererState implements TextMeasurer {
                 continue;
             }
 
-            int ch = font.getCharIndex(text.charAt(i));
+            int ch = ExTextRenderer.getCharIndex(text.charAt(i));
             if (ch == -1) {
                 continue;
             }
