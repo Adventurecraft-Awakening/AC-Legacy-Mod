@@ -70,6 +70,9 @@ final class ChatSuggestions {
     private static final Executor BACKGROUND = Executors.newThreadPerTaskExecutor(
         Thread.ofVirtual().name("Chat-Suggestions-", 0).factory());
 
+    private static final int ROW_HEIGHT = 12;
+    /** The room below the box for {@link #result}. */
+    static final int RESULT_HEIGHT = ROW_HEIGHT;
 
     private final LocalPlayer player;
     private final AC_EditBox box;
@@ -85,6 +88,13 @@ final class ChatSuggestions {
     private @Nullable Suggestion typed;
     /** Where the suggestion ends that this list put in the text, or -1 if it hasn't yet. */
     private int typedEnd;
+
+    /** What the code in the box would result in, or null if that isn't known. */
+    private @Nullable TextLayout result;
+    /** The version of the text that the result is for. */
+    private int resultVersion = -1;
+    /** Whether {@link #result} is still the one of an earlier text. */
+    private boolean isResultPending;
 
     /** Counts the requests, to tell which one an answer is for. */
     private int request;
@@ -231,6 +241,34 @@ final class ChatSuggestions {
                     names.signatures,
                     names.owner
                 ), BACKGROUND
+            );
+    }
+
+    /** Works out the result again. The current one stays until there is an answer. */
+    private void updateResult() {
+        int version = this.box.getVersion();
+        this.resultVersion = version;
+
+        String text = this.box.getValue();
+        int start = this.findCode(text);
+        this.isResultPending = start >= 0;
+        if (start < 0) {
+            this.result = null;
+            return;
+        }
+        CompletableFuture
+            .supplyAsync(() -> CodeSite.parseExpression(CodeSite.preferObject(text.substring(start))), BACKGROUND)
+            .thenApplyAsync(code -> code == null ? null : this.createInspector().preview(code), this.mainThread)
+            .whenCompleteAsync(
+                (result, error) -> {
+                    if (error != null) {
+                        ACMod.JS_LOGGER.error("Failed to preview the result of \"{}\".", text, error);
+                    }
+                    if (version == this.resultVersion) {
+                        this.isResultPending = false;
+                        this.result = result;
+                    }
+                }, this.mainThread
             );
     }
 
@@ -393,7 +431,15 @@ final class ChatSuggestions {
     }
 
     void render(Font font, int screenWidth, IntPoint mouse) {
+        if (this.resultVersion != this.box.getVersion()) {
+            this.updateResult();
+        }
         int maxWidth = screenWidth - this.box.getValueRenderPoint().x - 4;
+        if (this.result != null) {
+            int bottom = this.box.getRect().bot() + 1 + ROW_HEIGHT;
+            this.renderRow(font, this.result, bottom, maxWidth, SuggestionPopup.DETAIL_COLOR);
+        }
+
         int bottom = this.box.getRect().top() - 2;
         if (this.hint.getText() != null) {
             bottom = this.renderHint(font, bottom, maxWidth) - 1;
@@ -441,7 +487,16 @@ final class ChatSuggestions {
         return top;
     }
 
-    /** @param width that of the text, which starts above the text in the box */
+    /** Draws a line of text on a dark background. */
+    private void renderRow(Font font, TextLayout text, int bottom, int maxWidth, int color) {
+        TextRendererState state = ((ExTextRenderer) font).createState();
+        this.fillBackground(bottom - ROW_HEIGHT, bottom, Math.min(state.measure(text), maxWidth));
+        state.begin(Tesselator.instance);
+        SuggestionPopup.drawText(state, text, this.box.getValueRenderPoint().x, bottom - 10, maxWidth, color);
+        state.end();
+    }
+
+    /** @param width that of the text, which starts below or above the text in the box */
     private void fillBackground(int top, int bottom, int width) {
         // From the left edge of the box, or the first letters of the messages behind it stick out.
         int right = this.box.getValueRenderPoint().x + width + 2;

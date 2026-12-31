@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
@@ -246,6 +247,7 @@ class CodeSuggestionTest {
         assertEquals("ƒ(first)", this.describe("Capita|"));
         assertEquals("ƒ(first)", this.describe("trappe|"));
         assertEquals("ƒ(first)", this.describe("arro|"));
+        assertEquals("ƒ(first)", this.preview("arrow"));
         assertEquals("class(first)", this.describe("space.Boa|"));
         assertEquals("class(a0, a1)", this.describe("Prox|"));
         assertEquals("class(a0)", this.describe("Boolea|"));
@@ -286,6 +288,162 @@ class CodeSuggestionTest {
         assertEquals("false true", this.run(this.global, "('blockID' in world) + ' ' + ('title' in world)"));
     }
 
+    private TextLayout coloredPreview(String code) {
+        var expression = CodeSite.parseExpression(code);
+        return expression == null ? null : new ScopeInspector(this.cx, this.chat).preview(expression);
+    }
+
+    private String preview(String code) {
+        TextLayout text = this.coloredPreview(code);
+        return text == null ? null : text.text();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "[2 * 3, 7 / 2, 7 - 1, 7 % 4, 2 ** 10]", "[-1 >>> 28, -9 >> 1, 1 << 4, 6 & 3, 1 | 8, 5 ^ 1]",
+        "[-(3), +'5', ~5, !arr, typeof obj]", "['a' + 1 + null, 1 + true]", "['b' > 'a', 2 <= 1, 1 < 2, 1 >= 2]",
+        "[1 == '1', 1 != 2, 1 === '1', 1 !== 2, nothing == undefined, obj != null]",
+        "[hits || 'none', hits && f(), nothing ?? 'none', hits ? f() : 'no']", "null ?? null",
+        "'abc'[1]", "'abc'.slice(1)", "arr.join('-')", "Math.max(1, 5, 3)", "(3.14159).toFixed(2)", "parseInt('12px')",
+        "obj.beta", "mine.x + 1", "world.width * 2", "world.player.name + '!'",
+        "{a: Math.PI > 3, 'b c': {d: [1 + 1]}, 3: 'x', nothing}", " {} // empty", "{a: 1}.a + 1", "({__proto__: obj}).alpha"
+    })
+    void previewsWhatRunningGives(String code) {
+        code = CodeSite.preferObject(code);
+        assertEquals(this.result(code).toString(), this.coloredPreview(code).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // Not one whole expression, or not worth showing.
+        "", "2 *", "1; 2", "var a = 1", "({*", "5", "'a'", "true", "'a'.at(1)",
+        // Would fail, take forever, or give something else each time.
+        "nothing.x", "missing", "(1).toFixed(-5)", "10n ** 1000000000n", "'a'.repeat(1000000000)",
+        "/(a+)+$/.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!')", "Math.random()",
+        // Would change something.
+        "f()", "hits = 5", "hits++", "delete obj.alpha", "arr.push(3)", "world.spawn('Pig')", "world.width = 3",
+        "new Date()", "[1].map(f)", "f.call()",
+        // Would run code of the script.
+        "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
+        "({get a() { return f(); }}).a"
+    })
+    void previewsNothing(String code) {
+        assertNull(this.preview(code));
+        assertEquals("[1,2] 1 5", this.run(this.global, "JSON.stringify(arr) + ' ' + obj.alpha + ' ' + world.width"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{a: 1} | {a: 1}", "{a: 1, b: 2} | {a: 1, b: 2}", "{a: Math.pi} | {a: undefined}", "{} | {}",
+        "{a: 1}; | 1", "{var q = 1; q + 1} | 2", "{a: 1; 5} | 5", "{a: 1}) + ({b: 2} | error"
+    })
+    void readsBracesAsAnObjectIfTheyCanBeOne(String code, String shown) {
+        String script = CodeSite.preferObject(code);
+        if (shown.equals("error")) {
+            assertThrows(EvaluatorException.class, () -> this.result(script));
+        }
+        else {
+            assertEquals(shown, this.result(script).text());
+        }
+    }
+
+    @Test
+    void previewRunsNoConversionsOrReplacedFunctions() {
+        this.run(this.global, """
+            var sly = {valueOf() { hits++; return 1; }, toString() { hits++; return 'a'; }};
+            var slyArray = [sly], holes = [1, , 2];
+            Object.defineProperty(slyArray, 1, {get() { hits++; return 1; }});
+            Math.abs = function(x) { hits++; return x; };
+            Math.floor = arr.push;
+            var slyText = [1, 2];
+            slyText.at = String.prototype.at;
+            slyText.toString = sly.toString;
+            """);
+        for (String code : List.of(
+            "sly + 1", "1 + sly", "-sly", "sly == 1", "arr[sly]", "'abc'.at(sly)", "slyArray.join()", "slyArray[1]",
+            "holes.join()", "Math.abs(1)", "Math.floor(1)", "slyText.at(0)"
+        )) {
+            assertNull(this.preview(code), code);
+        }
+        assertEquals("false", this.preview("sly === 1"));
+        assertEquals("false", this.preview("sly == null"));
+    }
+
+    @Test
+    void previewRunsNothingThatBuiltInsLookUp() {
+        this.run(this.global, """
+            var spy = {get() { hits++; }};
+            Object.defineProperty(arr, 'constructor', spy);
+            Object.defineProperty(String.prototype, Symbol.split, spy);
+            Object.defineProperty(String.prototype, Symbol.replace, spy);
+            """);
+        for (String code : List.of("arr.slice(1)", "'a,b'.split(',')", "'abc'.replace('b', 'x')")) {
+            assertNull(this.preview(code), code);
+        }
+    }
+
+    @Test
+    void previewRunsNoConversionsOfText() {
+        this.run(this.global, "function sly() { hits++; return 'sly'; } String.prototype[Symbol.toPrimitive] = sly;");
+        for (String code : List.of(
+            "'abc'.at(0) + 1", "world.player.name + '!'", "world.player.name == 'Bob'", "'Bob'.concat(world.player.name, 1)",
+            "[world.player.name].join()"
+        )) {
+            assertNull(this.preview(code), code);
+        }
+        this.run(this.global, "delete String.prototype[Symbol.toPrimitive]; String.prototype.toString = sly;");
+        assertNull(this.preview("'abc'.at(0) + 1"));
+        assertEquals("\"Bob!\"", this.preview("world.player.name + '!'"));
+    }
+
+    @Test
+    void previewRunsNoToString() {
+        this.run(this.global, """
+            function sly() { hits++; return 'sly'; }
+            var error = new Error('bad'), date = new Date(0);
+            error.toString = date.toString = sly;
+            """);
+        assertEquals("[{Error}, {Date}]", this.preview("[error, date]"));
+    }
+
+    @Test
+    void previewsNoOtherVariableWithTheName() {
+        this.run(this.global, "var shadowed = {outer: 1};");
+        this.run(this.chat, "Object.defineProperty(this, 'shadowed', {get() { hits++; return {inner: 1}; }});");
+        assertNull(this.preview("shadowed"));
+        assertEquals(List.of(), this.names("shadowed.|"));
+    }
+
+    @Test
+    void previewsNoHugeResults() {
+        this.run(this.global, "var s = 'a'.repeat(1000), longer = s + 'a', chars = s.split('');");
+        assertNotNull(this.preview("chars.join(s)"));
+        assertNull(this.preview("chars.join(chars.join(s))"));
+        assertNull(this.preview("longer.at(0)"));
+        assertNull(this.preview("[longer].join()"));
+        assertEquals("1001", this.preview("longer.length"));
+    }
+
+    @Test
+    void previewIsOneShortLine() {
+        assertEquals("ƒ(first, second)", this.preview("f"));
+        assertEquals("\"a\\nb\"", this.preview("'a\\n' + 'b'"));
+        this.run(this.global, "var long = 'ab'.repeat(5000);");
+        assertTrue(this.preview("long + long").length() < 600);
+        // Text of Java is wrapped, and has the same limit.
+        String text = "ab".repeat(100);
+        ScriptableObject.putProperty(this.global, "javaText",
+            this.cx.getWrapFactory().wrapAsJavaObject(this.cx, this.global, text, String.class));
+        assertEquals('"' + text + '"', this.preview("javaText"));
+    }
+
+    @Test
+    void suggestsMembersOfCalculatedValues() {
+        assertEquals("toFixed", this.names("(2 * 2).toF|").getFirst());
+        assertEquals("substring", this.names("'a'.at(0).substri|").getFirst());
+        assertEquals(List.of("gamma"), this.names("(nothing ?? obj.beta).ga|"));
+    }
+
     private TextLayout result(String code) {
         return new ScopeInspector(this.cx, this.chat).describeResult(this.run(this.chat, code));
     }
@@ -317,6 +475,7 @@ class CodeSuggestionTest {
         String shown = "{x: 1, y: 2.5, z: 3} Vec3@" + Integer.toHexString(System.identityHashCode(at));
         assertEquals(shown, this.result("at").text());
         assertEquals("[" + shown + "]", this.result("[at]").text());
+        assertEquals(this.result("at").toString(), this.coloredPreview("at").toString());
     }
 
     @Test
@@ -328,8 +487,15 @@ class CodeSuggestionTest {
     }
 
     @Test
+    void roundsNumbersInPreviews() {
+        this.run(this.chat, "var numbers = [1 / 3, {a: 2 / 3}, 0.01, 0.0014, -0.000123, 4e-20, 0, 1e300, 0 / 0];");
+        assertEquals("[0.333, {a: 0.667}, 0.01, 1.4e-3, -1.23e-4, 4e-20, 0, 1e+300, NaN]", this.preview("numbers"));
+        assertEquals("0.3333333333333333", this.preview("1 / 3"));
+    }
+
+    @Test
     void codesInTextKeepTheColorOfTheText() {
-        for (var text : List.of(this.result("['a§cb']"))) {
+        for (var text : List.of(this.result("['a§cb']"), this.coloredPreview("'a§c' + 'b'"))) {
             assertTrue(text.text().contains("\"a§cb\""));
             assertEquals(CodeColors.STRING, text.styles().get(text.spanAt(text.text().indexOf('b')), Style.COLOR));
         }
@@ -406,6 +572,13 @@ class CodeSuggestionTest {
         CodeSite site = locate(text);
         assertEquals(CodeSite.Kind.MEMBER, site.kind());
         assertEquals("world", assertInstanceOf(Name.class, site.receiver()).getIdentifier());
+    }
+
+    @Test
+    void parsesScriptsThatRunLikeBefore() {
+        for (String code : List.of("world.", "f(world.)")) {
+            assertNull(CodeSite.parseExpression(code), code);
+        }
     }
 
     @Test

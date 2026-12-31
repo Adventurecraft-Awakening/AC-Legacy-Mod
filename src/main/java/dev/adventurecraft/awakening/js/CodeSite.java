@@ -2,6 +2,10 @@ package dev.adventurecraft.awakening.js;
 
 import com.mojang.brigadier.context.StringRange;
 import org.jetbrains.annotations.Nullable;
+import org.mozilla.javascript.CompilerEnvirons;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.EvaluatorException;
+import org.mozilla.javascript.Parser;
 import org.mozilla.javascript.RhinoInternals;
 import org.mozilla.javascript.ast.*;
 
@@ -254,5 +258,34 @@ public record CodeSite(
 
     private static boolean isCharAt(String source, int index, char ch) {
         return index >= 0 && index < source.length() && source.charAt(index) == ch;
+    }
+
+    /**
+     * Makes a script that looks like an object give that object, as in the consoles of browsers. By itself,
+     * <code>{a: 1}</code> is a block with a label.
+     */
+    public static String preferObject(String script) {
+        if (!script.stripLeading().startsWith("{")) {
+            return script;
+        }
+        String object = "(" + script + "\n)"; // The script may end with a comment.
+        return parseExpression(object) instanceof ParenthesizedExpression ? object : script;
+    }
+
+    /** Parses a script that is one expression. Returns null for any other, and for one that isn't finished. */
+    public static @Nullable AstNode parseExpression(String script) {
+        var env = new CompilerEnvirons();
+        env.setLanguageVersion(Context.VERSION_ECMASCRIPT);
+        env.setXmlAvailable(false);
+        try {
+            var root = new Parser(env).parse(script, "<suggest>", 1);
+            boolean isOnly = root.getFirstChild() != null && root.getFirstChild().getNext() == null;
+            return isOnly && root.getFirstChild() instanceof ExpressionStatement statement
+                ? statement.getExpression()
+                : null;
+        }
+        catch (EvaluatorException | IllegalArgumentException | IllegalStateException | NullPointerException ex) {
+            return null; // The line is being typed, so it may well be wrong. Rhino itself fails on some, as in CodeTree.
+        }
     }
 }

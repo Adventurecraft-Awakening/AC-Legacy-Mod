@@ -1,6 +1,7 @@
 package org.mozilla.javascript;
 
 import org.jetbrains.annotations.Nullable;
+import org.mozilla.javascript.ast.ObjectProperty;
 
 import java.lang.reflect.Executable;
 import java.util.ArrayList;
@@ -87,5 +88,10 @@ public final class RhinoInternals {
             names.add(script.getParamOrVarName(i));
         }
         return names;
+    }
+
+    /** The name or index of a property in an object literal, or null if it is calculated. */
+    public static @Nullable Object getPropertyKey(ObjectProperty property) {
+        return Parser.getPropKey(property.getKey());
     }
 }

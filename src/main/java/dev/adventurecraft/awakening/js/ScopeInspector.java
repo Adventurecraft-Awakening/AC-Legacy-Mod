@@ -39,6 +39,9 @@ public final class ScopeInspector {
     /** Parameter names that decompilers and compilers make up. */
     private static final Pattern MADE_UP_NAME = Pattern.compile("(var|arg)\\d+");
 
+    /** How many chars of text are shown while typing. Wide screens have room for a few hundred. */
+    private static final int MAX_PREVIEW_LENGTH = 500;
+
     private static final int DARK = CodeColors.COMMENT;
 
     private final Context context;
@@ -301,6 +304,20 @@ public final class ScopeInspector {
             link = link.getPrototype();
         }
         return link;
+    }
+
+    /**
+     * Whether the object has a {@code Symbol.toPrimitive}, or may have one. Operators and functions call it to turn the
+     * object into a plain value. That of a text or a Java object can only be from a script.
+     */
+    static boolean hasToPrimitive(Scriptable object) {
+        for (Scriptable link = object; link != null; link = link.getPrototype()) {
+            if (RhinoInternals.isProxy(link) ||
+                link instanceof SymbolScriptable symbols && symbols.has(SymbolKey.TO_PRIMITIVE, link)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     Object read(Scriptable object, int index) {
@@ -617,5 +634,27 @@ public final class ScopeInspector {
             new ContentsWriter(this, out, false).write(value, 0);
         }
         return out.build();
+    }
+
+    /**
+     * Shows on one line what an expression would result in.
+     *
+     * @return null if that is undefined, or if finding out could change something
+     */
+    public @Nullable TextLayout preview(AstNode expression) {
+        boolean isLiteral = expression instanceof StringLiteral || expression instanceof NumberLiteral ||
+            expression instanceof KeywordLiteral;
+        Object value = isLiteral ? Scriptable.NOT_FOUND : this.evaluator.evaluate(expression);
+        if (value == Scriptable.NOT_FOUND || Undefined.isUndefined(value)) {
+            return null;
+        }
+        var out = newLayout();
+        if ((value instanceof Wrapper wrapper ? wrapper.unwrap() : value) instanceof CharSequence string) {
+            CodeColors.write(out, ContentsWriter.quote(string, MAX_PREVIEW_LENGTH), CodeColors.STRING);
+        }
+        else {
+            new ContentsWriter(this, out, true).write(value, 0);
+        }
+        return out.build().replace('\n', ' ');
     }
 }
