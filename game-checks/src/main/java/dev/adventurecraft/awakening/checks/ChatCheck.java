@@ -147,6 +147,14 @@ public final class ChatCheck {
     }
     private static void enter() { once(() -> key('\r', Keyboard.KEY_RETURN)); }
     private static void send(String line) { openChat(); type(line); enter(); }
+    /** Of the last two messages. */
+    private static void messageBefore(String what, String part, String last) {
+        message("the result after " + what, last);
+        once(() -> {
+            String text = messages().stream().skip(1).findFirst().map(m -> m.content.getString()).orElse("");
+            expect(text.contains(part), what + ": message has \"" + part + "\"", text);
+        });
+    }
     private static void message(String what, String part) {
         // It may come a few ticks later.
         steps.add(i -> {
@@ -277,10 +285,12 @@ public final class ChatCheck {
         once(() -> expect(messages().size() == count + 5, "also one message for each that sleeps", messages().size() - count));
         send("/eval setTimeout(function() { timed.x; }, 50); 'set'"); message("a result before a timer", "(JS) \"set\"");
         message("an error of a timer", "(JS) ReferenceError: \"timed\" is not defined");
-        send("/eval var got = 0; Promise.resolve(7).then(function(v) { got = v; }); 'sent'"); message("a result before its promise", "(JS) \"sent\"");
+        send("/eval var got = 0; Promise.resolve(7).then(function(v) { got = v; }); 'sent'"); message("a result with a promise", "(JS) \"sent\"");
         send("/eval got"); message("the callback of a promise ran", "(JS) 7");
-        send("/eval Promise.reject(new TypeError('lost')); 1"); message("an error in a promise", "(JS) Uncaught (in promise) TypeError: lost");
-        send("/eval var odd = new Error('x'); odd.message = Symbol('q'); Promise.reject(odd); 1"); message("an error in a promise that has no text", "(JS) TypeError: ");
+        send("/eval null"); message("null", "(JS) null");
+        send("/eval var bad = new Error('x'); bad.toString = function() { late.x; }; bad"); message("an error while showing the result", "(JS) ReferenceError: \"late\" is not defined");
+        send("/eval Promise.reject(new TypeError('lost')); 1"); messageBefore("an error in a promise", "(JS) Uncaught (in promise) TypeError: lost", "(JS) 1");
+        send("/eval var odd = new Error('x'); odd.message = Symbol('q'); Promise.reject(odd); 1"); messageBefore("an error in a promise that has no text", "(JS) TypeError: ", "(JS) 1");
         drawn(); shot("results");
         send("/eval var mine = {deep: 1}"); send("/eval mine.deep"); message("/eval keeps variables", "(JS) 1");
         once(() -> {
