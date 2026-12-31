@@ -3,15 +3,18 @@ package dev.adventurecraft.awakening.js;
 import dev.adventurecraft.awakening.extension.js.ExAstNode;
 import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.EcmaError;
 import org.mozilla.javascript.Parser;
 import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Token;
 import org.mozilla.javascript.ast.*;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -20,8 +23,13 @@ import java.util.stream.Stream;
  * {@link ErrorNode}. Nothing changes it, so any thread may use it.
  *
  * @param openText where a string, template or regular expression starts that isn't closed, or the end of the script
+ * @param mistakes what is wrong in the script, without what is only unfinished
  */
-public record CodeTree(String source, AstRoot root, int openText) {
+public record CodeTree(String source, AstRoot root, int openText, List<Mistake> mistakes) {
+
+    /** An error of the parser, and the text that it is about. */
+    public record Mistake(String message, int start, int end) {
+    }
 
     /** The errors for text that isn't closed. */
     private static final Set<String> OPEN_TEXT_ERRORS = Stream
@@ -46,11 +54,16 @@ public record CodeTree(String source, AstRoot root, int openText) {
                 }
                 return true;
             });
-            return new CodeTree(source, root, findOpenText(source, errors.getErrors()));
+            int openText = findOpenText(source, errors.getErrors());
+            List<Mistake> mistakes = findMistakes(source, openText, errors.getErrors());
+            // As a block, "{a: 1, b: 2}" is wrong, but /eval reads it as an object. See CodeSite.preferObject.
+            boolean isObject = !mistakes.isEmpty() && source.stripLeading().startsWith("{") &&
+                parse("(" + source).mistakes.isEmpty();
+            return new CodeTree(source, root, openText, isObject ? List.of() : mistakes);
         }
         catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
             // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
-            return new CodeTree(source, new AstRoot(), source.length());
+            return new CodeTree(source, new AstRoot(), source.length(), List.of());
         }
     }
 
@@ -62,6 +75,30 @@ public record CodeTree(String source, AstRoot root, int openText) {
             }
         }
         return source.length();
+    }
+
+    private static List<Mistake> findMistakes(String source, int openText, List<ParseProblem> errors) {
+        int sourceEnd = Math.min(source.stripTrailing().length(), openText);
+        var mistakes = new ArrayList<Mistake>();
+        for (ParseProblem error : errors) {
+            int start = error.getFileOffset();
+            // At the end, something is still missing, as in "f(1, 2".
+            if (start < 0 || start >= sourceEnd || error.getType() != ParseProblem.Type.Error) {
+                continue;
+            }
+            int end = start + 1;
+            if (Character.isJavaIdentifierPart(source.charAt(start))) {
+                // The parser's own end is one char off for some words.
+                while (end < sourceEnd && Character.isJavaIdentifierPart(source.charAt(end))) {
+                    end++;
+                }
+            }
+            else {
+                end = Math.clamp(start + error.getLength(), end, sourceEnd);
+            }
+            mistakes.add(new Mistake(error.getMessage(), start, end));
+        }
+        return mistakes;
     }
 
     /**
@@ -77,6 +114,52 @@ public record CodeTree(String source, AstRoot root, int openText) {
             }
         }
         return builder.append('\n').toString();
+    }
+
+    /**
+     * This tree with the mistakes in its regular expressions too. The parser only finds where those end.
+     *
+     * @param context one that the current thread may use
+     */
+    public CodeTree checkRegExps(Context context) {
+        var all = new ArrayList<>(this.mistakes);
+        try {
+            this.root.visit(node -> {
+                if (node instanceof RegExpLiteral regExp && startOf(node) < this.openText) {
+                    this.checkRegExp(context, regExp, all);
+                }
+                return true;
+            });
+        }
+        catch (StackOverflowError ex) {
+            return this; // Rhino reads groups in groups recursively.
+        }
+        return all.size() == this.mistakes.size() ? this : new CodeTree(this.source, this.root, this.openText, all);
+    }
+
+    private void checkRegExp(Context context, RegExpLiteral regExp, List<Mistake> mistakes) {
+        int start = startOf(regExp);
+        int end = this.endOf(regExp);
+        String flags = regExp.getFlags();
+        // Not the value of the node, which has no surrogates.
+        String pattern = this.source.substring(start + 1, end - flags.length() - 1);
+        try {
+            ScriptRuntime.checkRegExpProxy(context).compileRegExp(context, pattern, flags);
+        }
+        catch (EcmaError error) {
+            String piece = error.lineSource(); // From MixinNativeRegExp. Not every error is about one.
+            if (piece != null) {
+                int patternEnd = start + 1 + pattern.length();
+                start += error.columnNumber();
+                end = start + piece.length();
+                // Rhino may stop inside a piece, such as before the "]" of "[b-a]".
+                Matcher pieces = CodeHighlighter.REGEXP_PIECE.matcher(this.source).region(start, patternEnd);
+                while (pieces.find() && pieces.start() < end) {
+                    end = Math.max(end, pieces.end());
+                }
+            }
+            mistakes.add(new Mistake(error.getErrorMessage(), start, end));
+        }
     }
 
     /** The comments, in the order of the text. */

@@ -130,7 +130,7 @@ class CodeSuggestionTest {
         // Where no name can be, or it is a new or a whole one.
         "f() wo|", "if (true) f() wo|", "arr[0] wo|", "x = {} wo|", "x = function() {} wo|", "x = () => {} wo|",
         "a of wo|", "var wo|", "var /* a */ wo|", "arr++ wo|", "world|",
-        "switch (a) wo|", "function g() wo|", "/a/g|",
+        "switch (a) wo|", "function g() wo|", "/a/g|", "1 # 2|",
         // Members of what isn't known, or what only running code would tell.
         ".wo|", "nothing.|", "undefined.|", "missing.|", "f().|", "obj.trap.|", "proxy.|", "child.|", "world.file.|",
         "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|"

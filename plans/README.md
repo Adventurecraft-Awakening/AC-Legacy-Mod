@@ -7,4 +7,5 @@ Notes on planned work that isn't scheduled yet.
 - [Chunk loading, saving and world generation](world/README.md)
 - [Text and chat](text/README.md)
 - [Entities](entities/README.md)
+- [Scripts](scripts/README.md)
 - [Tests](testing/README.md)

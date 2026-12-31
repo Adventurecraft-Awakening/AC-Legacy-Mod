@@ -17,6 +17,8 @@ and maybe replace the search itself with a hierarchical one.
   2. **Arrived next to a target it can't reach:** the search finds a path that ends where the NPC stands. Still
      searched every tick, as `onPathReached` runs at the end of each path, and maps with `repeat_path_reached`
      (the default) may rely on it running every tick.
+     Keep the target itself, whatever else changes: it is what keeps an NPC where it was sent, and lets it go on once a
+     blocked way opens. Searching also keeps the chunks around the NPC loaded.
 - **Real maps do this a lot.** The scripts of "Spawned" send NPCs to random spots up to 15 blocks away, some of
   them probably inside walls. With 21 of them walking, about 6 had no path at any time (2026-12-27).
 

@@ -88,7 +88,8 @@ already computes FINAL.
 - **Thread safety of the cloned generator:** checked by reading code and bytecode (2026-12-26), no stress
   test. Each chunk gets its own clone (random, buffers, caves, biome source), and the noise objects the
   clones share aren't written after construction. One race is left: a trigger that swaps the biome map
-  rewrites it while workers read it, so at worst one chunk mixes both maps.
+  rewrites it while workers read it, so at worst one chunk mixes both maps. Leave it: chunks from before and after a
+  swap don't match at their borders anyway.
 - **Decoration order** already depends on how the player moves. RNG is seeded per chunk, but overlapping
   features (trees across borders) can differ from vanilla's order.
 - **Startup and spawn:** anything expecting decorated terrain from `getChunk` needs step 4's drain.

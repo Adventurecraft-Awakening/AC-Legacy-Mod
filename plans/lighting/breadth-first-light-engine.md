@@ -42,6 +42,9 @@ samples, 6–9% per 20 s, mostly reaching blocks through the level: `updateLight
   the opacities above, also through air under an overhang. The update rule takes the brightest neighbour
   less at least 1, so an update that passes such a block lowers it. In one save, toggling clear water on and
   off changed the sky light of 426 of 11,123 chunks; a second toggle gave the same light again.
+- **Block light off by up to 2 levels** can stay in saves from before #185: the border check on load still misses small
+  differences (the dark case is unexplained). #185's extra saves: 58 chunks on the first opening of a copy of a map at
+  render distance 12, 2 on each later one; not measured at 80.
 - **Unchecked in game** since the `updateLightIfOtherThan` fix: a torch next to water in a dark cave, and
   whether AC maps' stored light near water, glass and leaves differs from what edits now produce.
 

@@ -19,6 +19,15 @@ move to our own shaders, like [floating-world-origin.md](floating-world-origin.m
   below y 63.
 - **Outline above the horizon:** terrain fades to one flat colour, but the sky behind it has a gradient, sun,
   moon and stars. A culled, fully fogged hill leaves a hole that shows the sky.
+- **Hard edge with fast fog** (#173): sections fill a circle (`RenderSectionTree.columnDistanceSqr`), but fast fog measures
+  depth, so at the sides of the screen terrain ends before the fog starts. Seen over the sea at distance 16 and 32; fancy
+  fog, the default, is fine. Left as it is for now (User, 2026-12-26).
+  - Best small fix: radial fog with fast fog too where the driver has `GL_NV_fog_distance`, a few lines in `setupFog`. Fast
+    and fancy then look the same there, so compare their frame times first. Other drivers keep the edge until this plan.
+  - More sections don't pay (calculated, not measured). With R the render radius, fog runs from 0.72 R to 0.9 R of depth,
+    and at the screen's side (51 degrees at 16:9) the circle ends at 0.63 R. Always reaching the fog end needs 1.43 R,
+    about twice the sections; 1.25 R gives ~35% fog there for 1.6 times. A square (~27% more) helps only when looking
+    along x or z. The 1.2 cull factor doesn't matter here.
 - **Underwater** fog (density 0.1) leaves about 20% of the sky plane visible straight up, and sunrise glow,
   sun, moon and stars are drawn with fog off.
 - **Exponential fog isn't culled.** A cutoff at `ln(255) / density` (55 blocks in water, 277 in clear water,
