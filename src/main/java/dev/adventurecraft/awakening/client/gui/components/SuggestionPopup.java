@@ -28,6 +28,8 @@ public final class SuggestionPopup {
     private static final int PADDING = 2;
     private static final int GAP = 6;
     private static final int SCROLLBAR_WIDTH = 2;
+    /** The color of names that have no color of their own. */
+    public static final int NAME_COLOR = Rgba.fromRgb8(0xe0, 0xe0, 0xe0);
     /** The color of text that has no color of its own, in the details and in the result below the box. */
     public static final int DETAIL_COLOR = Rgba.fromRgb8(0xa8, 0xa8, 0xa8);
     public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 200);
@@ -170,12 +172,11 @@ public final class SuggestionPopup {
         }
         DrawUtil.endFill(ts);
 
-        int nameColor = Rgba.fromRgb8(0xe0, 0xe0, 0xe0);
         state.begin(ts);
         for (int row = 0; row < rows; row++) {
             Row content = this.getRow(this.scroll + row);
             int y = top + PADDING + row * ROW_HEIGHT;
-            drawText(state, content.name, 0, x, y, nameWidth, nameColor);
+            drawText(state, content.name, 0, x, y, nameWidth, NAME_COLOR);
             drawText(state, content.detail, 0, x + nameWidth + GAP, y, detailWidth, DETAIL_COLOR);
         }
         state.end();

@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.Formatter;
-import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.script.ScopePersistent;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
@@ -40,8 +39,6 @@ public final class ScopeInspector {
     private static final Pattern MADE_UP_NAME = Pattern.compile("(var|arg)\\d+");
 
     private static final int DARK = CodeColors.COMMENT;
-    /** How bright the types of the other parameters are. */
-    private static final float DARK_TYPE = 0.6F;
 
     private final Context context;
     final Scriptable scope;
@@ -108,7 +105,7 @@ public final class ScopeInspector {
         }
 
         void writeDark(Formatter out) {
-            CodeColors.write(out, this.type.name(), Rgba.scale(this.type.color(), DARK_TYPE));
+            CodeColors.write(out, this.type.name(), CodeColors.darken(this.type.color()));
             CodeColors.write(out, this.spacedName(), DARK);
         }
 

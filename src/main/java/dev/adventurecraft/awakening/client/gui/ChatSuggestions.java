@@ -12,12 +12,12 @@ import dev.adventurecraft.awakening.common.ServerCommandSource;
 import dev.adventurecraft.awakening.common.ServerCommands;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
-import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.js.CodeHighlighter;
 import dev.adventurecraft.awakening.js.CodeSite;
 import dev.adventurecraft.awakening.js.CodeSuggestion;
@@ -275,18 +275,27 @@ final class ChatSuggestions {
         }
         try {
             ScopeInspector.Description description = this.createInspector().describe(code.member());
-            var out = new LayoutFormatter(StyleSchema.DRAWN);
-            if (description.nameColor() != 0) {
-                out.push(Style.COLOR, description.nameColor());
-            }
-            out.write(name);
-            return new SuggestionPopup.Row(out.build(), description.detail());
+            int color = description.nameColor() == 0 ? SuggestionPopup.NAME_COLOR : description.nameColor();
+            return new SuggestionPopup.Row(layoutName(code, color), description.detail());
         }
         catch (RuntimeException ex) {
             // The list is still useful without it.
             ACMod.JS_LOGGER.error("Failed to describe \"{}\".", name, ex);
             return new SuggestionPopup.Row(layout(Node.text(name)), layout(Node.EMPTY));
         }
+    }
+
+    /** Darkens what wasn't typed, to show why the name is in the list. */
+    private static TextLayout layoutName(CodeSuggestion code, int color) {
+        String name = code.getText();
+        int start = code.matchStart();
+        int end = code.matchEnd();
+        int restColor = start == end ? color : CodeColors.darken(color);
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        CodeColors.write(out, name.substring(0, start), restColor);
+        CodeColors.write(out, name.substring(start, end), color);
+        CodeColors.write(out, name.substring(end), restColor);
+        return out.build();
     }
 
     /**

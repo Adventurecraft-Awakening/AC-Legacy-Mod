@@ -174,6 +174,20 @@ class CodeSuggestionTest {
     }
 
     @Test
+    void matchesFromTheStartOfWords() {
+        this.run(this.global, "var Item, lastItemUsed, whiteItem, hitEntity, last_item, Mp3item, iTem, item, BIGITEM, UIItem;");
+        assertEquals(
+            List.of("item", "Item", "iTem", "last_item", "lastItemUsed", "Mp3item", "UIItem", "whiteItem"),
+            this.names("item|").stream().sorted(String.CASE_INSENSITIVE_ORDER).toList());
+        assertEquals("item", this.names("item|").getFirst());
+        assertEquals("Item", this.names("Item|").getFirst());
+
+        CodeSuggestion white = this.suggest("item|").stream().filter(s -> s.getText().equals("whiteItem")).findFirst()
+            .orElseThrow();
+        assertEquals("Item", white.getText().substring(white.matchStart(), white.matchEnd()));
+    }
+
+    @Test
     void replacesTheWholeWord() {
         var range = this.suggest("f(world.sp|awn)").getFirst().getRange();
         assertEquals(8, range.getStart());
