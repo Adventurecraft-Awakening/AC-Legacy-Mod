@@ -402,6 +402,7 @@ public final class ChatCheck {
             popup().open((List<? extends Suggestion>) get(popup().getClass(), popup(), "items"), (Function<? super Suggestion, SuggestionPopup.Row>) get(popup().getClass(), popup(), "describer"));
             ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("/");
         }); drawn(); once(() -> expect(listed() > 0, "the old list is drawn for a shorter text", listed()));
+        put("/say a§cred§rb"); once(() -> expect(colors("/say a§cred§rb") == 3, "codes in commands have their color", colors("/say a§cred§rb"))); shot("codes in a command");
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });

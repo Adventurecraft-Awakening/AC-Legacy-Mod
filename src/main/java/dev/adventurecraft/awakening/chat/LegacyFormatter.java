@@ -15,16 +15,17 @@ public final class LegacyFormatter extends LayoutFormatter {
 
     private final boolean keepCodes;
 
-    private LegacyFormatter(StyleSchema schema, boolean keepCodes) {
-        super(schema);
-        this.keepCodes = keepCodes;
-    }
-
     /**
      * @param keepCodes whether to keep each code, at the start of the piece that it styles. Otherwise they are left out
      *                  of the text. A lone {@code §} at the end of a run is then cut as well, as in vanilla, so that it
      *                  can't form a code with the next run.
      */
+    public LegacyFormatter(StyleSchema schema, boolean keepCodes) {
+        super(schema);
+        this.keepCodes = keepCodes;
+    }
+
+    /** @param keepCodes see {@link #LegacyFormatter} */
     public static TextLayout layout(Node node, StyleSchema schema, boolean keepCodes) {
         var formatter = new LegacyFormatter(schema, keepCodes);
         node.display(formatter);

@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.LegacyFormatter;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
 import dev.adventurecraft.awakening.client.gui.components.WrappedText;
@@ -224,7 +225,8 @@ final class ChatSuggestions {
         var parsed = this.parse(text);
         int start = this.findCode(parsed);
         this.codeStart = start;
-        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        // Codes in code only get their color once it runs.
+        var out = start < 0 ? new LegacyFormatter(StyleSchema.DRAWN, true) : new LayoutFormatter(StyleSchema.DRAWN);
         writeCommand(out, text, start < 0 ? text.length() : start, parsed);
         if (start < 0) {
             return out.build();
