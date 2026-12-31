@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.script;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,9 +13,11 @@ import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Undefined;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -25,6 +28,8 @@ class NestedScriptTest {
     private Scriptable scope;
     private ContinuationPending sleeping;
     private WeakReference<Object> watched;
+    private String trace;
+    private String javaTrace;
 
     @BeforeEach
     void setUp() {
@@ -41,7 +46,13 @@ class NestedScriptTest {
                 this.sleeping = pending;
                 return null;
             }
+            catch (RhinoException ex) {
+                this.trace = ex.getMessage() + "\n" + ex.getScriptStackTrace();
+                this.javaTrace = ExceptionUtils.getStackTrace(ex);
+                return null;
+            }
         });
+        this.define("nestUncaught", code -> this.run((String) code));
         this.define("watch", object -> {
             this.watched = new WeakReference<>(object);
             return null;
@@ -85,6 +96,31 @@ class NestedScriptTest {
     }
 
     @Test
+    void tracesHaveTheOuterScripts() {
+        var where = List.of("at test:2", "at test:3 (outer)", "at test:3");
+        this.run("var stack;\n\nfunction outer() { nest('\\n nestUncaught(\"nope.x\")'); } outer();");
+        var trace = this.trace.lines().map(String::strip).toList();
+        assertEquals("at test:1", trace.get(1));
+        assertEquals(where, trace.subList(2, trace.size()));
+        assertEquals(
+            List.of("at script(test:1)", "at script(test:2)", "at script.outer(test:3)", "at script(test:3)"),
+            this.javaTrace.lines().map(String::strip).filter(line -> line.startsWith("at script")).toList()
+        );
+
+        this.run("\n\nfunction outer() { nest('\\n stack = new Error().stack'); } outer();");
+        assertEquals(where, ((String) this.run("stack")).lines().map(String::strip).toList());
+
+        this.run("var o = {};\n\nfunction outer() { nest('function f() { Error.captureStackTrace(o, outer); } f();'); }\nouter();");
+        assertEquals("\tat test:4\n", this.run("o.stack"));
+        this.run("\n\nfunction outer() { nest('function f() { Error.captureStackTrace(o, f); }\\nf();'); } outer();");
+        assertEquals(where, ((String) this.run("o.stack")).lines().map(String::strip).toList());
+
+        this.run("const e = 1;");
+        this.run("\nnest('const e = 1;');");
+        assertEquals("TypeError: redeclaration of const e. (test#2)\n\tat test:2\n", this.trace);
+    }
+
+    @Test
     void strictModeStaysInTheOuterScript() {
         this.run("(function() { 'use strict'; nest(\"Object.freeze({a: 1}).a = 2; log += 'ran';\"); })()");
         assertEquals("ran", this.run("log"));
@@ -93,9 +129,9 @@ class NestedScriptTest {
     /** Rhino can't pause a callback of its own functions. It must say so instead of only pausing the callback. */
     @Test
     void aScriptThatFailsToStartChangesNothing() {
-        String repeated = "try { nest('const c = 1;'); nest('const c = 1;'); } catch (e) { log += 'failed'; }";
+        String repeated = "nest('const c = 1;'); nest('const c = 1;');";
         assertThrows(IllegalStateException.class, () -> this.run(repeated + "[1].forEach(function() { sleep(); });"));
-        assertEquals("failed", this.run("log"));
+        assertNotNull(this.trace);
     }
 
     /** As above, for a script that isn't inside another one. */
