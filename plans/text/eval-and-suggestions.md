@@ -166,7 +166,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 - **Names are colored by what they stand for** (User, 2026-12-31), not only by syntax.
   - **Keys of objects** have `CodeColors.PROPERTY`, as in results. An object at the start of the line is parsed as one, as
-    `/eval` reads it, or its keys would be labels of a block to Rhino. If the line is wrong both as an object and as a block,
+    `/eval` reads it, or its keys would be labels of a block to Rhino. A block that is finished stays a block, and `{a = 1` is
+    never an object, as Rhino has no node for it. If the line isn't finished, or wrong as both,
     `CodeTree` takes the one whose first mistake comes later. So `{a: 1, b: 2) }` is marked at the `)`, not at a `:`.
   - **`ScopeInspector.colorOf`** looks up all other names, also members, with what the list uses. So types have the colors
     of `TypeLabel` in both, and `Vec3` is green in the text now, not yellow. It runs no more than the list and the live
@@ -199,6 +200,9 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
     path of `/data`, look like properties. Not taken: a color for each position, as in vanilla, since a color would
     then mean something else than in `/eval`. All are first picks, not decided by the User.
   - What Brigadier can't read stays plain, such as the `many` in `/health many`. Vanilla makes it red.
+- **`§` codes** have their color in messages and commands, and are suggested after a `§` (User, 2027-01-01), also in code. The list has
+  the 16 colors and `§r`. Bold and the like are left out, as text can't set them: any other code means white. In code, they
+  only get their color once it runs.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.

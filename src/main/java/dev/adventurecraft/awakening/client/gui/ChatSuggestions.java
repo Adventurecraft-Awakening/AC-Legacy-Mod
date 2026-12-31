@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.context.ParsedArgument;
@@ -9,6 +10,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.chat.LegacyFormatter;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
@@ -44,6 +46,7 @@ import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Context;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -54,7 +57,7 @@ import java.util.concurrent.Executors;
  * Suggests commands and code for a chat box, and colors them.
  * <p>
  * Like in modern vanilla, the list opens by itself in commands, including the code of {@code /eval}. Other text
- * is a message, and has no suggestions.
+ * is a message, and only has suggestions for {@code §} codes, right after a {@code §}.
  * <p>
  * Code is parsed at once, as its colors need that. Finding out what the cursor is at, and matching and sorting names,
  * happen in the background. What looks at the objects of scripts runs on the main thread, as they can change at any
@@ -284,6 +287,9 @@ final class ChatSuggestions {
         else {
             answer = CompletableFuture.completedFuture(null);
         }
+        if (mode != Mode.HINT_ONLY && cursor > 0 && text.charAt(cursor - 1) == ChatFormat.CODE_PREFIX) {
+            answer = answer.thenApply(other -> suggestCodes(cursor - 1, other));
+        }
 
         answer.whenCompleteAsync(
             (result, error) -> {
@@ -295,6 +301,23 @@ final class ChatSuggestions {
                 }
             }, this.mainThread
         );
+    }
+
+    /**
+     * Suggests the {@code §} codes.
+     *
+     * @param start where the {@code §} is
+     * @param other the answer without them, whose hint stays
+     */
+    private static Answer suggestCodes(int start, @Nullable Answer other) {
+        var suggestions = Arrays.stream(ChatFormat.values())
+            .filter(ChatFormat::isLegacyCode)
+            .map(format -> new Suggestion(
+                new StringRange(start, start + 1), format.toString(), new LiteralMessage(format.getName().replace('_', ' '))))
+            .toList();
+        return other == null
+            ? new Answer(0, suggestions, null, List.of(), TypeLabel.NONE)
+            : new Answer(0, suggestions, other.call, other.signatures, other.owner);
     }
 
     private CompletableFuture<Answer> suggestCommands(String text, int cursor, Mode mode) {
@@ -385,6 +408,9 @@ final class ChatSuggestions {
         String name = suggestion.getText();
         if (!(suggestion instanceof CodeSuggestion code)) {
             String tooltip = suggestion.getTooltip() == null ? "" : suggestion.getTooltip().getString();
+            if (name.charAt(0) == ChatFormat.CODE_PREFIX) {
+                return new SuggestionPopup.Row(AC_EditBox.colorCodes(name), layout(Node.text(tooltip)));
+            }
             var out = new LayoutFormatter(StyleSchema.DRAWN);
             CodeColors.write(out, name, this.colorOf(suggestion));
             return new SuggestionPopup.Row(out.build(), layout(Node.text(tooltip)));

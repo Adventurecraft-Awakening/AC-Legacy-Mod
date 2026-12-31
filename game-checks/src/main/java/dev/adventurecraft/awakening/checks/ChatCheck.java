@@ -403,6 +403,12 @@ public final class ChatCheck {
             ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("/");
         }); drawn(); once(() -> expect(listed() > 0, "the old list is drawn for a shorter text", listed()));
         put("/say a§cred§rb"); once(() -> expect(colors("/say a§cred§rb") == 3, "codes in commands have their color", colors("/say a§cred§rb"))); shot("codes in a command");
+        for (String line : List.of("a", "/say a", "/eval 'a")) {
+            pick(line + "§", "§0"); once(() -> expect(listed() == 17, "all codes are listed", listed())); shot("list of codes");
+            tap(Keyboard.KEY_TAB); boxIs(line + "§0", "Tab types the code"); tap(Keyboard.KEY_TAB); boxIs(line + "§1", "Tab takes the next code");
+            more("b"); settle(); once(() -> expect(listed() == 0, "the list closes after the code", listed()));
+        }
+        put("/eval world.rayTraceBlocks('§"); once(() -> expect(hint() != null && picked().equals("§0"), "the hint stays with the codes", hint()));
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });

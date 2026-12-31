@@ -78,6 +78,11 @@ public enum ChatFormat {
         return this.color;
     }
 
+    /** Whether text can set it with a {@code §} code. Any other code makes text white, see {@link #getByLegacyCode}. */
+    public boolean isLegacyCode() {
+        return !this.isFormat;
+    }
+
     public String getName() {
         return this.name().toLowerCase(Locale.ROOT);
     }
