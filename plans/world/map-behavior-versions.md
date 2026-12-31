@@ -17,6 +17,8 @@ have relied on, goes to every map. Left:
 - **Swapped music fades in scripts:** `sound.playMusic(name, fadeIn, fadeOut)` in
   [ScriptSound](../../src/main/java/dev/adventurecraft/awakening/script/ScriptSound.java) swaps the two
   numbers; the music block doesn't. Authors who tuned them by ear would hear a difference.
+- **Java strings in scripts:** a rule that is off in new maps too, see
+  [JavaScript strings, numbers and booleans](../scripts/javascript-primitives.md).
 
 ## What maps carry today
 
