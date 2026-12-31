@@ -159,6 +159,12 @@ final class ChatSuggestions {
         return isCode ? ServerCommandSource.COMMAND_PROMPT.length() + end.startPos : -1;
     }
 
+    /** Whether what is typed next is code. */
+    boolean isInCode() {
+        int start = this.findCode(this.box.getValue());
+        return start >= 0 && this.box.getSelectionOrFull().absStart() >= start;
+    }
+
     private ScopeInspector createInspector() {
         var script = ((ExWorld) this.player.level).getScript();
         return new ScopeInspector(script.getContext(), script.runScope);

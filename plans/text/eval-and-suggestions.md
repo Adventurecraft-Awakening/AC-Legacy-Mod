@@ -37,6 +37,8 @@ Code, for a line in the chat box:
   nothing and show old colors. The thread isn't a must (2026-12-30), but removing it (-106 lines) was ruled out. Rhino has
   no async of its own to replace it: 1.9.1 lacks `async` and `await`, and callbacks of promises run on the thread of the
   `Context`.
+- **The backtick can only be typed in the code of `/eval`** (2026-12-31), as vanilla's `font.txt` lacks it, so a server may
+  refuse messages with it. Servers have no `/eval`. Pasting isn't checked, for any char.
 - **"(+1)"** for more overloads, without the word.
 - **Colors of types,** in [TypeLabel](../../src/main/java/dev/adventurecraft/awakening/js/TypeLabel.java): classes
   #78DC64, interfaces #E4E158, closures #C396FF, primitives of Java and JavaScript #60D0C0, and `void` like `undefined`.
@@ -180,7 +182,7 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 - The live result only updates when the text changes, so one like the world time goes stale.
 - A click while new suggestions are on the way does nothing, so it has to be repeated.
 - `§0` is black on black in text boxes.
-- The backtick can't be typed in chat, as it isn't in font.txt. So there are no template strings.
+- Template strings have no live result, as `SafeEvaluator` doesn't know them.
 
 **Left on purpose:** a getter in place of the global `Array` runs for `[1, 2]`, as only odd maps get there. Rhino prints
 traces to stderr for some nonsense (`Kit.codeBug`). `resolveCall` doesn't assume the first overload (User, 2026-12-31).

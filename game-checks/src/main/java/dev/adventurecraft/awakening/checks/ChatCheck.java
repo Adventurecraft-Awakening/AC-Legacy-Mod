@@ -329,6 +329,8 @@ public final class ChatCheck {
         tap(Keyboard.KEY_ESCAPE); more("2"); settle(); once(() -> expect(hint() == null && mc.screen != null, "Escape hides the hint of the argument", hint()));
         more(","); settle(); once(() -> expect(hint() != null, "the next argument shows it again", hint()));
         put("/eval 'a'.at("); once(() -> expect("String.at(a0)".equals(hint()), "hint of a built-in", hint())); shot("built-in hint");
+        pick("/eval `a`.len", "length"); shot("template string");
+        put("a"); more("`"); boxIs("a", "no backtick in a message");
         // The result while typing.
         result("/eval 2 * 2", "4"); shot("result");
         result("/eval 'a'.at(1)", null); result("/eval mine.deep = 5", null); result("2 * 2", null);
