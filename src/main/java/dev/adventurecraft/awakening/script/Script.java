@@ -12,7 +12,6 @@ import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.js.EcmaErrorNode;
-import dev.adventurecraft.awakening.js.ScopeInspector;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -49,8 +48,6 @@ public class Script implements Closeable {
 
     public final Scriptable globalScope;
     Scriptable curScope;
-    /** What waits for the result of the script that is running. */
-    private @Nullable Consumer<Node> curOutput;
     /** Where the lines typed in chat run. */
     public final Scriptable runScope;
     final Context cx;
@@ -71,8 +68,8 @@ public class Script implements Closeable {
     final ScriptRenderer renderer;
     final ScriptScript script;
     public final ScriptKeyboard keyboard;
-    final List<ContinuationPending> continuations = new ArrayList<>();
-    final List<ContinuationPending> newContinuations = new ArrayList<>();
+    final List<ScriptContinuation> continuations = new ArrayList<>();
+    final List<ScriptContinuation> newContinuations = new ArrayList<>();
 
     public static class CustomContextFactory extends ContextFactory {
 
@@ -132,7 +129,7 @@ public class Script implements Closeable {
             }
 
             protected @Override void runCallback(Supplier<Object> callback) {
-                Script.this.run(callback, globalScope, null);
+                Script.this.finish(Script.this.run(callback, globalScope), null);
             }
         };
         this.timers.install(this.globalScope);
@@ -208,23 +205,23 @@ public class Script implements Closeable {
     }
 
     /**
-     * Runs code from chat.
+     * Runs code from chat. Errors are shown there.
      *
-     * @param output gets one description, of the result or of the error that the code failed with. If the code sleeps,
-     * that is only once it is done.
+     * @param onDone gets the value of the code, unless it fails. If the code sleeps, that is only once it is done.
      */
-    public void runString(String sourceCode, String sourceName, Consumer<Node> output) {
+    public void runString(String sourceCode, String sourceName, Consumer<Object> onDone) {
         org.mozilla.javascript.Script script;
         try {
             script = this.cx.compileString(sourceCode, sourceName, 1, null);
         }
         catch (RuntimeException ex) {
             // Not only a RhinoException, as Rhino itself fails on some nonsense, such as "({*".
-            output.accept(describeError(ex, true));
+            this.printError(ex, true);
             return;
         }
         // TODO: is runScope needed? why not just run in globalScope?
-        this.run(() -> this.cx.executeScriptWithContinuations(script, this.runScope), this.runScope, output);
+        var result = this.run(() -> this.cx.executeScriptWithContinuations(script, this.runScope), this.runScope);
+        this.finish(result, onDone);
     }
 
     private @Nullable Object runString(String sourceCode, String sourceName, Scriptable scope) {
@@ -251,43 +248,34 @@ public class Script implements Closeable {
         return scope;
     }
 
-    /** Runs a script. Errors are shown in chat. */
+    /**
+     * Runs a script. Errors are shown in chat.
+     *
+     * @return the value of the script, or null if it failed or sleeps
+     */
     public Object runScript(org.mozilla.javascript.Script script, Scriptable scope) {
         // TODO: move AC_JScriptInfo into here?
         //       it makes more sense, and allows us to track <init> and <cmd> scripts
         Scriptable target = scope != null ? scope : this.curScope;
-        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target, null);
+        var result = this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+        this.finish(result, null);
+        return result instanceof ScriptResult.Done(var value) ? value : null;
     }
 
-    /**
-     * Starts or resumes a script.
-     *
-     * @param output gets the result or error, but not if the script sleeps; then it is kept for when it resumes.
-     * Without it, errors are shown in chat.
-     * @return the result, or null if the script failed or sleeps
-     */
-    private @Nullable Object run(Supplier<Object> code, Scriptable scope, @Nullable Consumer<Node> output) {
+    /** Starts or resumes a script, and runs the callbacks of promises after it. Pass the result to {@link #finish}. */
+    private ScriptResult run(Supplier<Object> code, Scriptable scope) {
         Scriptable prevScope = this.curScope;
-        Consumer<Node> prevOutput = this.curOutput;
         try {
             this.curScope = scope;
-            this.curOutput = output;
-            Object result = code.get();
-            if (output != null) {
-                output.accept(new ScopeInspector(this.cx, scope).describeResult(result));
-            }
-            return result;
+            return new ScriptResult.Done(code.get());
         }
         catch (ContinuationPending c) {
-            this.newContinuations.add(c);
+            var continuation = new ScriptContinuation(c, (long) c.getApplicationState(), scope);
+            this.newContinuations.add(continuation);
+            return continuation;
         }
         catch (RhinoException e) {
-            if (output != null) {
-                output.accept(describeError(e, true));
-            }
-            else {
-                this.printRhinoException(e);
-            }
+            return new ScriptResult.Failed(e);
         }
         finally {
             try {
@@ -295,10 +283,31 @@ public class Script implements Closeable {
             }
             finally {
                 this.curScope = prevScope;
-                this.curOutput = prevOutput;
             }
         }
-        return null;
+    }
+
+    /**
+     * Shows the error of a script that failed.
+     *
+     * @param onDone gets the value of the script, now or once it no longer sleeps
+     */
+    private void finish(ScriptResult result, @Nullable Consumer<Object> onDone) {
+        switch (result) {
+            case ScriptContinuation continuation -> continuation.onDone = onDone;
+            case ScriptResult.Failed(var error) -> this.printError(error, onDone != null);
+            case ScriptResult.Done(var value) -> {
+                if (onDone == null) {
+                    return;
+                }
+                try {
+                    onDone.accept(value);
+                }
+                catch (RhinoException ex) {
+                    this.printError(ex, true); // Such as from a toString of the script, to show the value.
+                }
+            }
+        }
     }
 
     /**
@@ -321,7 +330,7 @@ public class Script implements Closeable {
                 this.printPromiseError(error);
             }
             catch (RhinoException ex) {
-                this.printRhinoException(ex); // It can't be turned into text, such as with a Symbol as its message.
+                this.printError(ex, false); // It can't be turned into text, such as with a Symbol as its message.
             }
         }
     }
@@ -342,15 +351,14 @@ public class Script implements Closeable {
         var iterator = this.continuations.iterator();
         while (iterator.hasNext()) {
             var item = iterator.next();
-            if (!(item.getApplicationState() instanceof ScriptContinuation(long wakeUp, Scriptable scope, var output))) {
-                continue;
-            }
-            if (wakeUp > currentTime) {
+            if (item.wakeUp > currentTime) {
                 continue;
             }
 
             iterator.remove();
-            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope, output);
+            Object frames = item.pending.getContinuation();
+            var result = this.run(() -> this.cx.resumeContinuation(frames, item.scope, null), item.scope);
+            this.finish(result, item.onDone);
         }
     }
 
@@ -360,9 +368,8 @@ public class Script implements Closeable {
             return;
         }
 
-        long wakeUp = this.time.getTickCount() + (long) ticks;
         ContinuationPending continuation = this.cx.captureContinuation();
-        continuation.setApplicationState(new ScriptContinuation(wakeUp, this.curScope, this.curOutput));
+        continuation.setApplicationState(this.time.getTickCount() + (long) ticks); // When to wake up.
         throw continuation;
     }
 
@@ -384,15 +391,16 @@ public class Script implements Closeable {
         }
     }
 
-    private void printRhinoException(RhinoException ex) {
-        // Without the frames of Java, as a script can fail in each tick.
-        var error = describeError(ex, ACMod.JS_LOGGER.isTraceEnabled());
-        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), error));
-    }
-
-    /** For a chat message, which also logs the exception with the calls between scripts. */
-    private static Node describeError(RuntimeException ex, boolean logJavaFrames) {
-        var node = ex instanceof RhinoException error ? new EcmaErrorNode(error, logJavaFrames) : new ExceptionNode(ex);
-        return new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
+    /**
+     * Shows an exception in chat, which also logs it with the calls between scripts.
+     *
+     * @param logJavaFrames whether to log the frames of Java as well. Not for all, as a script can fail in each tick.
+     */
+    private void printError(RuntimeException ex, boolean logJavaFrames) {
+        var node = ex instanceof RhinoException error
+            ? new EcmaErrorNode(error, logJavaFrames || ACMod.JS_LOGGER.isTraceEnabled())
+            : new ExceptionNode(ex);
+        var text = new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), text));
     }
 }

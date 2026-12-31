@@ -24,6 +24,7 @@ import dev.adventurecraft.awakening.extension.entity.player.ExPlayerEntity;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.js.Evaluator;
+import dev.adventurecraft.awakening.js.ScopeInspector;
 
 import java.io.IOException;
 import java.util.*;
@@ -254,10 +255,11 @@ public class ServerCommands {
         var source = context.getSource();
         String code = StringArgumentType.getString(context, "code");
         var gui = (ExInGameHud) source.getClient().gui;
-        ((ExWorld) source.getLevel()).getScript().runString(
-            code, "<cmd>",
-            result -> gui.addMessage(ListNode.of(Node.text("(JS) "), result))
-        );
+        var script = ((ExWorld) source.getLevel()).getScript();
+        script.runString(code, "<cmd>", value -> {
+            var result = new ScopeInspector(script.getContext(), script.runScope).describeResult(value);
+            gui.addMessage(ListNode.of(Node.text("(JS) "), result));
+        });
         return Command.SINGLE_SUCCESS;
     }
 
