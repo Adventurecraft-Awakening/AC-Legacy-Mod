@@ -38,8 +38,10 @@ Scripts are read as Latin-1, whatever they are saved as. In UTF-8 scripts, `ä`,
 draws as `ƒ` and `Ü` as `£`. Zelda Adventure has 491 scripts with UTF-8 and 45 with single bytes, but only 4 of its
 strings are drawn wrong.
 
-Reading a script as UTF-8 if it is valid, and as Latin-1 if not, would fix these. It stays as it is for now, for
-compatibility: scripts may depend on the misread text.
+Reading a script as UTF-8 if it is valid, and as Latin-1 if not, would fix these, but break scripts that depend on the
+misread text. Zelda Adventure has one: `chatColorPrint` in its `LoadACTools.js`, saved as UTF-8, cuts the first char
+off `"§" + color + message`. That is the `Â` of a misread `Â§`. Read as UTF-8, it would cut off the `§` instead, and
+the color code would show as text. So the encoding stays as it is, at least for old maps.
 
 ## Ideas
 
