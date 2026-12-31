@@ -9,6 +9,7 @@ Code, for a line in the chat box:
 
 - [ChatSuggestions](../../src/main/java/dev/adventurecraft/awakening/client/gui/ChatSuggestions.java): the list, the hint
   and the row of the live result.
+- [CallHint](../../src/main/java/dev/adventurecraft/awakening/client/gui/CallHint.java): which overload the hint shows.
 - [CodeTree](../../src/main/java/dev/adventurecraft/awakening/js/CodeTree.java): Rhino's syntax tree of the line, for
   [CodeHighlighter](../../src/main/java/dev/adventurecraft/awakening/js/CodeHighlighter.java) (colors) and
   [CodeSite](../../src/main/java/dev/adventurecraft/awakening/js/CodeSite.java) (what is at the cursor).
@@ -25,7 +26,8 @@ Code, for a line in the chat box:
   and calls other getters. A version of 363 lines that followed all calls found no writes that matter, and was too large
   for what it checks (2026-12-29).
 - **Mimic vanilla,** and `/eval` instead of a prefix such as `=`. The keys of the list are from the bytecode of 26.4.1;
-  only the scrollbar is ours. After recalling a line, the list stays closed, so Up goes on through the history.
+  the scrollbar, the panel and the mouse are ours. After recalling a line, the list stays closed, so Up goes on through
+  the history.
 - **Text without a command never runs as code,** and chat can be opened at all times, with F10: maps may use T, and F1
   and F4 are taken. Lines of code in old chat history need `/eval ` in front now (2026-12-28).
   - Ruled out: T in every mode, except where a script bound it with `bindKey`. Scripts that use `bindAllKeyScript` or
@@ -43,6 +45,27 @@ Code, for a line in the chat box:
   - Ruled out: deciding by `ScopeTransient` and `ScopePersistent`, as they are about saving and several API classes have
     neither.
 - **Only errors of `/eval` are logged with the frames of Java,** others at the trace level.
+
+## Overloads and the list
+
+Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source of VS Code 1.151.1.
+
+- **The hint shows one overload at a time,** with a counter. Up and Down select another, and it stays until another call
+  is typed, even one inside of the same call. The first one shown is the first with enough parameters. Matching the types
+  of the arguments, as TypeScript does, is left for later.
+- **A panel above the list** has all overloads of the selected row, as the User wants to see them before typing the call.
+  - It was beside the list at first, where long signatures wrapped a lot and it jumped between two places.
+  - Ruled out: opening the selected row in place, or making the list shorter for the panel. Both move or cover rows, so the
+    mouse is over another one each time it selects one.
+  - It scrolls with the mouse only. The User wants no free keys taken for it.
+- **Only a click selects,** unlike in vanilla. Hovering selected other rows on the way to the panel.
+- **Names match from the start of a word.** Monaco also matches letters that aren't next to each other.
+- **What a constructor is:** a class of Java, a built-in with a prototype, or a function of a script whose prototype was
+  changed. Ruled out: going by an uppercase first letter (User: too hacky). A function that only sets fields of `this`
+  shows as `ƒ`, as nothing marks it. None of the 56 local scripts has a constructor.
+- **Descriptions of the script API** could be shown in the panel and the hint. Only 2 of about 430 methods have any. As
+  Javadoc, the generator of the wiki could use them too.
+- About 60 methods of the script API have parameters named `var1`, which show without a name.
 
 ## Results of /eval
 
