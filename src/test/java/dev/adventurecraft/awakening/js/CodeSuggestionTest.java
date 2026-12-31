@@ -4,6 +4,8 @@ import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.js.ScopeInspector.Signature;
 import dev.adventurecraft.awakening.script.SampleApi;
 import dev.adventurecraft.awakening.script.Script;
+import dev.adventurecraft.awakening.script.ScriptItem;
+import dev.adventurecraft.awakening.script.ScriptVec3;
 import dev.adventurecraft.awakening.text.TextLayout;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Wrapper;
@@ -82,7 +85,8 @@ class CodeSuggestionTest {
     }
 
     private String describe(String text) {
-        return this.describe(this.suggest(text).getFirst().member()).detail().getString();
+        var description = this.describe(this.suggest(text).getFirst().member());
+        return description.detail().text() + ScopeInspector.describeOverloads(description.overloads().size());
     }
 
     private ScopeInspector.Description describe(ScopeInspector.Member member) {
@@ -198,12 +202,12 @@ class CodeSuggestionTest {
     void describesMembers() {
         assertEquals("20", this.describe("world.player.healt|"));
         assertEquals("\"Bob\"", this.describe("world.player.nam|"));
-        assertEquals("(String type): Entity (+1)", this.describe("world.spaw|"));
-        assertEquals("(double): Entity[]", this.describe("world.findA|"));
+        assertEquals("ƒ(String type): Entity (+1)", this.describe("world.spaw|"));
+        assertEquals("ƒ(double): Entity[]", this.describe("world.findA|"));
         assertEquals("", this.describe("world.broke|"));
         assertEquals("", this.describe("world.player.name.__prot|"));
         var function = this.describe(new ScopeInspector.Member("f", 1, this.global, false));
-        assertEquals("(first, second)", function.detail().getString());
+        assertEquals("ƒ(first, second)", function.detail().getString());
         assertEquals("[2 items]", this.describe("ar|"));
         assertEquals("null", this.describe("nothin|"));
         assertEquals("", this.describe("obj.tra|"));
@@ -212,7 +216,55 @@ class CodeSuggestionTest {
         assertEquals("{Math}", this.describe("Mat|"));
         // Without an instance, the type.
         assertEquals("int", this.describe("world.spawn('Pig').healt|"));
-        assertEquals("(): int", this.describe("world.spawn('Pig').getHealt|"));
+        assertEquals("ƒ(): int", this.describe("world.spawn('Pig').getHealt|"));
+    }
+
+    @Test
+    void describesConstructorsWithoutRepeatingTheirName() {
+        ScriptableObject.putProperty(this.global, "Vec3", new NativeJavaClass(this.global, ScriptVec3.class));
+        this.run(this.global, """
+            var Alias = Vec3;
+            function enemy(name, health) {}
+            enemy.prototype.hit = function() {};
+            var Boss = function(name) {};
+            Boss.prototype = Object.create(enemy.prototype);
+            function Capital(first) {}
+            var trapped = function(first) {};
+            trapped.prototype = proxy;
+            var arrow = first => 1;
+            Object.defineProperty(arrow, 'prototype', {get() { hits++; return {}; }});
+            var space = {};
+            space.Boat = function(first) {};
+            space.Boat.prototype.row = function() {};
+            """);
+        var type = this.describe(this.suggest("Vec|").getFirst().member());
+        assertEquals("class(double value)", type.detail().getString());
+        assertEquals(CodeColors.CLASS, type.nameColor());
+        assertEquals("class Vec3(double value) (+1)", this.describe("Alia|"));
+        assertEquals("class(name, health)", this.describe("enem|"));
+        assertEquals("class(name)", this.describe("Bos|"));
+        assertEquals("ƒ(first)", this.describe("Capita|"));
+        assertEquals("ƒ(first)", this.describe("trappe|"));
+        assertEquals("ƒ(first)", this.describe("arro|"));
+        assertEquals("class(first)", this.describe("space.Boa|"));
+        assertEquals("class(a0, a1)", this.describe("Prox|"));
+        assertEquals("class(a0)", this.describe("Boolea|"));
+        assertEquals("class Object(a0)", this.describe("obj.construct|"));
+    }
+
+    @Test
+    void knowsHowToCallClassesOfJava() {
+        ScriptableObject.putProperty(this.global, "Item", new NativeJavaClass(this.global, ScriptItem.class));
+        String item = "[(int itemID), (int itemID, int quantity), (int itemID, int quantity, int damage)]";
+        assertEquals("0 " + item, this.signatures("Item(|"));
+        assertEquals("1 " + item, this.signatures("new Item(5, |"));
+        assertEquals("class(int itemID) (+2)", this.describe("Ite|"));
+        assertEquals("quantity", this.names("Item(5).quan|").getFirst());
+
+        var overloads = this.describe(this.suggest("Ite|").getFirst().member()).overloads();
+        assertEquals(
+            List.of("(int itemID)", "(int itemID, int quantity)", "(int itemID, int quantity, int damage)"),
+            overloads.stream().map(TextLayout::text).toList());
     }
 
     @Test
@@ -225,7 +277,7 @@ class CodeSuggestionTest {
         assertEquals("2", this.describe("arr.lengt|"));
         assertEquals("", this.describe("new Uint8Array(4).lengt|"));
         assertEquals(List.of(), this.names("new Uint8Array(4).length.|"));
-        assertEquals("(a0)", this.describe("world.findAll(5).pus|"));
+        assertEquals("ƒ(a0)", this.describe("world.findAll(5).pus|"));
     }
 
     @Test
@@ -248,7 +300,7 @@ class CodeSuggestionTest {
         "child | {}",
         "var a = {}; a.a = a | {a: {a: {a: {a: {1 keys}}}}}",
         "[[[[[1]]]]] | [[[[[1 items]]]]]",
-        "[f] | [(first, second)]",
+        "[f] | [ƒ(first, second)]",
         "/a+/g | /a+/g",
         "new TypeError('bad') | TypeError: bad",
         "[world.player] | [Entity]",
@@ -337,6 +389,15 @@ class CodeSuggestionTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "f(|; 0", "f( /* */ |; 0", "f(|); 0", "f(world.|; 1", "f((|; 1", "f(a|; 1", "f(a, |; 2", "f(a, |); 2",
+        "f(a|, b, c); 3"
+    })
+    void countsTheArguments(String text, int count) {
+        assertEquals(count, locate(text).call().count());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         "world.| + 1", "1 ? world.| : 2", "f(world.|, 2)", "for (var i = 0; i < world.|", "world /* a */ . |",
         "world.|[0]", "world.|; f()", "f(a., world.|", "'😀' + world.|"
@@ -377,6 +438,6 @@ class CodeSuggestionTest {
         assertEquals("0 [(a0)]", this.signatures("'a'.at(|"));
         assertEquals("1 [(a0, a1)]", this.signatures("Math.max(1, |"));
         assertEquals("2 [(a0, a1)]", this.signatures("Math.max(1, 2, |")); // Takes any number, but Rhino says 2.
-        assertEquals("(a0)", this.describe("Math.ab|"));
+        assertEquals("ƒ(a0)", this.describe("Math.ab|"));
     }
 }

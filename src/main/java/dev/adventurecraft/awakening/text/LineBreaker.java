@@ -17,6 +17,16 @@ public final class LineBreaker {
      * holds at least one char, so a char wider than {@code maxWidth} gets a line of its own.
      */
     public static List<TextLine> split(TextLayout layout, TextMeasurer measurer, int maxWidth) {
+        return split(layout, measurer, maxWidth, false);
+    }
+
+    /** @param preferCommas whether to break at the last space after a comma instead, if the line has one */
+    public static List<TextLine> split(
+        TextLayout layout,
+        TextMeasurer measurer,
+        int maxWidth,
+        boolean preferCommas
+    ) {
         String text = layout.text();
         int length = text.length();
         var lines = new ArrayList<TextLine>();
@@ -61,7 +71,10 @@ public final class LineBreaker {
                 lineEnd--;
             }
             else if (pos < length) {
-                int space = findLastSpace(text, lineStart, pos);
+                int space = preferCommas ? findLastSpace(text, lineStart, pos, true) : -1;
+                if (space < 0) {
+                    space = findLastSpace(text, lineStart, pos, false);
+                }
                 if (space >= 0) {
                     lineEnd = space;
                     pos = space + 1;
@@ -82,9 +95,9 @@ public final class LineBreaker {
     }
 
     /** Finds the last space up to and including the end, or -1 if there is no word before one. */
-    private static int findLastSpace(String text, int start, int end) {
+    private static int findLastSpace(String text, int start, int end, boolean afterComma) {
         int space = end;
-        while (space > start && text.charAt(space) != ' ') {
+        while (space > start && (text.charAt(space) != ' ' || afterComma && text.charAt(space - 1) != ',')) {
             space--; // Not lastIndexOf, which goes on to the start of the text.
         }
         return space > start && !text.substring(start, space).isBlank() ? space : -1;

@@ -62,18 +62,6 @@ public final class TextRendererState implements TextMeasurer {
         return text.length();
     }
 
-    /** Finds the start of the chars before {@code end} that fit the width, measured like {@link #measureLiteral}. */
-    public int fitLiteralBefore(CharSequence text, int end, int maxWidth) {
-        int width = 0;
-        for (int i = end; i > 0; i--) {
-            width += this.measureLiteral(text, i - 1, i);
-            if (width > maxWidth) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
     public int measure(TextLayout layout) {
         return this.measureLiteral(layout.text(), 0, layout.text().length());
     }

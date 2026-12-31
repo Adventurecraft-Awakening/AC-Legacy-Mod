@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
+import dev.adventurecraft.awakening.client.gui.components.WrappedText;
 import dev.adventurecraft.awakening.common.ServerCommandSource;
 import dev.adventurecraft.awakening.common.ServerCommands;
 import dev.adventurecraft.awakening.common.TextRendererState;
@@ -69,7 +70,6 @@ final class ChatSuggestions {
     private static final Executor BACKGROUND = Executors.newThreadPerTaskExecutor(
         Thread.ofVirtual().name("Chat-Suggestions-", 0).factory());
 
-    private static final int ROW_HEIGHT = 12;
 
     private final LocalPlayer player;
     private final AC_EditBox box;
@@ -79,8 +79,7 @@ final class ChatSuggestions {
     /** The code that was parsed last. */
     private @Nullable CodeTree tree;
 
-    /** How to call the function around the cursor, or null if that isn't known. */
-    private @Nullable ScopeInspector.Hint hint;
+    private final CallHint hint = new CallHint();
     private int offset;
     /** The suggestion that is in the text. While it is still the selected one, Tab replaces it by the next. */
     private @Nullable Suggestion typed;
@@ -258,7 +257,7 @@ final class ChatSuggestions {
             return;
         }
         this.offset = answer.offset;
-        this.hint = answer.signatures.isEmpty() ? null : layoutHint(answer);
+        this.hint.update(answer.call, answer.signatures, answer.owner);
         this.typed = null;
         this.typedEnd = -1;
         this.popup.open(answer.suggestions, this::describe);
@@ -276,7 +275,9 @@ final class ChatSuggestions {
         try {
             ScopeInspector.Description description = this.createInspector().describe(code.member());
             int color = description.nameColor() == 0 ? SuggestionPopup.NAME_COLOR : description.nameColor();
-            return new SuggestionPopup.Row(layoutName(code, color), description.detail());
+            var count = layout(Node.text(ScopeInspector.describeOverloads(description.overloads().size())));
+            return new SuggestionPopup.Row(
+                layoutName(code, color), description.detail(), count, description.overloads());
         }
         catch (RuntimeException ex) {
             // The list is still useful without it.
@@ -308,7 +309,7 @@ final class ChatSuggestions {
             this.acceptWhenReady = true; // The list may still be the one of an earlier text.
         }
         else if (this.popup.isOpen()) {
-            if (this.popup.getSelected() == this.typed) { // The mouse may have selected another one.
+            if (this.popup.getSelected() == this.typed) { // Not if the keyboard selected another one.
                 this.popup.moveSelection(isBackwards ? -1 : 1);
             }
             this.typeSelected();
@@ -331,16 +332,37 @@ final class ChatSuggestions {
         }
     }
 
-    boolean isOpen() {
-        return this.popup.isOpen();
-    }
-
-    void moveSelection(int amount) {
+    /**
+     * Selects another suggestion, or another overload in the hint if there is no list.
+     *
+     * @return false if there is neither
+     */
+    boolean moveSelection(int amount) {
+        if (!this.popup.isOpen()) {
+            return this.hint.moveSelection(amount);
+        }
         this.popup.moveSelection(amount);
         this.typed = null;
+        return true;
     }
 
-    /** @return whether the mouse is over the list */
+    /**
+     * What Escape does: closes the list, or else the hint.
+     *
+     * @return false if there was neither
+     */
+    boolean closeTopmost() {
+        if (!this.popup.isOpen()) {
+            return this.hint.dismiss();
+        }
+        this.popup.close();
+        if (this.isPending) {
+            this.update(Mode.HINT_ONLY); // Or the answer would open the list again.
+        }
+        return true;
+    }
+
+    /** @return whether the mouse is over the list or its panel */
     boolean scroll(IntPoint mouse, int amount) {
         return this.popup.scroll(mouse, amount);
     }
@@ -362,7 +384,7 @@ final class ChatSuggestions {
         this.startRequest();
         this.isPending = false;
         this.popup.close();
-        this.hint = null;
+        this.hint.clear();
     }
 
     private int startRequest() {
@@ -373,9 +395,8 @@ final class ChatSuggestions {
     void render(Font font, int screenWidth, IntPoint mouse) {
         int maxWidth = screenWidth - this.box.getValueRenderPoint().x - 4;
         int bottom = this.box.getRect().top() - 2;
-        if (this.hint != null) {
-            this.renderRow(font, this.hint.text(), this.hint.activeEnd(), bottom, maxWidth, Rgba.WHITE);
-            bottom -= ROW_HEIGHT + 1;
+        if (this.hint.getText() != null) {
+            bottom = this.renderHint(font, bottom, maxWidth) - 1;
         }
 
         Suggestion selected = this.popup.getSelected();
@@ -406,34 +427,28 @@ final class ChatSuggestions {
         state.end();
     }
 
-    private static ScopeInspector.Hint layoutHint(Answer answer) {
-        int argument = answer.call.argument();
-        var signature = answer.signatures.stream()
-            .filter(s -> s.parameters().size() > argument)
-            .findFirst()
-            .orElse(answer.signatures.getLast());
-        return signature.highlight(answer.owner, answer.call.name(), argument, answer.signatures.size());
+    /** @return the upper edge of the hint */
+    private int renderHint(Font font, int bottom, int maxWidth) {
+        TextRendererState state = ((ExTextRenderer) font).createState();
+        var text = new WrappedText(List.of(this.hint.getCounter()), List.of(this.hint.getText()), state, maxWidth);
+
+        int top = bottom - text.height() - 2;
+        this.fillBackground(top, bottom, text.width());
+        int x = this.box.getValueRenderPoint().x;
+        state.begin(Tesselator.instance);
+        text.draw(state, x, top + 2, 0, text.height(), Rgba.WHITE);
+        state.end();
+        return top;
     }
 
-    /**
-     * Draws a line of text on a dark background, below or above the text in the box.
-     *
-     * @param keepEnd see {@link SuggestionPopup#drawText}
-     */
-    private void renderRow(Font font, TextLayout text, int keepEnd, int bottom, int maxWidth, int color) {
-        TextRendererState state = ((ExTextRenderer) font).createState();
-        int x = this.box.getValueRenderPoint().x;
-        int width = Math.min(state.measure(text), maxWidth);
-
+    /** @param width that of the text, which starts above the text in the box */
+    private void fillBackground(int top, int bottom, int width) {
         // From the left edge of the box, or the first letters of the messages behind it stick out.
-        var rect = IntRect.fromEdges(this.box.getRect().left() - 1, bottom - ROW_HEIGHT, x + width + 2, bottom);
+        int right = this.box.getValueRenderPoint().x + width + 2;
+        var rect = IntRect.fromEdges(this.box.getRect().left() - 1, top, right, bottom);
         var ts = Tesselator.instance;
         DrawUtil.beginFill(ts);
         DrawUtil.fillRect(ts, rect.asFloat(), SuggestionPopup.BACKGROUND_COLOR);
         DrawUtil.endFill(ts);
-
-        state.begin(ts);
-        SuggestionPopup.drawText(state, text, keepEnd, x, bottom - 10, maxWidth, color);
-        state.end();
     }
 }
