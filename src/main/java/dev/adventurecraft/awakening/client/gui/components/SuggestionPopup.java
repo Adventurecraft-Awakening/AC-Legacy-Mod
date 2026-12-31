@@ -30,6 +30,7 @@ public final class SuggestionPopup {
     private static final int SCROLLBAR_WIDTH = 2;
     /** The color of text that has no color of its own, in the details and in the result below the box. */
     public static final int DETAIL_COLOR = Rgba.fromRgb8(0xa8, 0xa8, 0xa8);
+    public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 200);
 
     private static final TextLayout ELLIPSIS = TextLayout.of(Node.text("..."), StyleSchema.DRAWN);
 
@@ -153,7 +154,7 @@ public final class SuggestionPopup {
 
         var ts = Tesselator.instance;
         DrawUtil.beginFill(ts);
-        DrawUtil.fillRect(ts, box.asFloat(), Rgba.withAlpha(Rgba.BLACK, 236));
+        DrawUtil.fillRect(ts, box.asFloat(), BACKGROUND_COLOR);
         int selectedRow = this.selected - this.scroll;
         if (selectedRow >= 0 && selectedRow < rows) {
             var row = new IntRect(box.x, top + PADDING / 2 + selectedRow * ROW_HEIGHT, box.w - barWidth, ROW_HEIGHT);

@@ -419,7 +419,7 @@ final class ChatSuggestions {
         var rect = IntRect.fromEdges(this.box.getRect().left() - 1, bottom - ROW_HEIGHT, x + width + 2, bottom);
         var ts = Tesselator.instance;
         DrawUtil.beginFill(ts);
-        DrawUtil.fillRect(ts, rect.asFloat(), Rgba.withAlpha(Rgba.BLACK, 236));
+        DrawUtil.fillRect(ts, rect.asFloat(), SuggestionPopup.BACKGROUND_COLOR);
         DrawUtil.endFill(ts);
 
         state.begin(ts);
