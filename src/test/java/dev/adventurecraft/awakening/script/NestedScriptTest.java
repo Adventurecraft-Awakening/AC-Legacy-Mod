@@ -1,0 +1,92 @@
+package dev.adventurecraft.awakening.script;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.ContinuationPending;
+import org.mozilla.javascript.LambdaFunction;
+import org.mozilla.javascript.RhinoException;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
+import org.mozilla.javascript.Undefined;
+
+import java.util.function.UnaryOperator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** Scripts that run inside others, which Rhino only allows because of MixinContext. */
+class NestedScriptTest {
+
+    private Context cx;
+    private Scriptable scope;
+    private ContinuationPending sleeping;
+
+    @BeforeEach
+    void setUp() {
+        this.cx = new Script.CustomContextFactory().enterContext();
+        this.scope = this.cx.initSafeStandardObjects(null, false);
+        this.define("sleep", arg -> {
+            throw this.cx.captureContinuation();
+        });
+        this.define("nest", code -> {
+            try {
+                return this.run((String) code);
+            }
+            catch (ContinuationPending pending) {
+                this.sleeping = pending;
+                return null;
+            }
+        });
+        this.run("var log = '';");
+    }
+
+    @AfterEach
+    void tearDown() {
+        this.cx.close();
+    }
+
+    private void define(String name, UnaryOperator<Object> function) {
+        ScriptableObject.putProperty(this.scope, name, new LambdaFunction(this.scope, name, 1,
+            (cx, scope, thisObj, args) -> function.apply(args.length > 0 ? args[0] : Undefined.instance)));
+    }
+
+    private Object run(String code) {
+        return this.cx.executeScriptWithContinuations(this.cx.compileString(code, "test", 1, null), this.scope);
+    }
+
+    private void resume() {
+        this.cx.resumeContinuation(this.sleeping.getContinuation(), this.scope, null);
+    }
+
+    @Test
+    void aSleepingScriptResumesWithoutTheOuterOne() {
+        this.run("log += 'a'; nest(\"(function() { log += 'b'; sleep(); log += 'd'; })()\"); log += 'c';");
+        this.resume();
+        assertEquals("abcd", this.run("log"));
+    }
+
+    @Test
+    void strictModeStaysInTheOuterScript() {
+        this.run("(function() { 'use strict'; nest(\"Object.freeze({a: 1}).a = 2; log += 'ran';\"); })()");
+        assertEquals("ran", this.run("log"));
+    }
+
+    /** Rhino can't pause a callback of its own functions. It must say so instead of only pausing the callback. */
+    @Test
+    void aScriptThatFailsToStartChangesNothing() {
+        String repeated = "try { nest('const c = 1;'); nest('const c = 1;'); } catch (e) { log += 'failed'; }";
+        assertThrows(IllegalStateException.class, () -> this.run(repeated + "[1].forEach(function() { sleep(); });"));
+        assertEquals("failed", this.run("log"));
+    }
+
+    /** As above, for a script that isn't inside another one. */
+    @Test
+    void aScriptThatFailsToStartChangesNothingLater() {
+        this.run("nest(\"sleep(); [1].forEach(function() { sleep(); });\")");
+        this.run("const d = 1;");
+        assertThrows(RhinoException.class, () -> this.run("const d = 1;"));
+        assertThrows(IllegalStateException.class, this::resume);
+    }
+}
