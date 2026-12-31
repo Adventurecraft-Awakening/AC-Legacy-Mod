@@ -1,0 +1,126 @@
+package dev.adventurecraft.awakening.js;
+
+import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.script.SampleApi;
+import dev.adventurecraft.awakening.script.Script;
+import dev.adventurecraft.awakening.text.TextLayout;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
+import org.mozilla.javascript.Wrapper;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** In these tests, "|" is the cursor. */
+class CodeSuggestionTest {
+
+    private Context cx;
+    private Scriptable global, chat;
+    private final SampleApi world = new SampleApi();
+
+    @BeforeEach
+    void setUp() {
+        this.cx = new Script.CustomContextFactory().enterContext();
+        this.global = this.cx.initSafeStandardObjects(null, false);
+        ScriptableObject.putProperty(this.global, "world", Context.javaToJS(this.world, this.global));
+        this.run(this.global, """
+            var hits = 0, arr = [1, 2], list = [{first: 1}], nothing = null;
+            var obj = {alpha: 1, beta: {gamma: 2}, get trap() { hits++; return {inTrap: 1}; }, 'not a name': 1};
+            var proxy = new Proxy({}, {
+                get() { hits++; return {}; }, has() { hits++; return true; }, ownKeys() { hits++; return []; },
+                getPrototypeOf() { hits++; return null; }, getOwnPropertyDescriptor() { hits++; }
+            });
+            var child = Object.create(proxy);
+            function f(first, second) { hits++; return obj; }
+            """);
+        this.chat = this.cx.newObject(this.global);
+        this.chat.setParentScope(this.global);
+        this.run(this.chat, "var mine = {x: 1};");
+    }
+
+    @AfterEach
+    void nothingRan() {
+        assertEquals(0, this.world.calls);
+        assertEquals(0, Context.toNumber(ScriptableObject.getProperty(this.global, "hits")));
+        this.cx.close();
+    }
+
+    private Object run(Scriptable scope, String code) {
+        return this.cx.evaluateString(scope, code, "test", 1, null);
+    }
+
+    private TextLayout result(String code) {
+        return new ScopeInspector(this.cx, this.chat).describeResult(this.run(this.chat, code));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "[1, 'a', true, null, , undefined] | [1, \"a\", true, null, undefined, undefined]",
+        "({a: 1, 'b c': {d: [2]}, 3: 'say \"hi\"'}) | {3: \"say \\\"hi\\\"\", a: 1, \"b c\": {d: [2]}}",
+        "obj | {alpha: 1, beta: {gamma: 2}, trap: getter, \"not a name\": 1}",
+        "[proxy] | [{Proxy}]",
+        "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [{Proxy}]",
+        "child | {}",
+        "var a = {}; a.a = a | {a: {a: {a: {a: {Object}}}}}",
+        "[[[[[1]]]]] | [[[[[1]]]]]",
+        "[f] | [(first, second)]",
+        "/a+/g | /a+/g",
+        "new TypeError('bad') | TypeError: bad",
+        "[world.player] | [Entity]",
+        "world.hits | [1.5, \"a\", null]"
+    })
+    void showsResults(String code, String shown) {
+        assertEquals(shown, this.result(code).text());
+    }
+
+    @Test
+    void showsTheFieldsOfVectors() {
+        this.run(this.chat, "var at = world.player.position; at.y = 2.5;");
+        var at = ((Wrapper) this.run(this.chat, "at")).unwrap();
+        String shown = "{x: 1, y: 2.5, z: 3} Vec3@" + Integer.toHexString(System.identityHashCode(at));
+        assertEquals(shown, this.result("at").text());
+        assertEquals("[" + shown + "]", this.result("[at]").text());
+    }
+
+    @Test
+    void codesInTextKeepTheColorOfTheText() {
+        for (var text : List.of(this.result("['a§cb']"))) {
+            assertTrue(text.text().contains("\"a§cb\""));
+            assertEquals(CodeColors.STRING, text.styles().get(text.spanAt(text.text().indexOf('b')), Style.COLOR));
+        }
+    }
+
+    @Test
+    void showsTextAndCodeInFull() {
+        String longText = "ab\n".repeat(50);
+        assertEquals('"' + longText + '"', this.result("'ab\\n'.repeat(50)").text());
+        assertTrue(this.result("f").text().contains("hits++; return obj;"));
+        assertTrue(this.result("new Date(0)").text().contains("1970"));
+    }
+
+    @Test
+    void cutsLongResults() {
+        String text = this.result("var many = []; for (var i = 0; i < 100000; i++) many.push({i: i}); many").text();
+        assertTrue(text.endsWith(", {i: 127}, <...>]"), text);
+        assertTrue(this.result("new Array(4294967295)").text().endsWith(", undefined, <...>]"));
+        assertFalse(this.result("many.slice(0, 128)").text().contains("<...>"));
+    }
+
+    @Test
+    void closesTheBracketsOfLongResults() {
+        String text = this.result("""
+            var row = [];
+            for (var i = 0; i < 100; i++) row.push(i);
+            ({a: [row, row, row, row, row, row, row, row]})
+            """).text();
+        assertTrue(text.endsWith(", <...>], <...>]}"), text);
+        assertTrue(text.length() > 2000 && text.length() < 2100);
+    }
+}

@@ -1,9 +1,17 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleNode;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import dev.adventurecraft.awakening.js.CodeColors;
+import dev.adventurecraft.awakening.js.EcmaErrorNode;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -14,6 +22,7 @@ import org.mozilla.javascript.*;
 
 import java.io.Closeable;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @SuppressWarnings("unused")
@@ -39,7 +48,8 @@ public class Script implements Closeable {
 
     public final Scriptable globalScope;
     Scriptable curScope;
-    final Scriptable runScope;
+    /** Where the lines typed in chat run. */
+    public final Scriptable runScope;
     final Context cx;
 
     public final ScopeTag scopeTag;
@@ -58,8 +68,8 @@ public class Script implements Closeable {
     final ScriptRenderer renderer;
     final ScriptScript script;
     public final ScriptKeyboard keyboard;
-    final List<ContinuationPending> continuations = new ArrayList<>();
-    final List<ContinuationPending> newContinuations = new ArrayList<>();
+    final List<ScriptContinuation> continuations = new ArrayList<>();
+    final List<ScriptContinuation> newContinuations = new ArrayList<>();
 
     public static class CustomContextFactory extends ContextFactory {
 
@@ -119,7 +129,7 @@ public class Script implements Closeable {
             }
 
             protected @Override void runCallback(Supplier<Object> callback) {
-                Script.this.run(callback, globalScope);
+                Script.this.finish(Script.this.run(callback, globalScope), null);
             }
         };
         this.timers.install(this.globalScope);
@@ -194,28 +204,32 @@ public class Script implements Closeable {
         ScriptableObject.putProperty(this.globalScope, "player", tmp);
     }
 
-    public String runString(String sourceCode, String sourceName) {
+    /**
+     * Runs code from chat. Errors are shown there.
+     *
+     * @param onDone gets the value of the code, unless it fails. If the code sleeps, that is only once it is done.
+     */
+    public void runString(String sourceCode, String sourceName, Consumer<Object> onDone) {
+        org.mozilla.javascript.Script script;
+        try {
+            script = this.cx.compileString(sourceCode, sourceName, 1, null);
+        }
+        catch (RuntimeException ex) {
+            // Not only a RhinoException, as Rhino itself fails on some nonsense, such as "({*".
+            this.printError(ex, true);
+            return;
+        }
         // TODO: is runScope needed? why not just run in globalScope?
-        return this.runString(sourceCode, sourceName, this.runScope);
+        var result = this.run(() -> this.cx.executeScriptWithContinuations(script, this.runScope), this.runScope);
+        this.finish(result, onDone);
     }
 
-    private String runString(String sourceCode, String sourceName, Scriptable scope) {
+    private @Nullable Object runString(String sourceCode, String sourceName, Scriptable scope) {
         org.mozilla.javascript.Script script = this.compileString(sourceCode, sourceName);
         if (script == null) {
             return null;
         }
-        Object result = this.runScript(script, scope);
-        if (result == null) {
-            return null;
-        }
-
-        try {
-            return Context.toString(result);
-        }
-        catch (RhinoException e) {
-            this.printRhinoException(e);
-            return null;
-        }
+        return this.runScript(script, scope);
     }
 
     public org.mozilla.javascript.Script compileString(String sourceCode, String sourceName) {
@@ -234,29 +248,34 @@ public class Script implements Closeable {
         return scope;
     }
 
+    /**
+     * Runs a script. Errors are shown in chat.
+     *
+     * @return the value of the script, or null if it failed or sleeps
+     */
     public Object runScript(org.mozilla.javascript.Script script, Scriptable scope) {
         // TODO: move AC_JScriptInfo into here?
         //       it makes more sense, and allows us to track <init> and <cmd> scripts
         Scriptable target = scope != null ? scope : this.curScope;
-        return this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+        var result = this.run(() -> this.cx.executeScriptWithContinuations(script, target), target);
+        this.finish(result, null);
+        return result instanceof ScriptResult.Done(var value) ? value : null;
     }
 
-    /**
-     * Starts or resumes a script. Errors are shown in chat.
-     *
-     * @return the result, or null if the script failed or sleeps
-     */
-    private @Nullable Object run(Supplier<Object> code, Scriptable scope) {
+    /** Starts or resumes a script, and runs the callbacks of promises after it. Pass the result to {@link #finish}. */
+    private ScriptResult run(Supplier<Object> code, Scriptable scope) {
         Scriptable prevScope = this.curScope;
         try {
             this.curScope = scope;
-            return code.get();
+            return new ScriptResult.Done(code.get());
         }
         catch (ContinuationPending c) {
-            this.newContinuations.add(c);
+            var continuation = new ScriptContinuation(c, (long) c.getApplicationState(), scope);
+            this.newContinuations.add(continuation);
+            return continuation;
         }
         catch (RhinoException e) {
-            this.printRhinoException(e);
+            return new ScriptResult.Failed(e);
         }
         finally {
             try {
@@ -266,7 +285,29 @@ public class Script implements Closeable {
                 this.curScope = prevScope;
             }
         }
-        return null;
+    }
+
+    /**
+     * Shows the error of a script that failed.
+     *
+     * @param onDone gets the value of the script, now or once it no longer sleeps
+     */
+    private void finish(ScriptResult result, @Nullable Consumer<Object> onDone) {
+        switch (result) {
+            case ScriptContinuation continuation -> continuation.onDone = onDone;
+            case ScriptResult.Failed(var error) -> this.printError(error, onDone != null);
+            case ScriptResult.Done(var value) -> {
+                if (onDone == null) {
+                    return;
+                }
+                try {
+                    onDone.accept(value);
+                }
+                catch (RhinoException ex) {
+                    this.printError(ex, true); // Such as from a toString of the script, to show the value.
+                }
+            }
+        }
     }
 
     /**
@@ -289,7 +330,7 @@ public class Script implements Closeable {
                 this.printPromiseError(error);
             }
             catch (RhinoException ex) {
-                this.printRhinoException(ex); // It can't be turned into text, such as with a Symbol as its message.
+                this.printError(ex, false); // It can't be turned into text, such as with a Symbol as its message.
             }
         }
     }
@@ -310,15 +351,14 @@ public class Script implements Closeable {
         var iterator = this.continuations.iterator();
         while (iterator.hasNext()) {
             var item = iterator.next();
-            if (!(item.getApplicationState() instanceof ScriptContinuation(long wakeUp, Scriptable scope))) {
-                continue;
-            }
-            if (wakeUp > currentTime) {
+            if (item.wakeUp > currentTime) {
                 continue;
             }
 
             iterator.remove();
-            this.run(() -> this.cx.resumeContinuation(item.getContinuation(), scope, null), scope);
+            Object frames = item.pending.getContinuation();
+            var result = this.run(() -> this.cx.resumeContinuation(frames, item.scope, null), item.scope);
+            this.finish(result, item.onDone);
         }
     }
 
@@ -328,9 +368,8 @@ public class Script implements Closeable {
             return;
         }
 
-        long wakeUp = this.time.getTickCount() + (long) ticks;
         ContinuationPending continuation = this.cx.captureContinuation();
-        continuation.setApplicationState(new ScriptContinuation(wakeUp, this.curScope));
+        continuation.setApplicationState(this.time.getTickCount() + (long) ticks); // When to wake up.
         throw continuation;
     }
 
@@ -341,21 +380,24 @@ public class Script implements Closeable {
 
     /** @param error anything that a script can throw */
     private void printPromiseError(Object error) {
-        String message = new JavaScriptException(error, null, 0).getMessage();
-        Minecraft.instance.gui.addMessage("JS: Uncaught (in promise) " + message); // Also logs it.
-
-        // An error that a script made only has its place in its stack.
-        if (error instanceof Scriptable object && object.getClassName().equals("Error") &&
-            ScriptableObject.getProperty(object, "stack") instanceof String stack && !stack.isEmpty()) {
-            ACMod.JS_LOGGER.warn("The error in a promise is from:\n{}", stack.stripTrailing());
-        }
+        var node = new EcmaErrorNode(new JavaScriptException(error, null, 0), false);
+        this.showError(ListNode.of(Node.text("Uncaught (in promise) "), node));
     }
 
-    private void printRhinoException(RhinoException ex) {
-        String message = ex.getMessage();
-        Minecraft.instance.gui.addMessage("JS: " + message);
+    /**
+     * Shows an exception in chat, which also logs it with the calls between scripts.
+     *
+     * @param logJavaFrames whether to log the frames of Java as well. Not for all, as a script can fail in each tick.
+     */
+    private void printError(RuntimeException ex, boolean logJavaFrames) {
+        var node = ex instanceof RhinoException error
+            ? new EcmaErrorNode(error, logJavaFrames || ACMod.JS_LOGGER.isTraceEnabled())
+            : new ExceptionNode(ex);
+        this.showError(node);
+    }
 
-        Exception logEx = ACMod.JS_LOGGER.isTraceEnabled() ? ex : null;
-        ACMod.JS_LOGGER.warn("{}\n{}", message, ex.getScriptStackTrace(), logEx);
+    private void showError(Node error) {
+        var text = new StyleNode(error, StyleRule.of(Style.COLOR, CodeColors.ERROR));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), text)); // Also logs it.
     }
 }

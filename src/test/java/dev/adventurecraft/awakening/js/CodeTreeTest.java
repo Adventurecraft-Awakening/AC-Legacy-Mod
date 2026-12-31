@@ -1,0 +1,58 @@
+package dev.adventurecraft.awakening.js;
+
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class CodeTreeTest {
+
+    private static String highlight(CodeTree tree) {
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        CodeHighlighter.highlight(tree, "world"::equals, out);
+        return out.build().text();
+    }
+
+    @Test
+    void visitsCatchWithoutVariable() {
+        assertEquals("try {} catch {}", highlight(CodeTree.parse("try {} catch {}")));
+    }
+
+    @Test
+    void colorsLongRegularExpressions() {
+        String code = "/[" + "a".repeat(20_000) + "]/";
+        assertEquals(code, highlight(CodeTree.parse(code)));
+    }
+
+    @Test
+    void findsTextThatIsNotClosed() {
+        for (String text : List.of("'a", "`a", "/a", "'\\u")) {
+            assertEquals(0, CodeTree.parse(text).openText(), text);
+            assertEquals(2, CodeTree.parse("f(" + text).openText(), text);
+        }
+        assertEquals(7, CodeTree.parse("f() 'a'").openText()); // An error, but closed.
+    }
+
+    @Test
+    void neverFailsOrChangesTheText() {
+        String[] parts = {
+            "a", "world", ".", "?.", "(", ")", "[", "]", "{", "}", "`", "${", "'", "\"", "/", "/*", "*/", "//", "\\",
+            "\\u", "\\u0061", "\n", "\r", " ", "0", "0x", "1e", "1n", ".5", "=>", "=", "+", "-->", "<!--", "@", "#",
+            "\u00a7", "\u2028", "\uD83D", "\uFEFF", "\u200D", "if", "this", ",", ";", ":", "...", "var ", "for (",
+            "of ", "do ", "switch (a) {", "case ", "try {", "catch", "finally", "function ", "return ", "new ", "get "
+        };
+        var random = new Random(188);
+        for (int run = 0; run < 20_000; run++) {
+            var source = new StringBuilder();
+            for (int i = random.nextInt(12); i >= 0; i--) {
+                source.append(parts[random.nextInt(parts.length)]);
+            }
+            CodeTree tree = CodeTree.parse(source.toString());
+            assertEquals(tree.source(), highlight(tree));
+        }
+    }
+}

@@ -9,7 +9,6 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiPalette;
 import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
-import dev.adventurecraft.awakening.script.Script;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
@@ -160,9 +159,8 @@ public abstract class MixinAbstractClientPlayerEntity extends Player implements 
             this.runCommand(this.parseCommand(message));
         }
         else {
-            Script script = ((ExWorld) this.level).getScript();
-            String result = script.runString(message, "<cmd>");
-            this.minecraft.gui.addMessage("(JS) " + result);
+            // Like a server shows it.
+            this.minecraft.gui.addMessage("<" + this.name + "> " + message);
         }
     }
 

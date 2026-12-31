@@ -2,4 +2,5 @@
 
 - [Split styled nodes into lines of spans](chat-line-splitter.md)
 - [Copy SNBT from chat](chat-snbt-copy.md)
+- [Collapse SNBT and JSON in chat](chat-snbt-tree.md)
 - [Draw more characters](font-coverage.md)

@@ -13,13 +13,18 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
 import dev.adventurecraft.awakening.commands.DataCommand;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import dev.adventurecraft.awakening.extension.entity.player.ExPlayerEntity;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import dev.adventurecraft.awakening.js.Evaluator;
+import dev.adventurecraft.awakening.js.ScopeInspector;
 
 import java.io.IOException;
 import java.util.*;
@@ -67,6 +72,13 @@ public class ServerCommands {
         )));
 
         dispatcher.register(literal("test").executes(ServerCommands::cmdTest));
+
+        dispatcher.register(literal("eval").then(argument("code", StringArgumentType.greedyString())
+            .suggests((ctx, builder) -> {
+                var script = ((ExWorld) ctx.getSource().getLevel()).getScript();
+                return Evaluator.suggest(script.getContext(), script.globalScope, builder);
+            })
+            .executes(descs.attach(ServerCommands::cmdEval, "Runs JavaScript code"))));
 
         dispatcher.register(literal("scriptstats").executes(ServerCommands::cmdScriptStats));
 
@@ -237,6 +249,18 @@ public class ServerCommands {
         dispatcher.register(literal("undostack")
             .executes(descs.attach(ServerCommands::cmdUndoStack, "Gets info about the undo stack"))
             .then(literal("clear").executes(descs.attach(ServerCommands::cmdUndoStackClear, "Clears the undo stack"))));
+    }
+
+    public static int cmdEval(CommandContext<ServerCommandSource> context) {
+        var source = context.getSource();
+        String code = StringArgumentType.getString(context, "code");
+        var gui = (ExInGameHud) source.getClient().gui;
+        var script = ((ExWorld) source.getLevel()).getScript();
+        script.runString(code, "<cmd>", value -> {
+            var result = new ScopeInspector(script.getContext(), script.runScope).describeResult(value);
+            gui.addMessage(ListNode.of(Node.text("(JS) "), result));
+        });
+        return Command.SINGLE_SUCCESS;
     }
 
     public static int cmdChatHistory(CommandContext<ServerCommandSource> context) {

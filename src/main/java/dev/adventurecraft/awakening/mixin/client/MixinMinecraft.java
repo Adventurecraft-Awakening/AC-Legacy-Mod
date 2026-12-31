@@ -1088,7 +1088,9 @@ public abstract class MixinMinecraft implements ExMinecraft {
                         else if (eventKey == this.options.keyDrop.key) {
                             this.player.drop();
                         }
-                        else if ((this.isOnline() || AC_DebugMode.active) && eventKey == this.options.keyChat.key) {
+                        else if (eventKey == Keyboard.KEY_F10 ||
+                            ((this.isOnline() || AC_DebugMode.active) && eventKey == this.options.keyChat.key)) {
+                            // Without debug mode, the chat key is left to the scripts of maps.
                             this.setScreen(new AC_ChatScreen(this.player));
                         }
                         else if (AC_DebugMode.active && isControlPressed) {

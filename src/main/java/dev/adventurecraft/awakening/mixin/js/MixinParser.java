@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.mixin.js;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Parser;
 import org.mozilla.javascript.Token;
 import org.mozilla.javascript.ast.AstNode;
@@ -20,10 +22,35 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinParser {
 
     @Shadow
+    CompilerEnvirons compilerEnv;
+
+    @Shadow
     protected abstract int lineNumber();
 
     @Shadow
     protected abstract int columnNumber();
+
+    @Shadow
+    protected abstract void recordComment(int lineno, int column, String comment);
+
+    /**
+     * Rhino parses recorded comments like other tokens, so that one inside an expression is an error. For suggestions,
+     * this records them, but parses the script as if they weren't there.
+     */
+    @ModifyExpressionValue(
+        method = "peekToken",
+        at = @At(
+            value = "INVOKE",
+            target = "Lorg/mozilla/javascript/CompilerEnvirons;isRecordingComments()Z"
+        )
+    )
+    private boolean skipRecordedComment(boolean isRecording) {
+        if (!isRecording || !this.compilerEnv.isIdeMode()) {
+            return isRecording;
+        }
+        this.recordComment(0, 0, ""); // The scanner knows the range. Nothing needs the rest.
+        return false;
+    }
 
     @Inject(
         method = "propertyAccess",

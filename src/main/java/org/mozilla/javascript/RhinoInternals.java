@@ -1,0 +1,63 @@
+package org.mozilla.javascript;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Executable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+
+/**
+ * The parts of Rhino that code suggestions and highlighting need but that it keeps package-private, which is why
+ * this class is in Rhino's package.
+ */
+public final class RhinoInternals {
+
+    private RhinoInternals() {
+    }
+
+    /** Whether a word is a keyword, or reserved to become one. */
+    public static boolean isKeyword(String word) {
+        return TokenStream.isKeyword(word, Context.VERSION_ECMASCRIPT, false);
+    }
+
+    /** Whether reading anything of the object, even its prototype, may run script code. */
+    public static boolean isProxy(Object object) {
+        return object instanceof NativeProxy;
+    }
+
+    /** The Java methods that a function stands for, or none if it isn't from Java. */
+    public static List<Executable> getOverloads(@Nullable Object function) {
+        var overloads = new ArrayList<Executable>();
+        if (function instanceof NativeJavaMethod method) {
+            for (MemberBox box : method.methods) {
+                overloads.add(box.isMethod() ? box.method() : box.ctor());
+            }
+        }
+        return overloads;
+    }
+
+    /** The name of a function that comes with Rhino, or null if it isn't one. */
+    public static @Nullable String getBuiltInName(@Nullable Object function) {
+        boolean isBuiltIn = function instanceof LambdaFunction || function instanceof IdFunctionObject;
+        return isBuiltIn ? ((BaseFunction) function).getFunctionName() : null;
+    }
+
+    /**
+     * The names of a function's parameters, or null if it is a function of Java. Those of Rhino get made-up names, as
+     * it only knows how many there are, and not whether a function takes more, like {@code Math.max}.
+     */
+    public static @Nullable List<String> getParameterNames(Object function) {
+        if (getBuiltInName(function) != null) {
+            return IntStream.range(0, ((BaseFunction) function).getLength()).mapToObj(i -> "a" + i).toList();
+        }
+        if (!(function instanceof JSFunction script)) {
+            return null;
+        }
+        var names = new ArrayList<String>();
+        for (int i = 0; i < script.getParamCount(); i++) {
+            names.add(script.getParamOrVarName(i));
+        }
+        return names;
+    }
+}

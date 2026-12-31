@@ -25,6 +25,16 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
   [ExceptionNode](../../src/main/java/dev/adventurecraft/awakening/dom/ExceptionNode.java) shows only the
   throwable's `toString()`; the chat log already prints the traces (`logChatMessage` in MixinInGameHud).
   Chat, `getString` and the log all get what `display` writes, so showing more in chat alone needs a design.
+- **Stack trace of an exception on hover.** Asked for by the user, 2026-12-29. A script error is an
+  [EcmaErrorNode](../../src/main/java/dev/adventurecraft/awakening/js/EcmaErrorNode.java), which extends
+  ExceptionNode so that it can override what hovering shows: the calls between scripts, from
+  `RhinoException.getScriptStackTrace()`. For a script that runs inside others, it also has the calls in those, and
+  for an error in a promise, `stackTrace()` has where it was made. The log of chat shows the same, and for `/eval`
+  Rhino's `printStackTrace`, with these calls in between the frames of Java. Chat has no hit testing yet;
+  [chat-snbt-copy.md](chat-snbt-copy.md) plans it, with a hover node drawn in a tooltip.
+  - **Colors for the trace,** so that the calls between scripts stand out from the frames of Java. Idea of the user,
+    2026-12-31. The trace is plain text now, so the node has to write it in pieces. The log could show the colors as
+    well, as `AnsiFormatter` already writes those of the message.
 
 ## Not planned
 

@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import dev.adventurecraft.awakening.ACMod;
@@ -12,7 +11,6 @@ import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.js.CodeSuggestion;
-import dev.adventurecraft.awakening.js.Evaluator;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.util.DrawUtil;
@@ -26,8 +24,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.ast.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,12 +32,9 @@ import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Stream;
 
 @Environment(EnvType.CLIENT)
 public class AC_ChatScreen extends Screen {
-
-    public static final String JS_PROMPT = ""; // TODO: change to "$" ???
 
     private static final int HISTORY_LIMIT = 1000;
 
@@ -198,29 +191,6 @@ public class AC_ChatScreen extends Screen {
                 var parsed = dispatcher.parse(reader, exPlayer.createCommandSource());
                 int cursor = Math.max(0, this.messageBox.getSelectionOrFull().end() - cmdPrompt.length());
                 this.suggestionFuture = dispatcher.getCompletionSuggestions(parsed, cursor);
-            }
-            else if (StringUtil.startsWith(message, JS_PROMPT)) {
-                var script = ((ExWorld) this.player.level).getScript();
-                var src = message.subSequence(JS_PROMPT.length(), message.length()).toString();
-                int cursor = Math.max(0, this.messageBox.getSelectionOrFull().end() - JS_PROMPT.length());
-
-                // TODO: use futures properly...
-                var eval = new Evaluator(); // TODO: store as field
-                AstRoot root = eval.parseAst(src, "<cmd_suggest>", 0);
-                if (root != null) {
-                    Stream<CodeSuggestion> keys = Evaluator.suggestAtCursor(
-                        script.getContext(),
-                        script.globalScope,
-                        root,
-                        new StringRange(cursor, cursor)
-                    );
-
-                    this.suggestionFuture = CompletableFuture.completedFuture(
-                        Evaluator.wrap(keys
-                        .map(k -> (Suggestion) k)
-                        .sorted()
-                        .toList()));
-                }
             }
             else {
                 this.suggestionFuture = null;

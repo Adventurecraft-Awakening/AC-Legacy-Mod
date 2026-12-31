@@ -646,22 +646,24 @@ public abstract class MixinInGameHud extends GuiComponent implements ExInGameHud
     private static void logChatMessage(Node node) {
         String message = AnsiFormatter.format(node);
 
-        var exceptions = new ArrayList<Throwable>();
+        var errors = new ArrayList<ExceptionNode>();
         node.visit(n -> {
-            if (n instanceof ExceptionNode(Throwable exception)) {
-                exceptions.add(exception);
+            if (n instanceof ExceptionNode error) {
+                errors.add(error);
             }
             return Node.Walk.CONTINUE;
         });
-        if (exceptions.isEmpty()) {
+        if (errors.isEmpty()) {
             ACMod.CHAT_LOGGER.info(message);
             return;
         }
-        // Each exception gets its own trace; the message is printed with the first.
-        ACMod.CHAT_LOGGER.error(message, exceptions.getFirst());
-        for (int i = 1; i < exceptions.size(); i++) {
-            ACMod.CHAT_LOGGER.error("Another exception in the chat message above:", exceptions.get(i));
+        // Rhino's printStackTrace has the calls between scripts; Log4j would only print the frames of Java.
+        var text = new StringBuilder(message);
+        for (ExceptionNode error : errors) {
+            String trace = error.stackTrace();
+            text.append(trace.isEmpty() ? "" : "\n").append(trace);
         }
+        ACMod.CHAT_LOGGER.error(text.toString());
     }
 
     @Unique
