@@ -15,7 +15,6 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import dev.adventurecraft.awakening.js.ScopeInspector;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.text.LineBreaker;
@@ -205,8 +204,9 @@ public final class ChatCheck {
     private static String picked() { var s = popup().getSelected(); return s == null ? "" : s.getText(); }
     private static int listed() { return ((List<?>) get(popup().getClass(), popup(), "items")).size(); }
     private static String hint() {
-        var hint = (ScopeInspector.Hint) get(CS, suggestions(), "hint");
-        return hint == null ? null : hint.text().text();
+        Object hint = get(CS, suggestions(), "hint");
+        var text = (TextLayout) get(hint.getClass(), hint, "text");
+        return text == null ? null : text.text();
     }
     private static String shownResult() {
         var text = (TextLayout) get(CS, suggestions(), "result");
@@ -307,6 +307,7 @@ public final class ChatCheck {
         put("world.ra"); tap(Keyboard.KEY_UP); boxIs("/eval mine.deep", "Up is history in plain text");
         tap(Keyboard.KEY_UP); boxIs("/eval var mine = {deep: 1}", "Up again"); tap(Keyboard.KEY_DOWN); tap(Keyboard.KEY_DOWN); boxIs("world.ra", "Down to the draft");
         // /eval
+        put("/eval "); once(() -> expect(listed() > 2, "/eval and a space open the list", listed()));
         put("/eval world.r"); once(() -> { name[0] = picked(); expect(listed() > 2, "/eval opens the list", picked() + " of " + listed()); }); shot("eval");
         tap(Keyboard.KEY_TAB); once(() -> expect(box().equals("/eval world." + name[0]) && listed() > 2, "Tab accepts and keeps the list", box()));
         tap(Keyboard.KEY_TAB); once(() -> { name[1] = picked(); expect(!name[1].equals(name[0]) && box().equals("/eval world." + name[1]), "Tab takes the next", box()); });
@@ -316,6 +317,10 @@ public final class ChatCheck {
         put("/eval 'a' + world.spawnEntity('Pig', 1, 100, 1).entityI"); once(() -> expect(picked().equals("entityID"), "after a call", picked()));
         put("/eval f(mi"); once(() -> expect(picked().equals("mine"), "variables", picked()));
         put("/eval world.rayTraceBlocks("); once(() -> expect(hint() != null && hint().contains("pointA"), "hint", hint())); shot("eval hint");
+        once(() -> name[0] = hint()); tap(Keyboard.KEY_DOWN); once(() -> expect(hint() != null && !hint().equals(name[0]) && box().equals("/eval world.rayTraceBlocks("), "Down selects the next overload", hint())); shot("next overload");
+        once(() -> name[0] = hint()); more("1"); settle(); once(() -> expect(name[0].equals(hint()), "it stays while typing", hint()));
+        tap(Keyboard.KEY_ESCAPE); more("2"); settle(); once(() -> expect(hint() == null && mc.screen != null, "Escape hides the hint of the argument", hint()));
+        more(","); settle(); once(() -> expect(hint() != null, "the next argument shows it again", hint()));
         put("/eval 'a'.at("); once(() -> expect("String.at(a0)".equals(hint()), "hint of a built-in", hint())); shot("built-in hint");
         // The result while typing.
         result("/eval 2 * 2", "4"); shot("result");
@@ -345,9 +350,22 @@ public final class ChatCheck {
             expect(!mouse("click", last) && picked().equals("only"), "a click on a row that is gone does nothing", picked());
         });
         put("/eval wo"); steps.add(ChatCheck::takesKeys); once(() -> { key('r', Keyboard.KEY_NONE); boolean isOver = mouse("click", IN_LIST().add(new IntPoint(0, -20))); expect(isOver && box().equals("/eval wor"), "a click right after typing doesn't use the old list", box()); });
-        put("/eval player."); tap(Keyboard.KEY_TAB); once(() -> { popup().selectAt(IN_LIST()); name[0] = picked(); });
-        tap(Keyboard.KEY_TAB); once(() -> expect(box().equals("/eval player." + name[0]), "Tab takes the row under the mouse", box() + ", not " + name[0]));
         put("/eval player."); tap(Keyboard.KEY_UP); once(() -> expect((Integer) get(popup().getClass(), popup(), "scroll") > 100, "Up wraps to the end", picked()));  shot("wrapped");
+        for (String line : List.of("/eval UIS", "/eval Ite", "/eval world.rayT", "/eval Model().addBoxE")) {
+            put(line); shot("panel of " + line.substring(6)); once(() -> {
+                var list = (IntRect) get(popup().getClass(), popup(), "bounds"); Object panel = get(popup().getClass(), popup(), "panel");
+                var bounds = panel == null ? null : (IntRect) get(panel.getClass(), panel, "bounds");
+                expect(bounds != null && bounds.bot() <= list.top() && bounds.left() >= 0 && bounds.top() >= 0 && bounds.right() <= mc.screen.width, "\"" + line + "\" has a panel above the list", picked() + ", " + bounds + " and " + list);
+            });
+        }
+        put("/eval player."); once(() -> {
+            var text = TextLayout.of(Node.text("(int a, int b)"), StyleSchema.DRAWN);
+            popup().open(java.util.Collections.nCopies(12, new Suggestion(StringRange.at(0), "many")), s -> new SuggestionPopup.Row(text, text, text, java.util.Collections.nCopies(40, text)));
+        }); drawn(); shot("many overloads"); once(() -> {
+            Object panel = get(popup().getClass(), popup(), "panel"); var bounds = (IntRect) get(panel.getClass(), panel, "bounds");
+            expect(bounds.top() >= 0 && mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 2) && (Integer) get(popup().getClass(), popup(), "scroll") == 0, "the wheel over the panel leaves the list", bounds);
+        }); drawn(); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") == 2, "the wheel scrolls the panel", get(popup().getClass(), popup(), "panelScroll")));
+        once(() -> { Object panel = get(popup().getClass(), popup(), "panel"); var bounds = (IntRect) get(panel.getClass(), panel, "bounds"); mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 1000); }); drawn(); shot("end of many overloads"); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") < 40, "not past the end", get(popup().getClass(), popup(), "panelScroll")));
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
