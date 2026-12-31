@@ -85,7 +85,8 @@ class CodeSuggestionTest {
     }
 
     private String describe(String text) {
-        return this.describe(this.suggest(text).getFirst().member()).detail().getString();
+        var description = this.describe(this.suggest(text).getFirst().member());
+        return description.detail().text() + ScopeInspector.describeOverloads(description.overloads().size());
     }
 
     private ScopeInspector.Description describe(ScopeInspector.Member member) {
@@ -237,7 +238,7 @@ class CodeSuggestionTest {
             space.Boat.prototype.row = function() {};
             """);
         var type = this.describe(this.suggest("Vec|").getFirst().member());
-        assertEquals("class(double value) (+1)", type.detail().getString());
+        assertEquals("class(double value)", type.detail().getString());
         assertEquals(CodeColors.CLASS, type.nameColor());
         assertEquals("class Vec3(double value) (+1)", this.describe("Alia|"));
         assertEquals("class(name, health)", this.describe("enem|"));
@@ -259,6 +260,11 @@ class CodeSuggestionTest {
         assertEquals("1 " + item, this.signatures("new Item(5, |"));
         assertEquals("class(int itemID) (+2)", this.describe("Ite|"));
         assertEquals("quantity", this.names("Item(5).quan|").getFirst());
+
+        var overloads = this.describe(this.suggest("Ite|").getFirst().member()).overloads();
+        assertEquals(
+            List.of("(int itemID)", "(int itemID, int quantity)", "(int itemID, int quantity, int damage)"),
+            overloads.stream().map(TextLayout::text).toList());
     }
 
     @Test

@@ -275,7 +275,9 @@ final class ChatSuggestions {
         try {
             ScopeInspector.Description description = this.createInspector().describe(code.member());
             int color = description.nameColor() == 0 ? SuggestionPopup.NAME_COLOR : description.nameColor();
-            return new SuggestionPopup.Row(layoutName(code, color), description.detail());
+            var count = layout(Node.text(ScopeInspector.describeOverloads(description.overloads().size())));
+            return new SuggestionPopup.Row(
+                layoutName(code, color), description.detail(), count, description.overloads());
         }
         catch (RuntimeException ex) {
             // The list is still useful without it.
@@ -307,7 +309,7 @@ final class ChatSuggestions {
             this.acceptWhenReady = true; // The list may still be the one of an earlier text.
         }
         else if (this.popup.isOpen()) {
-            if (this.popup.getSelected() == this.typed) { // The mouse may have selected another one.
+            if (this.popup.getSelected() == this.typed) { // Not if the keyboard selected another one.
                 this.popup.moveSelection(isBackwards ? -1 : 1);
             }
             this.typeSelected();
@@ -360,7 +362,7 @@ final class ChatSuggestions {
         return true;
     }
 
-    /** @return whether the mouse is over the list */
+    /** @return whether the mouse is over the list or its panel */
     boolean scroll(IntPoint mouse, int amount) {
         return this.popup.scroll(mouse, amount);
     }

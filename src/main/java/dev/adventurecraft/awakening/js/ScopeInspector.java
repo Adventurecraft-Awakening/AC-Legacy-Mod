@@ -92,9 +92,14 @@ public final class ScopeInspector {
      *
      * @param nameColor the color of its name, or 0 if it has none
      * @param detail how to call it, or its value; empty if neither is known
+     * @param overloads the end of the detail for each way to call it, from the parameters on; empty for other values
      */
-    public record Description(int nameColor, TextLayout detail) {
+    public record Description(int nameColor, TextLayout detail, List<TextLayout> overloads) {
         static final Description NONE = new Description(0, newLayout().build());
+
+        Description(int nameColor, TextLayout detail) {
+            this(nameColor, detail, List.of());
+        }
     }
 
     /** One of the type and the name can be empty, if it isn't known. */
@@ -580,9 +585,17 @@ public final class ScopeInspector {
     private static Description describeFunction(Object function, String name, int color) {
         TypeLabel type = findConstructedType(function, name);
         boolean isTypeName = type.name().equals(name); // Then it is already in the list.
+        List<Signature> signatures = findSignatures(function);
         var detail = newLayout();
-        ContentsWriter.writeFunction(detail, type, !isTypeName, findSignatures(function));
-        return new Description(isTypeName ? type.color() : color, detail.build());
+        ContentsWriter.writeFunction(detail, type, !isTypeName, signatures.stream().limit(1).toList());
+
+        var overloads = new ArrayList<TextLayout>();
+        for (Signature signature : signatures) {
+            var out = newLayout();
+            signature.write(out);
+            overloads.add(out.build());
+        }
+        return new Description(isTypeName ? type.color() : color, detail.build(), overloads);
     }
 
     /**
