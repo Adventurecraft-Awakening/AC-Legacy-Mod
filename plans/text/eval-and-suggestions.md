@@ -180,6 +180,7 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 ## Left to do
 
+- **Copy a result as JSON with a click** (User, 2026-12-31): see [chat-snbt-copy.md](chat-snbt-copy.md).
 - **One walk over the tree** for `SafeEvaluator.valueOf` and `ScopeInspector.resolveType`, which know the same nodes.
   `resolve` evaluates the inner ones again at each level. Offered to the User, not answered.
 - **Suffixes for the items of byte and long arrays** in chat, `[L; 1L, 2L]`, as vanilla has? Two lines, only looks. Not

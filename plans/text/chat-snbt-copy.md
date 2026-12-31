@@ -36,6 +36,26 @@ properties (such as `LINK`, which chat ignores), but no click or hover action. C
 
 Steps 2 to 4 are also what the buttons of [chat-snbt-tree.md](chat-snbt-tree.md) need.
 
+## Copying the result of /eval
+
+A click on a result of `/eval` copies all of it as JSON (User, 2026-12-31), with every item and at full precision, as chat folds
+long arrays and rounds numbers. It needs steps 1 to 4 above.
+
+- `JSON.stringify` already writes vectors as their fields (#189).
+- The text on screen stays as it was when the code ran, so the JSON should be from then too. The objects may have changed by
+  the time of the click.
+- `JSON.stringify` runs `toJSON` and getters of scripts. That is fine right after `/eval`, but not on a hover or click.
+- **`NaN` becomes `"NaN"`** (User), and `Infinity` and `-Infinity` likewise, so that they aren't lost. On its own, `NaN` is copied
+  as it is.
+- **An object inside itself** becomes `"[Circular]"` (User), and the rest is written as usual. An object that is only there
+  twice is written twice, as JSON does. Both this and `NaN` fit in one replacer function for `JSON.stringify`, which keeps a
+  stack of the objects around the current one.
+- **Chromium** (read in the source of its DevTools on 2026-12-31, `toStringForClipboard` in `PageFunctions.ts`) uses plain
+  `JSON.stringify`. So `NaN` inside an object becomes `null`, and functions and `undefined` are left out. If that fails, as for an
+  object inside itself, it copies `String(object)`, which is only `[object Object]`. Node prints `[Circular *1]` in its console.
+- Open: whether to leave out functions and `undefined`, too.
+- Open: a limit for huge results, as the JSON is made for each `/eval`, whether it is copied or not.
+
 ## Copying a single tag
 
 NodeBuilderTagVisitor could put the action on each tag's node, with the text taken from the tag, so the click
