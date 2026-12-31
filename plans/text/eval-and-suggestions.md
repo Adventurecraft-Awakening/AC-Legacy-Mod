@@ -130,8 +130,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 ## Mistakes
 
-- All have a red line, but only the first a message, as the rest mostly follow from it. Errors at the end of the text are
-  left out, as that code is only unfinished.
+- All have a red line. The message is for the one at the cursor, or else for the first, as the rest mostly follow from it.
+  Errors at the end of the text are left out, as that code is only unfinished.
 - No script of the local map has a false one. In random code, only the old XML syntax (`@a`, `a..b`, `a::b`) is marked
   though it compiles.
 - Regular expressions are compiled for each typed letter, about 1 µs for 95 chars. `MixinNativeRegExp` keeps the piece
@@ -175,7 +175,6 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
   `resolve` evaluates the inner ones again at each level. Offered to the User, not answered.
 - **Suffixes for the items of byte and long arrays** in chat, `[L; 1L, 2L]`, as vanilla has? Two lines, only looks. Not
   answered.
-- Show the message of the mistake at the cursor instead of always the first one.
 - Reuse one `LayoutFormatter` for the line in the box: building its `TextLayout` is about 1.5 kB per typed letter.
 - Add `ConditionalExpression` to `MixinChainNode`.
 - After a mistake, the rest of the statement has few colors, such as the 2 in `1 # 2`, as Rhino skips it.

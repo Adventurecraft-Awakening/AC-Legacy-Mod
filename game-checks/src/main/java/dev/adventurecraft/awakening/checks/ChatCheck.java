@@ -15,6 +15,7 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.js.CodeTree;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.text.LineBreaker;
@@ -218,10 +219,17 @@ public final class ChatCheck {
     }
     private static void mistake(String line, String want) {
         result(line, null);
+        shownMistake("\"" + line + "\"", want);
+    }
+    private static void shownMistake(String what, String want) {
         once(() -> {
-            var text = (TextLayout) get(CS, suggestions(), "mistake");
-            expect(Objects.equals(want, text == null ? null : text.text()), "\"" + line + "\" has the mistake " + want, text);
+            var mistake = (CodeTree.Mistake) call(CS, suggestions(), "findMistake", new Class<?>[0]);
+            String text = mistake == null ? null : mistake.message();
+            expect(Objects.equals(want, text), what + " has the mistake " + want, text);
         });
+    }
+    private static void select(int start, int end) {
+        call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(start, end));
     }
     private static void tap(int key) { once(() -> key((char) 0, key)); settle(); }
     private static void clear() { once(() -> { ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue(""); call(CS, suggestions(), "close", new Class<?>[0]); }); }
@@ -337,11 +345,13 @@ public final class ChatCheck {
         result("/eval mine.deep", "1"); result("/eval player.entityID >= 0", "true");
         mistake("/eval world.getBlockID(1 2, 3)", "missing ) after argument list"); shot("mistakes");
         mistake("/eval 1 # 2", "illegal character: #"); shot("mistake"); mistake("/eval /a**/.test('a')", "Invalid quantifier *"); shot("mistake in regexp"); mistake("/eval world.getBlockID(1, 2", null); mistake("1 # 2", null);
+        mistake("/eval mine(1 2); /a**/", "missing ) after argument list");
+        once(() -> select(20, 20)); shownMistake("the cursor in the regexp", "Invalid quantifier *"); drawn(); shot("mistake at the cursor");
         put("/eval {a: 1, b: mine}."); once(() -> expect(picked().equals("a"), "an object at the start has members", picked()));
         mistake("/eval {a: 1, b: 2 3}", "missing } after property list");
         put("/eval mine.de"); tap(Keyboard.KEY_TAB); once(() -> expect("1".equals(shownResult()), "Tab updates the result", box()));
         put("/eval [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].join(' and so on and on and on ')"); shot("long result");
-        put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(6, 20))); drawn(); shot("selection");
+        put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> select(6, 20)); drawn(); shot("selection");
         // Codes are shown, and measured as they are drawn.
         for (String line : List.of("/eval 1*§§§§1111§§aa§§", "a§cred§rb§§")) {
             put(line); once(() -> {
@@ -349,7 +359,7 @@ public final class ChatCheck {
                 var colored = (TextLayout) call(CS, suggestions(), "highlight", new Class<?>[] {String.class}, line);
                 state.begin(Tesselator.instance); int drawn = state.drawText(colored, 0, 0, -1).width(); state.end();
                 expect(drawn == state.measure(colored) && drawn > state.measureText(line).width(), "\"" + line + "\" is as wide as it is drawn", drawn + " and " + state.measure(colored));
-                call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(line.length() - 2));
+                select(line.length() - 2, line.length() - 2);
             }); drawn(); shot("codes");
         }
         once(() -> { var seen = (TextLayout) get(AC_EditBox.class, new AC_EditBox(IntRect.zero, "a§cred"), "coloredValue"); expect(seen.spanCount() == 2, "a new box has the colors of codes", seen); });
