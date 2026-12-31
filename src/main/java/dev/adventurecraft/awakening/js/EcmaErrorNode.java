@@ -2,6 +2,10 @@ package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleNode;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import org.mozilla.javascript.JavaScriptException;
 import org.mozilla.javascript.RhinoException;
 import org.mozilla.javascript.Scriptable;
@@ -19,6 +23,16 @@ public final class EcmaErrorNode extends ExceptionNode {
     public EcmaErrorNode(RhinoException exception, boolean hasJavaFrames) {
         super(exception);
         this.hasJavaFrames = hasJavaFrames;
+    }
+
+    /**
+     * For a chat message, which also logs the exception with the calls between scripts.
+     *
+     * @param ex also one that isn't from a script, such as when its file can't be read
+     */
+    public static Node describe(Exception ex, boolean hasJavaFrames) {
+        var node = ex instanceof RhinoException error ? new EcmaErrorNode(error, hasJavaFrames) : new ExceptionNode(ex);
+        return new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
     }
 
     public @Override String stackTrace() {

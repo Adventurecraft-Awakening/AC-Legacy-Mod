@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.tile.AC_IBlockColor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.ItemInstance;
@@ -22,7 +24,7 @@ public class AC_ItemBrush extends Item {
             ((AC_IBlockColor) block).incrementColor(world, x, y, z, amount);
             world.sendTileUpdated(x, y, z);
         } else {
-            Minecraft.instance.gui.addMessage("Doesn't implement Color :(");
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text("Doesn't implement Color :("));
         }
         return false;
     }

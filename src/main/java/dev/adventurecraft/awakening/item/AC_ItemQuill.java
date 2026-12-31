@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.ItemInstance;
 import net.minecraft.world.entity.player.Player;
@@ -26,7 +28,7 @@ public class AC_ItemQuill extends Item {
 
         double newX = x + 0.5D;
         double newZ = z + 0.5D;
-        Minecraft.instance.gui.addMessage(String.format("Teleporting to (%.1f, %.1f %.1f)", newX, newY, newZ));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Teleporting to (%.1f, %.1f %.1f)", newX, newY, newZ)));
         player.setPos(newX, newY, newZ);
         return false;
     }

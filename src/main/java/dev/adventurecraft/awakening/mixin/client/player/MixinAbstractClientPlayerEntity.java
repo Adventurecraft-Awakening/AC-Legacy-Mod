@@ -6,7 +6,9 @@ import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.adventurecraft.awakening.common.*;
 import dev.adventurecraft.awakening.common.gui.AC_GuiPalette;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.entity.player.ExAbstractClientPlayerEntity;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import net.minecraft.client.Minecraft;
@@ -149,7 +151,7 @@ public abstract class MixinAbstractClientPlayerEntity extends Player implements 
             this.commandDispatcher.execute(parsed);
         }
         catch (CommandSyntaxException ex) {
-            this.minecraft.gui.addMessage("§c" + ex.getMessage());
+            ((ExInGameHud) this.minecraft.gui).addMessage(Node.text("§c" + ex.getMessage()));
         }
     }
 
@@ -160,7 +162,7 @@ public abstract class MixinAbstractClientPlayerEntity extends Player implements 
         }
         else {
             // Like a server shows it.
-            this.minecraft.gui.addMessage("<" + this.name + "> " + message);
+            ((ExInGameHud) this.minecraft.gui).addMessage(Node.text("<" + this.name + "> " + message));
         }
     }
 

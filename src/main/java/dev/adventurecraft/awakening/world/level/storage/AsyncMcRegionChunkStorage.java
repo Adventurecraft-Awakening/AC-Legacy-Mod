@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.world.level.storage;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.world.level.chunk.storage.ExRegionFileCache;
 import dev.adventurecraft.awakening.primitives.ChunkCoord;
@@ -122,9 +124,9 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
         boolean failing = !this.saves.failed.isEmpty();
         if (failing != this.wasFailing) {
             this.wasFailing = failing;
-            Minecraft.instance.gui.addMessage(failing
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(failing
                 ? "Failed to save chunks (see the log). They are kept until they can be saved."
-                : "The chunks that failed to save are saved now.");
+                : "The chunks that failed to save are saved now."));
         }
     }
 

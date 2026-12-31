@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.ItemInstance;
@@ -21,7 +23,7 @@ public class AC_ItemWrench extends Item {
 
         int tileId = level.getTile(x, y, z);
         int tileMeta = level.getData(x, y, z);
-        Minecraft.instance.gui.addMessage(String.format("Swapping blocks with BlockID %d", tileId));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Swapping blocks with BlockID %d", tileId)));
 
         BlockPos min = AC_ItemCursor.one().min(AC_ItemCursor.two());
         BlockPos max = AC_ItemCursor.one().max(AC_ItemCursor.two());

@@ -1,7 +1,11 @@
 package dev.adventurecraft.awakening.common.mixin;
 
 import dev.adventurecraft.awakening.common.AC_TextureFanFX;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.ImageBuffer;
 import dev.adventurecraft.awakening.mixin.client.render.MixinTextureBinder;
@@ -28,7 +32,10 @@ public abstract class MixinAC_TextureFanFX extends MixinTextureBinder {
                 image = ((ExTextureManager) Minecraft.instance.textures).getTextureImage(name);
             }
         } catch (Exception ex) {
-            Minecraft.instance.gui.addMessage(String.format("Unable to load texture '%s': %s", name, ex));
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(
+                Node.text(String.format("Unable to load texture '%s': ", name)),
+                new ExceptionNode(ex)
+            ));
         }
 
         try {

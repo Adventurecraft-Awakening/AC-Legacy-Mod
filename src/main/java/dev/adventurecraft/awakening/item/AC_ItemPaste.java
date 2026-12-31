@@ -1,6 +1,9 @@
 package dev.adventurecraft.awakening.item;
 
-import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.ExceptionNode;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.world.AC_BlockCopyUtils;
 import dev.adventurecraft.awakening.world.BlockPos;
@@ -85,9 +88,8 @@ public class AC_ItemPaste extends Item {
         }
         catch (Exception e) {
             saveHistory = false;
-            // Log error but don't crash the game
-            ACMod.LOGGER.error("Failed to paste blocks: ", e);
-            Minecraft.instance.gui.addMessage("Failed to paste blocks: " + e.getMessage());
+            // Show and log the error, but don't crash the game
+            ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("Failed to paste blocks: "), new ExceptionNode(e)));
         }
         finally {
             undoStack.popLayer(saveHistory);

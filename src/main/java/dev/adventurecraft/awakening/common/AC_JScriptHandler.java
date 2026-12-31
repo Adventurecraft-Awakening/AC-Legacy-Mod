@@ -2,8 +2,12 @@ package dev.adventurecraft.awakening.common;
 
 import com.google.common.base.Stopwatch;
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.util.ExProgressListener;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.js.EcmaErrorNode;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ProgressListener;
@@ -102,15 +106,8 @@ public class AC_JScriptHandler {
                     this.scriptList.add(info);
                 }
                 else if (task.ex != null) {
-                    Exception e = task.ex;
-
-                    Minecraft.instance.gui.addMessage("(JS) " + e.getMessage());
-                    if (e instanceof IOException) {
-                        ACMod.LOGGER.error("Failed to read script file \"{}\".", fileName, e);
-                    }
-                    else if (e instanceof RhinoException) {
-                        ACMod.LOGGER.error("Failed to parse script file \"{}\".", fileName, e);
-                    }
+                    var error = EcmaErrorNode.describe(task.ex, ACMod.JS_LOGGER.isTraceEnabled());
+                    ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), error)); // Also logs it.
                 }
 
                 if (progressListener instanceof ExProgressListener exProgressListener) {
@@ -147,7 +144,7 @@ public class AC_JScriptHandler {
         AC_JScriptInfo scriptInfo = this.scripts.get(name.toLowerCase());
         if (scriptInfo == null) {
             if (printMissing) {
-                Minecraft.instance.gui.addMessage(String.format("(JS) Missing '%s'", name));
+                ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("(JS) Missing '%s'", name)));
             }
             return null;
         }

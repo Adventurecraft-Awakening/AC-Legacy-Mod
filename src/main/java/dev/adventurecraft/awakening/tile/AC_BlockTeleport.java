@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.tile;
 
 import dev.adventurecraft.awakening.common.AC_DebugMode;
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.item.AC_ItemCursor;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityTeleport;
@@ -69,12 +71,12 @@ public class AC_BlockTeleport extends TileEntityTile implements AC_ITriggerDebug
         entity.y = pos.y();
         entity.z = pos.z();
         entity.hasPosition = true;
-        Minecraft.instance.gui.addMessage(String.format(
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format(
             "Setting Teleport (%d, %d, %d)",
             entity.x,
             entity.y,
             entity.z
-        ));
+        )));
         return true;
     }
 }

@@ -1,5 +1,7 @@
 package dev.adventurecraft.awakening.item;
 
+import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.ItemInstance;
@@ -27,7 +29,7 @@ public class AC_ItemEraser extends Item {
         int height = delta.y() + 1;
         int depth = delta.z() + 1;
         int blockCount = width * height * depth;
-        Minecraft.instance.gui.addMessage(String.format("Erasing Area (%d blocks)", blockCount));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(Node.text(String.format("Erasing Area (%d blocks)", blockCount)));
 
         // TODO: bulk fill
         for (int bX = min.x(); bX <= max.x(); bX++) {
