@@ -103,6 +103,7 @@ loom {
         gameChecks {
             client()
             runDir("game-checks/build/run")
+            vmArgs("-Dfabric.noGui=true") // A crash fails the run, instead of waiting in a dialog of Fabric Loader.
             programArgs("--mapsDir", "maps", "--checkChunkThreads")
             ideConfigGenerated(false)
         }
