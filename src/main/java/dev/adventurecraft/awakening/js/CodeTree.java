@@ -55,7 +55,11 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
                 return true;
             });
             int openText = findOpenText(source, errors.getErrors());
-            return new CodeTree(source, root, openText, findMistakes(source, openText, errors.getErrors()));
+            List<Mistake> mistakes = findMistakes(source, openText, errors.getErrors());
+            // As a block, "{a: 1, b: 2}" is wrong, but /eval reads it as an object. See CodeSite.preferObject.
+            boolean isObject = !mistakes.isEmpty() && source.stripLeading().startsWith("{") &&
+                parse("(" + source).mistakes.isEmpty();
+            return new CodeTree(source, root, openText, isObject ? List.of() : mistakes);
         }
         catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
             // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
