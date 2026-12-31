@@ -2,8 +2,8 @@
 
 How chat runs JavaScript and helps to type it, why it is built this way, and what was ruled out.
 
-**Status:** `/eval` is merged (#192). In review: suggestions (#188), the live result (#193), in-game checks (#194) and
-mistakes (#199). What is left is at the end.
+**Status:** merged on 2026-12-31: `/eval` (#192), suggestions (#188), overloads (#201), the live result (#193), in-game checks
+(#194) and mistakes (#199). What is left is at the end.
 
 Code, for a line in the chat box:
 
@@ -149,6 +149,23 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
   between threads.
 - **Kept, though nothing uses them now** (User): null style values and `NumberNode.ofUnbox`.
 - **`AC_EditBox.render`** must set the color and shadow again before the caret, as `drawText` leaves those of the last span.
+
+## Next: colors for more of the line
+
+- **Color names by what they stand for** (User, 2026-12-31), not only by syntax. In `{a:Math.PI,b:1}` the `1` is orange, but
+  the keys, `Math` and `PI` have no color.
+  - `CodeHighlighter` colors keywords, literals, comments and called functions by syntax. The only thing it asks about a
+    name is whether it is from the game (`isFromGame`). `ScopeInspector` can already tell more, as it does for the list:
+    game object, class, function, property, or unknown.
+  - Small first step: keys and built-ins.
+  - Ideas, not decided: replace that yes/no question by one for the kind of a name, also for members (`Math.PI`); keys in
+    `CodeColors.PROPERTY`, as in results; built-ins such as `Math` in the yellow of the game or a color of their own.
+  - It runs on the main thread for each typed letter, so measure it with members looked up.
+- **Colors for commands** (proposed, a PR of its own): `/eval` itself and commands such as `/health 20` are white.
+  Brigadier's parse result has the range of each argument, and `ChatSuggestions.findCode` already parses the command.
+- **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
+  `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
+  and functions that aren't running, so their names can only be known from the tree, not from live values.
 
 ## Left to do
 
