@@ -187,6 +187,7 @@ class CodeSuggestionTest {
         assertEquals("(String type): Entity (+1)", this.describe("world.spaw|"));
         assertEquals("(double): Entity[]", this.describe("world.findA|"));
         assertEquals("", this.describe("world.broke|"));
+        assertEquals("", this.describe("world.player.name.__prot|"));
         var function = this.describe(new ScopeInspector.Member("f", 1, this.global, false));
         assertEquals("(first, second)", function.detail().getString());
         assertEquals("[2]", this.describe("ar|"));

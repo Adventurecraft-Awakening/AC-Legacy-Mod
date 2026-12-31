@@ -322,6 +322,9 @@ public final class ScopeInspector {
         try {
             return owner.get(name, object);
         }
+        catch (ClassCastException ex) {
+            return Scriptable.NOT_FOUND; // Rhino can't read __proto__ of objects from Java.
+        }
         catch (RhinoException ex) {
             // A getter of Java failed, such as one of an object that is gone. Or one of JavaScript itself, such as the
             // length of Uint8Array.prototype, which only arrays have. Those of scripts aren't read.
