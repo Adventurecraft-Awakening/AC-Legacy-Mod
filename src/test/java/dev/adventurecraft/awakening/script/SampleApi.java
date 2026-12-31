@@ -43,6 +43,14 @@ public class SampleApi {
         return new Object[] {1.5, "a", null};
     }
 
+    public ScriptEntity getTarget() {
+        return null;
+    }
+
+    public float getPace() {
+        return 0.12345678f;
+    }
+
     public java.io.File getFile() {
         return null;
     }

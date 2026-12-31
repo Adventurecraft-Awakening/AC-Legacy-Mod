@@ -265,7 +265,17 @@ public final class ScopeInspector {
         return value instanceof ScriptableObject object && !(value instanceof NativeObject) &&
             !(value instanceof Function) && !RhinoInternals.isProxy(value) &&
             // Only Object.prototype has no prototype itself.
-            object.getPrototype() != null && object.getPrototype().getPrototype() == null;
+            object.getPrototype() instanceof Scriptable prototype && !RhinoInternals.isProxy(prototype) &&
+            prototype.getPrototype() == null;
+    }
+
+    /** Whether the object or one that it inherits from is a proxy. */
+    static boolean inheritsProxy(Scriptable object) {
+        Scriptable link = object;
+        while (link != null && !RhinoInternals.isProxy(link)) {
+            link = link.getPrototype();
+        }
+        return link != null;
     }
 
     /** An object with the members of what is known. If only the type is known, there is no instance behind it. */
@@ -359,7 +369,12 @@ public final class ScopeInspector {
 
     private @Nullable Known resolve(AstNode node) {
         Object value = this.evaluator.evaluate(node);
-        return value == Scriptable.NOT_FOUND ? this.resolveType(node) : Known.ofValue(value);
+        if (value != Scriptable.NOT_FOUND && value != null) {
+            return Known.ofValue(value);
+        }
+        // A getter that gives null now may give an object later.
+        Known type = this.resolveType(node);
+        return type == null && value == null ? Known.ofValue(null) : type;
     }
 
     /** For an expression whose value isn't known. */

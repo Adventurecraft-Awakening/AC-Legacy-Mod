@@ -145,6 +145,11 @@ final class SafeEvaluator {
                 throw new UnknownValue(); // Such as "[name]: 1".
             }
             values[i] = this.valueOf(property.getValue());
+            // Rhino asks for the prototypes of a new prototype, to find circles.
+            if (names[i].equals("__proto__") && values[i] instanceof Scriptable prototype &&
+                ScopeInspector.inheritsProxy(prototype)) {
+                throw new UnknownValue();
+            }
         }
         return ScriptRuntime.newObjectLiteral(names, values, this.context, this.scope);
     }

@@ -148,6 +148,7 @@ class CodeSuggestionTest {
         assertEquals("subtract", this.names("world.spawn('Pig').position.subt|").getFirst());
         assertEquals("toFixed", this.names("world.spawn('Pig').getHealth().toF|").getFirst());
         assertEquals("substring", this.names("world.getPlayer().getName().subst|").getFirst());
+        assertEquals("health", this.names("world.getTarget().hea|").getFirst()); // It is null now.
     }
 
     @Test
@@ -334,7 +335,7 @@ class CodeSuggestionTest {
         "world.getBlockID(1, 2, 3)", "world.setTitle('a')",
         "new Date()", "[1].map(f)", "f.call()",
         // Would run code of the script.
-        "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
+        "({__proto__: proxy})", "({__proto__: child}).x", "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
         "({get a() { return f(); }}).a"
     })
     void previewsNothing(String code) {
@@ -470,6 +471,7 @@ class CodeSuggestionTest {
         "var a = {}; a.a = a | {a: [Circular]}",
         "var a = {}; a.b = [a, 1]; a | {b: [[Circular], 1]}",
         "var a = {b: 1}; [a, a] | [{b: 1}, {b: 1}]",
+        "[world.pace] | [0.123]",
         "[[[[[1]]]]] | [[[[[1 items]]]]]",
         "[f] | [ƒ(first, second)]",
         "/a+/g | /a+/g",
@@ -496,6 +498,17 @@ class CodeSuggestionTest {
         String shown = this.describe("a|");
         assertEquals("Vec3 {x: 16.376, y: -0.078, z: 3}", shown);
         assertEquals("16.37616437800554", this.result("at.x").text());
+    }
+
+    @Test
+    void showsObjectsWithAProxyAsPrototype() {
+        this.run(this.global, """
+            var odd = new Map();
+            Object.setPrototypeOf(odd, new Proxy({}, {getPrototypeOf() { hits++; return Object.prototype; }}));
+            hits = 0;
+            """);
+        assertEquals("[Map]", this.preview("[odd]"));
+        assertEquals("Map", this.describe("od|"));
     }
 
     @Test

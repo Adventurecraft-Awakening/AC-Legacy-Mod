@@ -128,8 +128,8 @@ final class ContentsWriter {
             }
             this.out.write("}");
         }
-        else if (depth > 0 && value instanceof Double number) { // One on its own is exact.
-            CodeColors.write(this.out, shorten(number), CodeColors.NUMBER);
+        else if (depth > 0 && (value instanceof Double || value instanceof Float)) { // One on its own is exact.
+            CodeColors.write(this.out, shorten(((Number) value).doubleValue()), CodeColors.NUMBER);
         }
         else {
             String type = !this.isPreview && value instanceof ScriptableObject object ? object.getClassName() : "";
