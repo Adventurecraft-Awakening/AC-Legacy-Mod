@@ -2,7 +2,10 @@ package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.Formatter;
+import org.mozilla.javascript.JavaScriptException;
 import org.mozilla.javascript.RhinoException;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
 
 /**
  * A node showing an error in a script, also one of its syntax or a value that it throws.
@@ -19,9 +22,25 @@ public final class EcmaErrorNode extends ExceptionNode {
     }
 
     public @Override String stackTrace() {
-        return this.hasJavaFrames
-            ? super.stackTrace()
-            : ((RhinoException) this.exception()).getScriptStackTrace().stripTrailing();
+        if (this.hasJavaFrames) {
+            return super.stackTrace();
+        }
+        String trace = ((RhinoException) this.exception()).getScriptStackTrace();
+        if (trace.isEmpty() && this.exception() instanceof JavaScriptException thrown) {
+            trace = getStack(thrown.getValue());
+        }
+        return trace.stripTrailing();
+    }
+
+    /** Where a script made an error. One in a promise is only thrown later, outside of any script. */
+    private static String getStack(Object value) {
+        try {
+            return value instanceof Scriptable object && object.getClassName().equals("Error") &&
+                ScriptableObject.getProperty(object, "stack") instanceof String stack ? stack : "";
+        }
+        catch (RhinoException ex) {
+            return ""; // A script can make its own stack, which may fail. The error itself matters more.
+        }
     }
 
     public @Override Walk display(Formatter f) {

@@ -380,15 +380,8 @@ public class Script implements Closeable {
 
     /** @param error anything that a script can throw */
     private void printPromiseError(Object error) {
-        String message = new JavaScriptException(error, null, 0).getMessage();
-        var text = new StyleNode(Node.text(message), StyleRule.of(Style.COLOR, CodeColors.ERROR));
-        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) Uncaught (in promise) "), text)); // Also logs it.
-
-        // An error that a script made only has its place in its stack.
-        if (error instanceof Scriptable object && object.getClassName().equals("Error") &&
-            ScriptableObject.getProperty(object, "stack") instanceof String stack && !stack.isEmpty()) {
-            ACMod.JS_LOGGER.warn("The error in a promise is from:\n{}", stack.stripTrailing());
-        }
+        var node = new EcmaErrorNode(new JavaScriptException(error, null, 0), false);
+        this.showError(ListNode.of(Node.text("Uncaught (in promise) "), node));
     }
 
     /**
@@ -400,7 +393,11 @@ public class Script implements Closeable {
         var node = ex instanceof RhinoException error
             ? new EcmaErrorNode(error, logJavaFrames || ACMod.JS_LOGGER.isTraceEnabled())
             : new ExceptionNode(ex);
-        var text = new StyleNode(node, StyleRule.of(Style.COLOR, CodeColors.ERROR));
-        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), text));
+        this.showError(node);
+    }
+
+    private void showError(Node error) {
+        var text = new StyleNode(error, StyleRule.of(Style.COLOR, CodeColors.ERROR));
+        ((ExInGameHud) Minecraft.instance.gui).addMessage(ListNode.of(Node.text("(JS) "), text)); // Also logs it.
     }
 }
