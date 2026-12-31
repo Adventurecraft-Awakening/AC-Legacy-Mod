@@ -45,24 +45,27 @@ public interface ExTextRenderer extends TextMeasurer {
     @NotNull TextRendererState createState();
 
     /**
-     * Whether the font draws the char as itself. {@link #getCharIndex} finds a cell for every char
-     * below 256, but most of those from 127 up show another glyph, such as a theta for {@code é}.
-     * This describes AdventureCraft's font; a texture pack's may differ.
+     * The font's cell for the char, or -1 if it has none. Maps depend on the cells that AdventureCraft
+     * chose, even where they show another glyph, such as a theta for {@code é}.
      */
-    static boolean hasGlyph(int ch) {
-        // ASCII, the letters of font.txt that getCharIndex looks up, and the umlauts that
-        // AdventureCraft's font has at their own codes.
-        return (ch >= ' ' && ch <= '~') || "¡£ª«¬®ÄÖÜßäöü".indexOf(ch) >= 0;
-    }
-
-    default int getCharIndex(int ch) {
-        int index = SharedConstants.acceptableLetters.indexOf(ch);
-        if (index >= 0 && ch < 176) {
-            return index + 32;
-        }
-        else if (ch < 256) {
+    static int getCharIndex(int ch) {
+        // AdventureCraft's font has umlauts at their own codes here, and at those of their UTF-8 bytes,
+        // for text that was misread as Latin-1.
+        if (ch >= 176 && ch <= 255) {
             return ch;
         }
-        return -1;
+        int index = SharedConstants.acceptableLetters.indexOf(ch);
+        if (index >= 0) {
+            return index + 32;
+        }
+        return ch < 256 ? ch : -1;
+    }
+
+    /** Whether AdventureCraft's font draws the char as itself, and not as another glyph. */
+    static boolean hasGlyph(int ch) {
+        if (ch >= 176 && ch <= 255) {
+            return "ÄÖÜßäöü".indexOf(ch) >= 0;
+        }
+        return ch == '`' || SharedConstants.acceptableLetters.indexOf(ch) >= 0; // font.txt lacks the backtick.
     }
 }
