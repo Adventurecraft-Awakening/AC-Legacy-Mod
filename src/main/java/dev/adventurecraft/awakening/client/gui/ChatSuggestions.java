@@ -58,7 +58,7 @@ final class ChatSuggestions {
 
     /** When to open the list. */
     enum Mode {
-        /** After text was typed: if there is something to complete, so not for every name that exists. */
+        /** After text was typed: if there is something to complete, or no code yet. Not after each operator. */
         TYPED,
         /** Because the player asked for it. */
         ASKED,
@@ -223,7 +223,7 @@ final class ChatSuggestions {
     private CompletableFuture<Answer> suggestCode(CodeTree code, int cursor, int offset, Mode mode, int request) {
         return CompletableFuture
             .supplyAsync(() -> CodeSite.locate(code, cursor), BACKGROUND)
-            .thenApplyAsync(site -> request == this.request ? this.findNames(site, mode) : null, this.mainThread)
+            .thenApplyAsync(site -> request == this.request ? this.findNames(code, site, mode) : null, this.mainThread)
             .thenApplyAsync(
                 names -> names == null ? null : new Answer(
                     offset,
@@ -235,11 +235,12 @@ final class ChatSuggestions {
             );
     }
 
-    private Names findNames(CodeSite site, Mode mode) {
+    private Names findNames(CodeTree code, CodeSite site, Mode mode) {
         ScopeInspector inspector = this.createInspector();
         boolean showsList = switch (mode) {
             case ASKED -> true;
-            case TYPED -> site.kind() == CodeSite.Kind.MEMBER || !site.prefix().isEmpty();
+            case TYPED ->
+                site.kind() == CodeSite.Kind.MEMBER || !site.prefix().isEmpty() || code.source().isBlank();
             case HINT_ONLY -> false;
         };
         return new Names(
