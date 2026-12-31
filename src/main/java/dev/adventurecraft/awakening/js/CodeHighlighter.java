@@ -58,6 +58,8 @@ public final class CodeHighlighter implements NodeVisitor {
         int start = Math.min(CodeTree.startOf(node), this.source.length());
         int end = this.tree.endOf(node);
         int color = switch (node) {
+            case Name _, StringLiteral _, NumberLiteral _ when isKey(node) ->
+                ((ObjectProperty) node.getParent()).isMethod() ? CodeColors.FUNCTION : CodeColors.PROPERTY;
             case Name name -> this.colorOf(name, end);
             case StringLiteral _ -> CodeColors.STRING;
             case NumberLiteral _, BigIntLiteral _ -> CodeColors.NUMBER;
@@ -78,6 +80,12 @@ public final class CodeHighlighter implements NodeVisitor {
             this.write(end, color);
         }
         return true;
+    }
+
+    /** Whether a node is only the key of a property. That of "{a}" is also the variable that it reads. */
+    static boolean isKey(AstNode node) {
+        return node.getParent() instanceof ObjectProperty property && property.getKey() == node &&
+            CodeTree.startOf(property.getValue()) != CodeTree.startOf(node);
     }
 
     private int colorOf(Name name, int end) {

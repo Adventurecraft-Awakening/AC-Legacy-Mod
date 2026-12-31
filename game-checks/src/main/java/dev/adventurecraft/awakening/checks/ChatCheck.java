@@ -335,6 +335,8 @@ public final class ChatCheck {
         result("/eval mine.deep", "1"); result("/eval player.entityID >= 0", "true");
         mistake("/eval world.getBlockID(1 2, 3)", "missing ) after argument list"); shot("mistakes");
         mistake("/eval 1 # 2", "illegal character: #"); shot("mistake"); mistake("/eval /a**/.test('a')", "Invalid quantifier *"); shot("mistake in regexp"); mistake("/eval world.getBlockID(1, 2", null); mistake("1 # 2", null);
+        put("/eval {a: 1, b: mine}."); once(() -> expect(picked().equals("a"), "an object at the start has members", picked()));
+        mistake("/eval {a: 1, b: 2 3}", "missing } after property list");
         put("/eval mine.de"); tap(Keyboard.KEY_TAB); once(() -> expect("1".equals(shownResult()), "Tab updates the result", box()));
         put("/eval [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].join(' and so on and on and on ')"); shot("long result");
         put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> call(AC_EditBox.class, get(AC_ChatScreen.class, mc.screen, "messageBox"), "setSelection", new Class<?>[] {EditSelection.class}, new EditSelection(6, 20))); drawn(); shot("selection");

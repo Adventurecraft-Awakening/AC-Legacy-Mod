@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.extension.js.ExAstNode;
+import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.EcmaError;
@@ -37,8 +38,29 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
         .map(ScriptRuntime::getMessageById)
         .collect(Collectors.toSet());
 
-    /** Needs no {@link Context}, so any thread may call it. */
+    /**
+     * Parses a script as an object if it looks like one, as {@code /eval} does, see {@link CodeSite#preferObject}.
+     * If it is wrong both as an object and as a block, the one whose first mistake comes later is taken.
+     * <p>
+     * Needs no {@link Context}, so any thread may call it.
+     */
     public static CodeTree parse(String source) {
+        CodeTree object = source.stripLeading().startsWith("{") ? parse("(", source) : null;
+        if (object != null && object.mistakes.isEmpty()) {
+            return object;
+        }
+        CodeTree tree = parse("", source);
+        if (object != null && (tree == null || object.findFirstMistake() >= tree.findFirstMistake())) {
+            return object;
+        }
+        return tree != null ? tree : new CodeTree(source, new AstRoot(), source.length(), List.of());
+    }
+
+    /**
+     * @param prefix code that is only there for the parser. Its nodes are in front of the source, at negative positions
+     * @return null if Rhino fails
+     */
+    private static @Nullable CodeTree parse(String prefix, String source) {
         var env = CompilerEnvirons.ideEnvirons();
         env.setLanguageVersion(Context.VERSION_ECMASCRIPT);
         env.setXmlAvailable(false);
@@ -47,41 +69,49 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
         env.setRecordingLocalJsDocComments(false);
         var errors = new ErrorCollector();
         try {
-            AstRoot root = new Parser(env, errors).parse(toScannable(source), "<code>", 1);
+            AstRoot root = new Parser(env, errors).parse(toScannable(prefix + source), "<code>", 1);
+            root.setPosition(-prefix.length()); // All others are relative to it.
             root.visit(node -> {
                 if (node instanceof ExAstNode keeper) {
                     keeper.keepPosition(startOf(node));
                 }
                 return true;
             });
-            int openText = findOpenText(source, errors.getErrors());
-            List<Mistake> mistakes = findMistakes(source, openText, errors.getErrors());
-            // As a block, "{a: 1, b: 2}" is wrong, but /eval reads it as an object. See CodeSite.preferObject.
-            boolean isObject = !mistakes.isEmpty() && source.stripLeading().startsWith("{") &&
-                parse("(" + source).mistakes.isEmpty();
-            return new CodeTree(source, root, openText, isObject ? List.of() : mistakes);
+            int openText = findOpenText(prefix.length(), source, errors.getErrors());
+            List<Mistake> mistakes = findMistakes(prefix.length(), source, openText, errors.getErrors());
+            return new CodeTree(source, root, openText, mistakes);
         }
         catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
             // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
-            return new CodeTree(source, new AstRoot(), source.length(), List.of());
+            return null;
         }
     }
 
+    private int findFirstMistake() {
+        return this.mistakes.stream().mapToInt(Mistake::start).min().orElse(Integer.MAX_VALUE);
+    }
+
     /** The tree may have no node for it, as Rhino drops a statement that starts with such text. */
-    private static int findOpenText(String source, List<ParseProblem> errors) {
+    private static int findOpenText(int sourceStart, String source, List<ParseProblem> errors) {
         for (ParseProblem error : errors) {
-            if (error.getFileOffset() < source.length() && OPEN_TEXT_ERRORS.contains(error.getMessage())) {
-                return error.getFileOffset();
+            int start = error.getFileOffset() - sourceStart;
+            if (start < source.length() && OPEN_TEXT_ERRORS.contains(error.getMessage())) {
+                return start;
             }
         }
         return source.length();
     }
 
-    private static List<Mistake> findMistakes(String source, int openText, List<ParseProblem> errors) {
+    private static List<Mistake> findMistakes(
+        int sourceStart,
+        String source,
+        int openText,
+        List<ParseProblem> errors
+    ) {
         int sourceEnd = Math.min(source.stripTrailing().length(), openText);
         var mistakes = new ArrayList<Mistake>();
         for (ParseProblem error : errors) {
-            int start = error.getFileOffset();
+            int start = error.getFileOffset() - sourceStart;
             // At the end, something is still missing, as in "f(1, 2".
             if (start < 0 || start >= sourceEnd || error.getType() != ParseProblem.Type.Error) {
                 continue;

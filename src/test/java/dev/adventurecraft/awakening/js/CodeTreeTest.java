@@ -42,7 +42,7 @@ class CodeTreeTest {
     @Test
     void findsMistakesButNotWhatIsUnfinished() {
         for (String code : List.of("f(1 [2])", "a [#] b", "a [b] c", "if (a [b]) c()", "x = [/a/]q", "foo[)] + 1",
-            "{a: 1, b [#]}", "{f(1 [2])}")) {
+            "{a: 1, b [#]}", "{f(1 [2])}", "{a: 1, b: 2 [3]}", "{a: 1, b: f[)]}", "{ if (a) b [#] }")) {
             var mistake = CodeTree.parse(code.replaceAll("[\\[\\]]", "")).mistakes().getFirst();
             assertEquals(code.indexOf('['), mistake.start(), code);
             assertEquals(code.indexOf(']') - 1, mistake.end(), code);

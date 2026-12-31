@@ -200,7 +200,7 @@ public record CodeSite(
             boolean isMember = node.getParent() instanceof PropertyGet get && get.getProperty() == node;
             // Rhino takes "var" for a name while nothing follows it.
             boolean isWord = node instanceof Name name && !RhinoInternals.isKeyword(name.getIdentifier());
-            if (isWord && !isMember && CodeTree.startOf(node) != except) {
+            if (isWord && !isMember && !CodeHighlighter.isKey(node) && CodeTree.startOf(node) != except) {
                 words.add(((Name) node).getIdentifier());
             }
         }

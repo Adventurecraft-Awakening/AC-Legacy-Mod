@@ -108,7 +108,7 @@ class CodeSuggestionTest {
         "wo|", "x = wo|", "typeof wo|", "f(1, wo|)", "`x${wo|}`", "{ wo|", "wo|rld.spawn",
         // After the head of a statement, and after a block.
         "{ if (f()) wo|", "for (;;) wo|", "with (obj) wo|", "for (let x of wo|", "if (true) {} wo|",
-        "function g() {} wo|", "if (true) /* a */ wo|", "++wo|"
+        "function g() {} wo|", "if (true) /* a */ wo|", "++wo|", "{a: 1, b: wo|", "{a: 1, b: [wo|]}", "{a: 1, wo|}"
     })
     void suggestsNamesAnywhere(String text) {
         assertEquals("world", this.names(text).getFirst());
@@ -117,7 +117,8 @@ class CodeSuggestionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "x = world.sp|", "world?.sp|", "world . sp|", "(world).sp|", "world.sp|awn('a')", "if (world.sp|) {}",
-        "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|"
+        "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|",
+        "{a: 1, b: world.sp|", "{a: 1, b: f(world.sp|)}", "{ f(); world.sp|"
     })
     void suggestsMembersAnywhere(String text) {
         assertEquals(List.of("spawn"), this.names(text));
@@ -168,6 +169,13 @@ class CodeSuggestionTest {
         assertEquals("amount", this.names("function g(amount) { amo| }").getFirst());
         assertEquals("abc", this.names("var abc = 1; ab|").getFirst());
         assertFalse(this.names("foo./* a */barbaz; barb|").contains("barbaz"));
+    }
+
+    @Test
+    void readsAnObjectAtTheStartAsOne() {
+        assertEquals("abc", this.names("{abc: 1, b: 2}.a|").getFirst());
+        assertEquals(List.of(), this.names("{abc: 1, b: ab|"));
+        assertEquals("1 [(first, second)]", this.signatures("{a: 1, b: f(1, |"));
     }
 
     @Test
