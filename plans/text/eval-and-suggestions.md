@@ -134,7 +134,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
     even in an editor with several lines, and no suggestion is known to change.
 - **`MixinChainNode`** (the User keeps it, 2026-12-31): Rhino climbs to the root for the position of a node. Operators and
   calls keep theirs, so long chains are fast. Long `a ? b : c` chains aren't: 122 ms for 5,000.
-- **`MixinFunctionNode`** visits default values of parameters. Destructured ones, as in `f({a} = b)`, are left out.
+- **`MixinFunctionNode`** visits default values of parameters, and gives them a parent, without which their position is wrong in
+  an object at the start of the line. Destructured ones, as in `f({a} = b)`, are left out.
 - **`MixinJavaMembers`** drops properties such as `world.blockID`, which could be neither read nor written.
 
 ## Mistakes

@@ -40,27 +40,47 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
 
     /**
      * Parses a script as an object if it looks like one, as {@code /eval} does, see {@link CodeSite#preferObject}.
-     * If it is wrong both as an object and as a block, the one whose first mistake comes later is taken.
+     * If it isn't finished, or wrong both as an object and as a block, the one whose first mistake comes later is taken.
      * <p>
      * Needs no {@link Context}, so any thread may call it.
      */
     public static CodeTree parse(String source) {
-        CodeTree object = source.stripLeading().startsWith("{") ? parse("(", source) : null;
-        if (object != null && object.mistakes.isEmpty()) {
-            return object;
+        Attempt object = source.stripLeading().startsWith("{") ? parse("(", source) : null;
+        if (object != null && object.isInParenthesis() && object.errors == 1 && object.tree.mistakes.isEmpty()) {
+            return object.tree; // Only the end of the parenthesis is missing.
         }
-        CodeTree tree = parse("", source);
-        if (object != null && (tree == null || object.findFirstMistake() >= tree.findFirstMistake())) {
-            return object;
+        Attempt script = parse("", source);
+        if (object != null && object.canBeObject() &&
+            (script == null || script.errors > 0 && object.findFirstMistake() >= script.findFirstMistake())) {
+            return object.tree;
         }
-        return tree != null ? tree : new CodeTree(source, new AstRoot(), source.length(), List.of());
+        return script != null ? script.tree : new CodeTree(source, new AstRoot(), source.length(), List.of());
+    }
+
+    /** @param errors how many there are, also for what is only unfinished */
+    private record Attempt(CodeTree tree, int errors) {
+
+        /** Whether the parenthesis in front of the script is still open at its end, with one expression inside. */
+        boolean isInParenthesis() {
+            return this.errors > 0 && this.tree.root.getFirstChild() instanceof ExpressionStatement statement &&
+                statement.getExpression() instanceof ParenthesizedExpression;
+        }
+
+        /** Rhino has no object for "{a = 1", but doesn't tell where the mistake is. */
+        boolean canBeObject() {
+            return !this.tree.mistakes.isEmpty() || this.isInParenthesis();
+        }
+
+        int findFirstMistake() {
+            return this.tree.mistakes.stream().mapToInt(Mistake::start).min().orElse(Integer.MAX_VALUE);
+        }
     }
 
     /**
      * @param prefix code that is only there for the parser. Its nodes are in front of the source, at negative positions
      * @return null if Rhino fails
      */
-    private static @Nullable CodeTree parse(String prefix, String source) {
+    private static @Nullable Attempt parse(String prefix, String source) {
         var env = CompilerEnvirons.ideEnvirons();
         env.setLanguageVersion(Context.VERSION_ECMASCRIPT);
         env.setXmlAvailable(false);
@@ -79,16 +99,12 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
             });
             int openText = findOpenText(prefix.length(), source, errors.getErrors());
             List<Mistake> mistakes = findMistakes(prefix.length(), source, openText, errors.getErrors());
-            return new CodeTree(source, root, openText, mistakes);
+            return new Attempt(new CodeTree(source, root, openText, mistakes), errors.getErrors().size());
         }
         catch (IllegalArgumentException | IllegalStateException | NullPointerException | StackOverflowError ex) {
             // Rhino itself fails on some nonsense, such as "({*" and "function {1n", and on too deeply nested code.
             return null;
         }
-    }
-
-    private int findFirstMistake() {
-        return this.mistakes.stream().mapToInt(Mistake::start).min().orElse(Integer.MAX_VALUE);
     }
 
     /** The tree may have no node for it, as Rhino drops a statement that starts with such text. */
@@ -109,9 +125,18 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
         List<ParseProblem> errors
     ) {
         int sourceEnd = Math.min(source.stripTrailing().length(), openText);
+        boolean isTextRead = false;
         var mistakes = new ArrayList<Mistake>();
         for (ParseProblem error : errors) {
             int start = error.getFileOffset() - sourceStart;
+            if (start == openText && error.getType() == ParseProblem.Type.Error) {
+                // Before Rhino reads the text that isn't closed, it may already know that nothing like it can be there.
+                isTextRead |= OPEN_TEXT_ERRORS.contains(error.getMessage());
+                if (!isTextRead && start < source.length()) {
+                    mistakes.add(new Mistake(error.getMessage(), start, start + 1));
+                }
+                continue;
+            }
             // At the end, something is still missing, as in "f(1, 2".
             if (start < 0 || start >= sourceEnd || error.getType() != ParseProblem.Type.Error) {
                 continue;

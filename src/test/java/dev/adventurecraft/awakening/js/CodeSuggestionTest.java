@@ -117,7 +117,8 @@ class CodeSuggestionTest {
     @ValueSource(strings = {
         "x = world.sp|", "world?.sp|", "world . sp|", "(world).sp|", "world.sp|awn('a')", "if (world.sp|) {}",
         "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|",
-        "{a: 1, b: world.sp|", "{a: 1, b: f(world.sp|)}", "{ f(); world.sp|"
+        "{a: 1, b: world.sp|", "{a: 1, b: f(world.sp|)}", "{ f(); world.sp|", "{ hits = world.sp|", "{ hits / world.sp|",
+        "{f(a = world.sp|", "{f: function(a = world.sp|) {}}"
     })
     void suggestsMembersAnywhere(String text) {
         assertEquals(List.of("spawn"), this.names(text));
@@ -176,6 +177,7 @@ class CodeSuggestionTest {
         assertEquals("abc", this.names("{abc: 1, b: 2}.a|").getFirst());
         assertEquals(List.of(), this.names("{abc: 1, b: ab|"));
         assertEquals("1 [(first, second)]", this.signatures("{a: 1, b: f(1, |"));
+        assertEquals("1 [(first, second)]", this.signatures("{g(a = f(1, |"));
     }
 
     @Test
