@@ -7,20 +7,20 @@ public class ScriptItem implements ScopeTransient {
 
     public ItemInstance item;
 
-    public ScriptItem(ItemInstance var1) {
-        this.item = var1;
+    public ScriptItem(ItemInstance item) {
+        this.item = item;
     }
 
-    public ScriptItem(int var1) {
-        this.item = new ItemInstance(var1, 1, 0);
+    public ScriptItem(int itemID) {
+        this.item = new ItemInstance(itemID, 1, 0);
     }
 
-    public ScriptItem(int var1, int var2) {
-        this.item = new ItemInstance(var1, var2, 0);
+    public ScriptItem(int itemID, int quantity) {
+        this.item = new ItemInstance(itemID, quantity, 0);
     }
 
-    public ScriptItem(int var1, int var2, int var3) {
-        this.item = new ItemInstance(var1, var2, var3);
+    public ScriptItem(int itemID, int quantity, int damage) {
+        this.item = new ItemInstance(itemID, quantity, damage);
     }
 
     public int getItemID() {

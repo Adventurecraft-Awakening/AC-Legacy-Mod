@@ -99,6 +99,11 @@ public class Script implements Closeable {
             return object;
         }
 
+        /** Whether scripts can have values of a type. */
+        public static boolean isVisibleToScripts(Class<?> type) {
+            return type.isPrimitive() || isVisibleToScripts(type.getName());
+        }
+
         private static boolean isVisibleToScripts(String className) {
             // Rhino also asks for the classes of arrays, such as "[Ljava.lang.Object;".
             String name = className.startsWith("[L")

@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.js;
 
 import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.script.ScopePersistent;
+import dev.adventurecraft.awakening.script.Script.CustomContextFactory;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
@@ -126,7 +127,7 @@ public final class ScopeInspector {
     public record Hint(TextLayout text, int activeEnd) {
     }
 
-    /** How to call a function. The result is empty if it isn't known. */
+    /** How to call a function. The result is empty if it isn't known, or for a constructor. */
     public record Signature(List<Parameter> parameters, TypeLabel result) {
 
         /** For example "(String type, double x): Entity". */
@@ -452,6 +453,9 @@ public final class ScopeInspector {
         if (target == null || target.value == null) {
             return null;
         }
+        if (target.value instanceof NativeJavaClass type) {
+            return Known.ofType(type.getClassObject()); // Makes an object also without "new".
+        }
         Method best = null;
         for (Executable overload : RhinoInternals.getOverloads(target.value)) {
             if (overload instanceof Method method) {
@@ -465,12 +469,11 @@ public final class ScopeInspector {
 
     /** The ways to call a function, or none if they aren't known. */
     public List<Signature> findSignatures(AstNode callee) {
-        boolean isNew = callee instanceof NewExpression;
         Known known = this.resolve(callee instanceof NewExpression creation ? creation.getTarget() : callee);
         if (known == null || known.value == null) {
             return List.of();
         }
-        boolean isCallable = known.value instanceof BaseFunction || (isNew && known.value instanceof NativeJavaClass);
+        boolean isCallable = known.value instanceof BaseFunction || known.value instanceof NativeJavaClass;
         return isCallable ? findSignatures(known.value) : List.of();
     }
 
@@ -486,15 +489,31 @@ public final class ScopeInspector {
             case NativeJavaObject object -> TypeLabel.of(object.unwrap().getClass());
             case BaseFunction function -> {
                 // Either a type, such as Array in Array.of, or a function that isn't one, as in f.call.
-                String name = function.getFunctionName();
-                boolean isType = !name.isEmpty() && Character.isUpperCase(name.charAt(0));
-                yield isType ? TypeLabel.ofScript(name) : new TypeLabel(name, CodeColors.CLOSURE);
+                TypeLabel type = findConstructedType(function, "");
+                yield type.isEmpty() ? new TypeLabel(function.getFunctionName(), CodeColors.CLOSURE) : type;
             }
             default -> {
                 String name = Context.toObject(owner.value, this.scope).getClassName();
                 yield name.equals("Object") ? TypeLabel.NONE : TypeLabel.ofScript(name);
             }
         };
+    }
+
+    /**
+     * The type that a value is the constructor of, or empty.
+     *
+     * @param name what to call the type if the constructor has no name, or empty
+     */
+    static TypeLabel findConstructedType(@Nullable Object value, String name) {
+        if (value instanceof NativeJavaClass type) {
+            return TypeLabel.of(type.getClassObject());
+        }
+        if (value instanceof BaseFunction function && !hasGetter(function, "prototype", 0) &&
+            RhinoInternals.isConstructor(function)) {
+            String ownName = function.getFunctionName();
+            return TypeLabel.ofScript(ownName.isEmpty() ? name : ownName);
+        }
+        return TypeLabel.NONE;
     }
 
     static List<Signature> findSignatures(Object function) {
@@ -508,14 +527,18 @@ public final class ScopeInspector {
             : RhinoInternals.getOverloads(function);
         var signatures = new ArrayList<Signature>();
         for (Executable overload : overloads) {
+            boolean isUsable = overload instanceof Method || Arrays.stream(overload.getParameterTypes())
+                .allMatch(CustomContextFactory::isVisibleToScripts);
+            if (!isUsable) {
+                continue; // Such as the constructor of Item that takes an ItemInstance.
+            }
             var parameters = new ArrayList<Parameter>();
             for (var parameter : overload.getParameters()) {
                 var type = TypeLabel.of(parameter.getType());
                 boolean isNamed = parameter.isNamePresent() && !MADE_UP_NAME.matcher(parameter.getName()).matches();
                 parameters.add(new Parameter(type, isNamed ? parameter.getName() : ""));
             }
-            var result = TypeLabel.of(
-                overload instanceof Method method ? method.getReturnType() : overload.getDeclaringClass());
+            var result = overload instanceof Method method ? TypeLabel.of(method.getReturnType()) : TypeLabel.NONE;
             signatures.add(new Signature(parameters, result));
         }
         // Reflection has no fixed order.
@@ -535,8 +558,7 @@ public final class ScopeInspector {
         if (type != null) {
             Function method = findMethod(type, owner, member.name);
             if (method != null) {
-                ContentsWriter.writeValue(detail, method);
-                return new Description(CodeColors.FUNCTION, detail.build());
+                return describeFunction(method, member.name, CodeColors.FUNCTION);
             }
             Known property = this.resolveProperty(Known.ofType(type), member.name);
             if (property == null || property.type == null) {
@@ -550,17 +572,28 @@ public final class ScopeInspector {
         if (value == Scriptable.NOT_FOUND || member.isExample && !(value instanceof Function)) {
             return Description.NONE;
         }
-        // As in the text that is typed, where only the names of the game itself have its color.
+        // As in the text that is typed. Only types have another color here, see describeFunction.
         boolean isGlobal = owner == ScriptableObject.getTopLevelScope(this.scope);
         boolean isFromGame = isGlobal && value instanceof NativeJavaObject;
-        int color = isFromGame ? CodeColors.GAME : value instanceof Function ? CodeColors.FUNCTION : 0;
+        if (value instanceof Function) {
+            return describeFunction(value, member.name, isFromGame ? CodeColors.GAME : CodeColors.FUNCTION);
+        }
         if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent) {
             new ContentsWriter(this, detail, true).write(value, 0); // Vectors are short enough to show their fields.
         }
         else {
             ContentsWriter.writeValue(detail, value);
         }
-        return new Description(color, detail.build());
+        return new Description(isFromGame ? CodeColors.GAME : 0, detail.build());
+    }
+
+    /** @param color of the name, unless it is that of a type */
+    private static Description describeFunction(Object function, String name, int color) {
+        TypeLabel type = findConstructedType(function, name);
+        boolean isTypeName = type.name().equals(name); // Then it is already in the list.
+        var detail = newLayout();
+        ContentsWriter.writeFunction(detail, type, !isTypeName, findSignatures(function));
+        return new Description(isTypeName ? type.color() : color, detail.build());
     }
 
     /**

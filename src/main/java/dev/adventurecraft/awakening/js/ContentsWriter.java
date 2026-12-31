@@ -146,21 +146,9 @@ final class ContentsWriter {
 
     /** Writes a value without its contents. */
     static void writeValue(Formatter out, @Nullable Object value) {
-        if (value instanceof NativeJavaClass type) {
-            CodeColors.write(out, "class", CodeColors.KEYWORD);
-            out.write(" ");
-            ScopeInspector.writeType(out, TypeLabel.of(type.getClassObject()));
-            return;
-        }
         if (value instanceof Function) {
-            List<ScopeInspector.Signature> signatures = ScopeInspector.findSignatures(value);
-            if (signatures.isEmpty()) {
-                CodeColors.write(out, "function", CodeColors.CLOSURE);
-            }
-            else {
-                signatures.getFirst().write(out);
-                out.write(ScopeInspector.describeOverloads(signatures.size()));
-            }
+            TypeLabel type = ScopeInspector.findConstructedType(value, "");
+            writeFunction(out, type, !type.isEmpty(), ScopeInspector.findSignatures(value));
             return;
         }
         if (value instanceof Wrapper wrapper) {
@@ -197,6 +185,38 @@ final class ContentsWriter {
                 }
             }
         }
+    }
+
+    /**
+     * Writes the first way to call a function, and how many more there are.
+     *
+     * @param type what the function is the constructor of, or empty
+     * @param showsType whether to write the name of that type
+     */
+    static void writeFunction(
+        Formatter out,
+        TypeLabel type,
+        boolean showsType,
+        List<ScopeInspector.Signature> signatures
+    ) {
+        if (!type.isEmpty()) {
+            CodeColors.write(out, "class", CodeColors.KEYWORD);
+            if (showsType) {
+                out.write(" ");
+                ScopeInspector.writeType(out, type);
+            }
+            if (!signatures.isEmpty()) {
+                signatures.getFirst().write(out);
+            }
+        }
+        else if (!signatures.isEmpty()) {
+            CodeColors.write(out, "ƒ", CodeColors.CLOSURE); // As in the consoles of browsers.
+            signatures.getFirst().write(out);
+        }
+        else {
+            CodeColors.write(out, "function", CodeColors.CLOSURE);
+        }
+        out.write(ScopeInspector.describeOverloads(signatures.size()));
     }
 
     private static void writeCount(Formatter out, String open, long count, String close) {

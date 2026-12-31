@@ -4,6 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Executable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -53,6 +54,21 @@ public final class RhinoInternals {
     public static @Nullable String getBuiltInName(@Nullable Object function) {
         boolean isBuiltIn = function instanceof LambdaFunction || function instanceof IdFunctionObject;
         return isBuiltIn ? ((BaseFunction) function).getFunctionName() : null;
+    }
+
+    /**
+     * Whether a function is meant to be called with {@code new}. Most functions of scripts can be, so those only count if
+     * their prototype was changed, for example to add a method.
+     *
+     * @param function one without a getter for its prototype, as that would run
+     */
+    public static boolean isConstructor(BaseFunction function) {
+        if (!function.has("prototype", function)) {
+            return function instanceof LambdaConstructor; // Proxy has no prototype.
+        }
+        return getBuiltInName(function) != null ||
+            function.get("prototype", function) instanceof ScriptableObject prototype && !isProxy(prototype) &&
+                !Arrays.equals(prototype.getAllIds(), new Object[] {"constructor"});
     }
 
     /**
