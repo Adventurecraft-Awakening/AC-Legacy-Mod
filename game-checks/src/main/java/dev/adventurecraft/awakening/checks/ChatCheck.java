@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
 import java.util.stream.IntStream;
@@ -273,6 +274,7 @@ public final class ChatCheck {
         once(() -> expect(opens ? mc.screen instanceof AC_ChatScreen && box().isEmpty() : mc.screen == null, what + (opens ? " opens chat" : " does nothing"), mc.screen));
     }
 
+    @SuppressWarnings("unchecked")
     private static void addSteps() {
         newSave(SAVE);
         send("/eval 1 + 2"); message("/eval", "(JS) 3");
@@ -396,6 +398,10 @@ public final class ChatCheck {
                 expect(seen.equals(line), "\"" + line + "\" has all of its text", seen);
             });
         }
+        put("/undostack "); once(() -> { // The rows are only described when they are drawn.
+            popup().open((List<? extends Suggestion>) get(popup().getClass(), popup(), "items"), (Function<? super Suggestion, SuggestionPopup.Row>) get(popup().getClass(), popup(), "describer"));
+            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("/");
+        }); drawn(); once(() -> expect(listed() > 0, "the old list is drawn for a shorter text", listed()));
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });

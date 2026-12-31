@@ -403,8 +403,10 @@ final class ChatSuggestions {
 
     /** The color that a part of a command has once it is typed. */
     private int colorOf(Suggestion suggestion) {
-        int start = this.offset + suggestion.getRange().getStart();
-        String text = this.box.getValue().substring(0, start) + suggestion.getText();
+        String typed = this.box.getValue();
+        // The list may still be the one of an earlier, longer text.
+        int start = Math.min(this.offset + suggestion.getRange().getStart(), typed.length());
+        String text = typed.substring(0, start) + suggestion.getText();
         var context = this.parse(text).getContext().getLastChild();
         if (context.getNodes().isEmpty()) {
             return SuggestionPopup.NAME_COLOR;

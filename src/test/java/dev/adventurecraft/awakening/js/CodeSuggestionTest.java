@@ -542,6 +542,17 @@ class CodeSuggestionTest {
         CodeHighlighter.highlight(CodeTree.parse(code), inspector::colorOf, new LayoutFormatter(StyleSchema.DRAWN));
     }
 
+    @Test
+    void colorsPackagesOfJava() {
+        // As with the option that allows Java in scripts.
+        var inspector = new ScopeInspector(this.cx, this.cx.initStandardObjects(null, false));
+        for (String code : List.of("java.l", "java.lang.String", "Packages.foo", "net.minecraft.script.ScriptVec3")) {
+            var out = new LayoutFormatter(StyleSchema.DRAWN);
+            CodeHighlighter.highlight(CodeTree.parse(code), inspector::colorOf, out);
+            assertEquals(code, out.build().text());
+        }
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         "world.player | FUNCTION", "world.title | FUNCTION", "world.spawn('Pig').health | FUNCTION", "world.width | PROPERTY",

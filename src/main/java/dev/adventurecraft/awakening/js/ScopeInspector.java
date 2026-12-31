@@ -299,7 +299,8 @@ public final class ScopeInspector {
             return CodeColors.FUNCTION;
         }
         int constant = ScriptableObject.READONLY | ScriptableObject.PERMANENT;
-        boolean isConstant = holder instanceof ScriptableObject owner &&
+        // A Java package claims to have every name, and fails to give the attributes of any.
+        boolean isConstant = holder instanceof ScriptableObject owner && !(owner instanceof NativeJavaPackage) &&
             (owner.getAttributes(name) & constant) == constant &&
             !owner.getClassName().equals("String"); // The length of a text.
         return isConstant ? CodeColors.CONSTANT : CodeColors.PROPERTY;
