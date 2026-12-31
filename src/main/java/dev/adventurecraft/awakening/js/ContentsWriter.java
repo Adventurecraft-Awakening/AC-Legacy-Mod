@@ -7,7 +7,10 @@ import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.*;
 
 import java.lang.reflect.Array;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.List;
+import java.util.Locale;
 
 /** Writes a value with its contents. Items past the limits are left out, but each bracket is closed. */
 final class ContentsWriter {
@@ -25,15 +28,21 @@ final class ContentsWriter {
     /** Stands for the items that are left out. */
     private static final String FOLDED = "<...>";
 
+    /** Not safe to share between threads, but values are only written on the one that runs the scripts. */
+    private static final DecimalFormat SCIENTIFIC = createScientificFormat();
+
     private final ScopeInspector inspector;
     private final LayoutFormatter out;
-    private final boolean canRun;
+    private final boolean isPreview;
 
-    /** @param canRun whether a {@code toString} of a script may run */
-    ContentsWriter(ScopeInspector inspector, LayoutFormatter out, boolean canRun) {
+    /**
+     * @param isPreview whether it is shown while typing: no {@code toString} of a script may run then, and the numbers
+     *     in objects and arrays are rounded
+     */
+    ContentsWriter(ScopeInspector inspector, LayoutFormatter out, boolean isPreview) {
         this.inspector = inspector;
         this.out = out;
-        this.canRun = canRun;
+        this.isPreview = isPreview;
     }
 
     /** @return false if there is no more room, which is marked in the text */
@@ -104,8 +113,11 @@ final class ContentsWriter {
             // Two vectors can look the same without being the same object.
             CodeColors.write(this.out, "@" + Integer.toHexString(System.identityHashCode(data)), DARK);
         }
+        else if (this.isPreview && depth > 0 && value instanceof Double number) {
+            CodeColors.write(this.out, shorten(number), CodeColors.NUMBER);
+        }
         else {
-            String type = this.canRun && value instanceof ScriptableObject object ? object.getClassName() : "";
+            String type = !this.isPreview && value instanceof ScriptableObject object ? object.getClassName() : "";
             switch (type) {
                 case "Date" -> this.out.write(cut(Context.toString(value)));
                 case "Error" -> CodeColors.write(this.out, cut(Context.toString(value)), CodeColors.ERROR);
@@ -113,6 +125,23 @@ final class ContentsWriter {
                 default -> writeValue(this.out, value);
             }
         }
+    }
+
+    private static DecimalFormat createScientificFormat() {
+        var symbols = DecimalFormatSymbols.getInstance(Locale.ROOT);
+        symbols.setExponentSeparator("e"); // As in JavaScript.
+        return new DecimalFormat("0.###E0", symbols);
+    }
+
+    /** Rounds to 3 decimals. Those below 0.01 would lose most digits, and look like {@code 1.4e-3}. */
+    private static String shorten(double value) {
+        if (value == Math.rint(value)) {
+            return Context.toString(value); // Also large numbers, which could overflow below.
+        }
+        if (Math.abs(value) < 0.01) {
+            return SCIENTIFIC.format(value);
+        }
+        return Context.toString(Math.rint(value * 1000) / 1000);
     }
 
     /** Writes a value without its contents. */
@@ -144,7 +173,8 @@ final class ContentsWriter {
             case CharSequence string -> CodeColors.write(out, quote(string), CodeColors.STRING);
             case Number number -> CodeColors.write(out, cut(Context.toString(number)), CodeColors.NUMBER);
             case Boolean bool -> CodeColors.write(out, bool.toString(), CodeColors.KEYWORD);
-            case NativeArray array -> writeLength(out, array.getLength());
+            case NativeArray array -> writeCount(out, "[", array.getLength(), " items]");
+            case NativeObject object -> writeCount(out, "{", object.getIds().length, " keys}");
             case Scriptable object -> {
                 out.write("{");
                 // A proxy that was revoked fails to give its class.
@@ -154,7 +184,7 @@ final class ContentsWriter {
             }
             case Object array when array.getClass().isArray() -> {
                 ScopeInspector.writeType(out, TypeLabel.of(array.getClass().getComponentType()));
-                writeLength(out, Array.getLength(array));
+                writeCount(out, "[", Array.getLength(array), " items]");
             }
             default -> {
                 String text = value.toString();
@@ -169,10 +199,10 @@ final class ContentsWriter {
         }
     }
 
-    private static void writeLength(Formatter out, long length) {
-        out.write("[");
-        CodeColors.write(out, Long.toString(length), CodeColors.NUMBER);
-        out.write("]");
+    private static void writeCount(Formatter out, String open, long count, String close) {
+        out.write(open);
+        CodeColors.write(out, Long.toString(count), CodeColors.NUMBER);
+        out.write(close);
     }
 
     private static String cut(String text) {

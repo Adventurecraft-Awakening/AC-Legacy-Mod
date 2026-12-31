@@ -30,8 +30,13 @@ public final class CodeColors {
     private CodeColors() {
     }
 
+    /** Makes a color less prominent than others of its kind. */
+    public static int darken(int color) {
+        return Rgba.scale(color, 0.6F);
+    }
+
     /** Writes text in a color. */
-    static void write(Formatter out, String text, int color) {
+    public static void write(Formatter out, String text, int color) {
         out.push(Style.COLOR, color);
         out.write(text);
         out.pop(1);

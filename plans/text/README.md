@@ -4,3 +4,4 @@
 - [Copy SNBT from chat](chat-snbt-copy.md)
 - [Collapse SNBT and JSON in chat](chat-snbt-tree.md)
 - [Draw more characters](font-coverage.md)
+- [Types for scripts from TypeScript declarations](typescript-declarations.md)

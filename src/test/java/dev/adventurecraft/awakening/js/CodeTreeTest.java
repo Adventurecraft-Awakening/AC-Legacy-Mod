@@ -53,6 +53,7 @@ class CodeTreeTest {
             }
             CodeTree tree = CodeTree.parse(source.toString());
             assertEquals(tree.source(), highlight(tree));
+            CodeSite.locate(tree, random.nextInt(tree.source().length() + 1));
         }
     }
 }

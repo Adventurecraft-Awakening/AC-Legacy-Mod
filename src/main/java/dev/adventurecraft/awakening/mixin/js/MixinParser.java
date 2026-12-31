@@ -1,10 +1,10 @@
 package dev.adventurecraft.awakening.mixin.js;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Parser;
-import org.mozilla.javascript.Token;
 import org.mozilla.javascript.ast.AstNode;
 import org.mozilla.javascript.ast.ErrorNode;
 import org.mozilla.javascript.ast.Name;
@@ -12,8 +12,7 @@ import org.mozilla.javascript.ast.PropertyGet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.Slice;
 
 @Mixin(
     value = Parser.class,
@@ -25,10 +24,10 @@ public abstract class MixinParser {
     CompilerEnvirons compilerEnv;
 
     @Shadow
-    protected abstract int lineNumber();
+    private int currentToken;
 
     @Shadow
-    protected abstract int columnNumber();
+    private int currentFlaggedToken;
 
     @Shadow
     protected abstract void recordComment(int lineno, int column, String comment);
@@ -52,53 +51,33 @@ public abstract class MixinParser {
         return false;
     }
 
-    @Inject(
+    /**
+     * Without a name after a dot, Rhino drops what is before the dot, and the token after it. For suggestions, this
+     * keeps both: the result is a property with an empty name. Scripts that run are parsed as always.
+     */
+    @ModifyReturnValue(
         method = "propertyAccess",
-        at = {
-            @At(
-                value = "RETURN",
-                ordinal = 1
-            ), //
-            @At(
-                value = "RETURN",
-                ordinal = 2
-            ), //
-            @At(
-                value = "RETURN",
-                ordinal = 4
-            ), //
-            @At(
-                value = "RETURN",
-                ordinal = 6
-            ), //
-            @At(
-                value = "RETURN",
-                ordinal = 7
+        at = @At("RETURN"),
+        slice = @Slice(
+            from = @At(
+                value = "INVOKE",
+                target = "Lorg/mozilla/javascript/Parser;nextToken()I"
             )
-        },
-        cancellable = true
+        )
     )
-    private void tryFixupErroredName(
+    private AstNode keepTargetWithoutName(
+        AstNode result,
         int tt,
         AstNode pn,
         boolean isOptionalChain,
-        CallbackInfoReturnable<AstNode> cir,
-        @Local(name = "lineno") int lineno,
-        @Local(name = "dotPos") int dotPos,
-        @Local(name = "column") int column,
-        @Local(name = "token") int token
+        @Local(name = "dotPos") int dotPos
     ) {
-        if (token == Token.EOF || token == Token.RB || token == Token.RP || token == Token.RC || token == Token.SEMI ||
-            token == Token.COMMA) {
-            var error = (ErrorNode) cir.getReturnValue();
-
-            int offset = token == Token.EOF ? 1 : 0;
-            var name = new Name(error.getPosition() + offset, "");
-            name.setLineColumnNumber(this.lineNumber(), this.columnNumber());
-
-            var pg = new PropertyGet(pn, name, dotPos);
-            pg.setLineColumnNumber(lineno, column);
-            cir.setReturnValue(pg);
+        if (!(result instanceof ErrorNode) || !this.compilerEnv.isIdeMode()) {
+            return result;
         }
+        // Lets the parser read the token after the dot again. 
+        // This loses whether a line break came before it, which is only needed for "++".
+        this.currentFlaggedToken = this.currentToken;
+        return new PropertyGet(pn, new Name(result.getPosition(), ""), dotPos);
     }
 }
