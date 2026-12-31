@@ -1,9 +1,9 @@
 # Move the other in-game checks into game-checks
 
 Requested by the user, 2026-12-29: the checks on local branches go into the mod in [game-checks](../../game-checks),
-in a PR of their own after #188.
+in a PR of their own after #194.
 
-**Status:** not started. `ChatCheck` is there already and passes 66 of 66.
+**Status:** not started. `ChatCheck` is there already and passes all of its checks.
 
 ## Now
 
@@ -14,14 +14,17 @@ in a PR of their own after #188.
   of Adventurecraft overwrites both methods, and Mixin should refuse to inject into them with the same priority or a
   lower one (from memory, not tried).
 - `./gradlew build` compiles it, so a change that breaks a check shows up in CI. CI doesn't run the checks yet.
-- The other checks are in `src/main` of branches that were never meant for `main`, each with lines of its own in the
-  mixins there. That is why they went stale: `local/checks` is 91 commits behind `main`.
+- The other checks are in `src/main` of local tags that were never meant for `main`, each with lines of its own in the
+  mixins there. That is why they went stale.
+- `ChatCheck` doesn't cover `/data get`, and those of chat history are only in the older one on `local/checks`. It doesn't
+  count failed screenshots, says only the number of a step that timed out, is disturbed by the real mouse and by Shift,
+  and has the unused `pick` and `more`.
 
 ## The checks
 
-Hooks and lines were read on the branches. None has been moved or compiled against `main` yet.
+Hooks and lines were read on the tags. None has been moved or compiled against `main` yet.
 
-| Check | Branch | Lines | What it checks | Hooks besides the tick |
+| Check | Tag | Lines | What it checks | Hooks besides the tick |
 |---|---|---|---|---|
 | `LightCheck` | `local/checks` | 376 | Torches at chunk borders after a reload | A switch in `MixinChunk`, see below |
 | `HoleCheck` | `local/checks` | 141 | Sections without a mesh after far teleports | None |
@@ -99,13 +102,47 @@ only for looking at.
 5. `SpawnedCheck` and `PathCheck`, if they are still of use. `PathCheck` measures and doesn't pass or fail.
 6. `DoorCheck` and `AuditCheck`, the largest, with hooks in the renderer. Decide first which parts are worth keeping:
    both were written to check one batch of fixes.
-7. Delete the checks from the local branches, once the user agrees.
+7. Delete the checks from the local tags, once the User agrees: they decided to keep all `local/*` tags (2026-12-26).
 
 A PR for 1 to 3 and one for each later step keeps them small.
+
+## Running them until then
+
+Each check drives the game by itself, opens a window, and is off unless its property is set. Check the tag out in a
+worktree and merge `origin/main` in first. A new worktree has no assets yet: leave out `--offline`, or add
+`-x downloadAssets`.
+
+- **`AuditCheck`:** `scripts/auditcheck.sh build`, then `verify`, `holes`, `storage`. Last run: 20 of 20. To run it on newer
+  code without merging (13 conflicts on 2026-12-30), take only `AuditCheck.java`, the script and the `AuditCheck.autoTick`
+  line of `MixinMinecraft.tick`.
+- **`LightCheck` and `HoleCheck`:** `scripts/lightcheck.sh light` or `hole`, then a template `level.dat`. They need no map or
+  save `lightcheck` or `holecheck` from an earlier run, and take ~30 s and ~1 min.
+- **`DoorCheck`:** `scripts/doorcheck.sh make`, then `old`, `light`, `rest`. Makes its own maps.
+- **`ChatCheck`, the older one:** `-PrunJvmArgs=-Dac.chatcheck=1`, then `2`. Needs an empty `maps/chatcheck`, and no `run/saves`
+  or `run/chat_history` from an earlier run. Mode 1 passed 53 of 53; mode 2 (25 checks) wasn't run on its last commits.
+- **`RenderCheck`:** `-Dac.rendercheck=true`, and `-Dac.rendercheck.part=land` for only flight, rebuilds and fog. Makes the
+  worlds `render3`, `rendernether` and `rendersky`; remove them from `maps/` and `run/saves/` to fly over new terrain
+  again. On `local/checks` alone it only compiles.
+- **`FixCheck`:** `-Dac.check=true`, or `-Dac.check.stepOnly=true` or `-Dac.check.paths=true` for a part. Last full run: 59 of
+  59. `checknew` has no `level.dat`. Both maps need `scripts/count.js` (`var fired = fired ? fired + 1 : 1;`),
+  `scripts/created.js` and `scripts/reached.js` (the same with `created` and `reached`), and `entitys/big.txt` (`width=3`,
+  `height=2`, `onCreated=created.js`).
+- **`SpawnedCheck`:** `-Dac.spawnedcheck=true`, with the game rule off and on. On the same tag, `scripts/scopecheck.sh` saves
+  and loads script variables without the game, and prints what is saved and warned about.
+- **`PathCheck`:** `scripts/pathcheck.sh game`. See [path-finding.md](../entities/path-finding.md).
+
+Without the game, on a real `Level` with all mixins:
+
+- **`local/remove-order-test`:** ~2.5 min.
+- **`local/tile-entity-test`:** the tile entity bugs of #179, the video of #82 (`FallCases`), mob spawners with scripts
+  (`SpawnerCases`) and mobs with riders (`RiderCases`). Rebase it onto `origin/main` first, as it needs #183. Fails if a
+  case throws; writes `build/tile-entities-*.txt`.
+- **`local/door-upgrade-test`:** locked doors against what 0.6.0 draws. Writes `build/doors.txt`. Its base is old:
+  `git rebase --onto origin/main 8bfc2267` first (not tried).
 
 ## Not part of this
 
 The tests on a real `Level` without the game (`local/remove-order-test`, `local/tile-entity-test`,
 `local/door-upgrade-test`, and the test classes of `local/script-scope-test` and `local/path-finding-test`) are JUnit
-tests. Since #188, tests run in Fabric Loader with mixins, so they may work in `src/test` with less setup (a guess,
+tests. Since #189, tests run in Fabric Loader with mixins, so they may work in `src/test` with less setup (a guess,
 not tried). The one for the order of removal takes about 2.5 minutes, too long for each build.
