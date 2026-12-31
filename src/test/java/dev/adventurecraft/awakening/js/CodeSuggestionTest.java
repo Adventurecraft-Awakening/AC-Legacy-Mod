@@ -133,7 +133,8 @@ class CodeSuggestionTest {
         "switch (a) wo|", "function g() wo|", "/a/g|", "1 # 2|",
         // Members of what isn't known, or what only running code would tell.
         ".wo|", "nothing.|", "undefined.|", "missing.|", "f().|", "obj.trap.|", "proxy.|", "child.|", "world.file.|",
-        "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|"
+        "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|",
+        "function g(world) { world.|", "world => world.|"
     })
     void suggestsNothing(String text) {
         assertEquals(List.of(), this.names(text));

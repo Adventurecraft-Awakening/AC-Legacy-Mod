@@ -85,7 +85,12 @@ final class SafeEvaluator {
     private Object valueOf(AstNode node) {
         return switch (node) {
             case ParenthesizedExpression parens -> this.valueOf(parens.getExpression());
-            case Name name -> known(this.inspector.readName(name.getIdentifier()));
+            case Name name -> {
+                if (isLocal(name)) {
+                    throw new UnknownValue(); // This code isn't running, so it has no value yet.
+                }
+                yield known(this.inspector.readName(name.getIdentifier()));
+            }
             case StringLiteral string -> string.getValue();
             case NumberLiteral number -> number.getNumber();
             case KeywordLiteral keyword -> switch (keyword.getType()) {
@@ -109,6 +114,18 @@ final class SafeEvaluator {
             case FunctionCall call -> this.call(call);
             default -> throw new UnknownValue();
         };
+    }
+
+    /** Whether a function or block around the name defines it. {@link Name#isLocalName} misses arrow functions. */
+    private static boolean isLocal(Name name) {
+        Scope scope = name.getEnclosingScope();
+        while (scope != null && !(scope instanceof AstRoot)) {
+            if (scope.getSymbol(name.getIdentifier()) != null) {
+                return true;
+            }
+            scope = scope.getEnclosingScope();
+        }
+        return false;
     }
 
     private Object[] valuesOf(List<AstNode> nodes) {
