@@ -33,6 +33,7 @@ bin/
 
 run/
 maps/
+!/game-checks/files/maps/
 
 # python
 

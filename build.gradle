@@ -7,6 +7,7 @@ plugins {
 import groovy.json.StringEscapeUtils
 import org.gradle.internal.os.OperatingSystem
 
+import java.time.Duration
 import java.util.stream.Collectors
 import java.util.stream.Stream
 
@@ -96,6 +97,14 @@ loom {
                 "-Dac.wiki.export=true",
                 "-Dac.wiki.exportDir=${wikiAssetExportDir}"
             )
+            ideConfigGenerated(false)
+        }
+
+        gameChecks {
+            client()
+            runDir("game-checks/build/run")
+            vmArgs("-Dfabric.noGui=true") // A crash fails the run, instead of waiting in a dialog of Fabric Loader.
+            programArgs("--mapsDir", "maps", "--checkChunkThreads")
             ideConfigGenerated(false)
         }
     }
@@ -191,7 +200,13 @@ Provider<MinimalExternalModuleDependency> classified(Provider<MinimalExternalMod
     dependencies.variantOf(dependency, { it.classifier(classifier) }) as Provider<MinimalExternalModuleDependency>
 }
 
+configurations {
+    gameChecks
+}
+
 dependencies {
+    gameChecks project(":game-checks")
+
     implementation libs.lwjgl.injector
 
     implementation platform(libs.lwjgl.bom)
@@ -269,6 +284,29 @@ tasks.register("fixRunResources", Copy) {
 
     from(layout.buildDirectory.dir("resources/main"))
     into("out/production/resources")
+}
+
+// Gives the checks a clean game folder, without the saves of the last run.
+def resetGameChecks = tasks.register("resetGameChecks", Sync) {
+    from("game-checks/files")
+    into("game-checks/build/run")
+    doNotTrackState("The game writes there too.")
+}
+
+tasks.named("runGameChecks") {
+    dependsOn(resetGameChecks)
+    classpath(configurations.gameChecks)
+    timeout = Duration.ofMinutes(10) // The checks can't tell when the game itself hangs.
+
+    def result = file("game-checks/build/run/result.txt")
+    doLast {
+        if (!result.exists()) {
+            throw new GradleException("The game closed before the checks were done, see its log.")
+        }
+        if (!result.text.endsWith(", 0 failed")) {
+            throw new GradleException("Game checks: ${result.text}, see the log of the game.")
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

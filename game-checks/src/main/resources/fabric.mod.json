@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "adventurecraft-game-checks",
+  "version": "1.0.0",
+  "name": "Adventurecraft game checks",
+  "environment": "client",
+  "mixins": [
+    "adventurecraft-game-checks.mixins.json"
+  ],
+  "depends": {
+    "adventurecraft": "*"
+  }
+}

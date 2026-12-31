@@ -1,0 +1,13 @@
+// A mod that checks Adventurecraft in the running game. Start it with ./gradlew runGameChecks; it never ships.
+plugins {
+    id "java"
+}
+
+java {
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_25
+}
+
+dependencies {
+    // Adventurecraft, and the game as its access widener and mappings make it.
+    compileOnly files(rootProject.sourceSets.main.output, rootProject.sourceSets.main.compileClasspath)
+}
