@@ -162,19 +162,33 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 - **Kept, though nothing uses them now** (User): null style values and `NumberNode.ofUnbox`.
 - **`AC_EditBox.render`** must set the color and shadow again before the caret, as `drawText` leaves those of the last span.
 
-## Next: colors for more of the line
+## Colors
 
-- **Color names by what they stand for** (User, 2026-12-31), not only by syntax. In `{a:Math.PI,b:1}` the `1` is orange, but
-  the keys, `Math` and `PI` have no color.
-  - `CodeHighlighter` colors keywords, literals, comments and called functions by syntax. The only thing it asks about a
-    name is whether it is from the game (`isFromGame`). `ScopeInspector` can already tell more, as it does for the list:
-    game object, class, function, property, or unknown.
-  - Small first step: keys and built-ins.
-  - Ideas, not decided: replace that yes/no question by one for the kind of a name, also for members (`Math.PI`); keys in
-    `CodeColors.PROPERTY`, as in results; built-ins such as `Math` in the yellow of the game or a color of their own.
-  - It runs on the main thread for each typed letter, so measure it with members looked up.
-- **Colors for commands** (proposed, a PR of its own): `/eval` itself and commands such as `/health 20` are white.
-  Brigadier's parse result has the range of each argument, and `ChatSuggestions.findCode` already parses the command.
+- **Names are colored by what they stand for** (User, 2026-12-31), not only by syntax.
+  - **Keys of objects** have `CodeColors.PROPERTY`, as in results. An object at the start of the line is parsed as one, as
+    `/eval` reads it, or its keys would be labels of a block to Rhino. If the line is wrong both as an object and as a block,
+    `CodeTree` takes the one whose first mistake comes later. So `{a: 1, b: 2) }` is marked at the `)`, not at a `:`.
+  - **`ScopeInspector.colorOf`** looks up all other names, also members, with what the list uses. So types have the colors
+    of `TypeLabel` in both, and `Vec3` is green in the text now, not yellow. It runs no more than the list and the live
+    result do: getters of the script API, but no functions or getters of scripts.
+  - **Plain on purpose:** unknown names, so that they don't look like mistakes, and variables of scripts. A name that isn't
+    known but is called still has the color of functions, by syntax.
+  - **Built-in names have the color of their value** (User): `NaN` that of numbers, `undefined` that of keywords. Those that
+    aren't constructors, such as `Math` and `JSON`, have the yellow of interfaces, as in some IDEs. Ruled out: the yellow of
+    the game's objects, as it stands for what the game gives to scripts.
+  - **Members by how they are stored** (User): those with a getter or setter have the blue of functions, also when only a
+    script could tell their value. Constants, such as `Math.PI`, are pink, #FFB8CA from the User's editor. So nearly all
+    properties of the script API are blue, and fields and keys have `CodeColors.PROPERTY`.
+  - **The game's objects are a light yellow** (User), to tell them from the yellow of interfaces.
+  - **`Math` and the like show `{43 members}`** in the list (User), as `{Math}` only repeated the name. Other objects show
+    their type without braces, like those of Java: `Map` for a `new Map()`.
+  - **Local names of functions** are known from the tree: a parameter `world` isn't the `world` of the game. This also
+    fixed the list, which had the members of the wrong one.
+  - **Cost** per typed letter, parsing included, measured with a stand-in for the script API
+    (2027-01-01): 2.5 µs instead of 1.7 without looking up names for a line of 59 chars with 2 members, 2.9 instead of 1.4
+    for one of mostly members, and 3.0 instead of 2.2 for an object. Each member is worked out from the start of its chain
+    again, so long chains cost the most.
+  - The names in the list have the same colors as in the text (User).
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.

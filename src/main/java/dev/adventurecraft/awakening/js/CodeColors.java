@@ -16,15 +16,17 @@ public final class CodeColors {
     public static final int REGEXP_ESCAPE = Rgba.fromRgb8(0x60, 0xd0, 0xc0);
     public static final int COMMENT = Rgba.fromRgb8(0x88, 0x88, 0x88);
     public static final int FUNCTION = Rgba.fromRgb8(0x80, 0xc0, 0xff);
-    /** The names in an object that is shown as a value. */
+    /** The names in an object, and members that aren't functions, getters or setters. */
     public static final int PROPERTY = Rgba.fromRgb8(0x55, 0xff, 0xff);
+    /** Members that can't change, such as Math.PI. */
+    public static final int CONSTANT = Rgba.fromRgb8(0xff, 0xb8, 0xca);
     /** See {@link TypeLabel} for which types are which. */
     public static final int PRIMITIVE = Rgba.fromRgb8(0x60, 0xd0, 0xc0);
     public static final int CLASS = Rgba.fromRgb8(0x78, 0xdc, 0x64);
     public static final int INTERFACE = Rgba.fromRgb8(0xe4, 0xe1, 0x58);
     public static final int CLOSURE = Rgba.fromRgb8(0xc3, 0x96, 0xff);
     /** The objects and classes that the game gives to scripts. */
-    public static final int GAME = Rgba.fromRgb8(0xff, 0xd8, 0x60);
+    public static final int GAME = Rgba.fromRgb8(0xff, 0xf0, 0xa8);
     public static final int ERROR = Rgba.fromRgb8(0xff, 0x55, 0x55);
 
     private CodeColors() {

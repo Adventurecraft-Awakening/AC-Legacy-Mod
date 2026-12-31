@@ -16,7 +16,7 @@ class CodeTreeTest {
 
     private static String highlight(CodeTree tree) {
         var out = new LayoutFormatter(StyleSchema.DRAWN);
-        CodeHighlighter.highlight(tree, "world"::equals, out);
+        CodeHighlighter.highlight(tree, _ -> CodeColors.GAME, out);
         return out.build().text();
     }
 

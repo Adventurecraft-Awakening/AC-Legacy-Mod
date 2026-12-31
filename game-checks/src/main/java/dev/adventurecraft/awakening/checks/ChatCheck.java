@@ -349,6 +349,7 @@ public final class ChatCheck {
         once(() -> select(20, 20)); shownMistake("the cursor in the regexp", "Invalid quantifier *"); drawn(); shot("mistake at the cursor");
         put("/eval {a: 1, b: mine}."); once(() -> expect(picked().equals("a"), "an object at the start has members", picked()));
         mistake("/eval {a: 1, b: 2 3}", "missing } after property list");
+        put("/eval {a: Math.PI, b: world.spawnEntity, c: new Vec3(1), d: player.position.x, e: nope.x}"); shot("colors of names");
         put("/eval mine.de"); tap(Keyboard.KEY_TAB); once(() -> expect("1".equals(shownResult()), "Tab updates the result", box()));
         put("/eval [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].join(' and so on and on and on ')"); shot("long result");
         put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> select(6, 20)); drawn(); shot("selection");

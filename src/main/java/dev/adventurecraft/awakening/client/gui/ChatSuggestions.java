@@ -184,7 +184,7 @@ final class ChatSuggestions {
         out.write(text.substring(0, start));
         CodeTree code = this.parseCode(text.substring(start));
         try {
-            CodeHighlighter.highlight(code, this.createInspector()::isFromGame, out);
+            CodeHighlighter.highlight(code, this.createInspector()::colorOf, out);
         }
         catch (StackOverflowError ex) {
             return layout(Node.text(text)); // Rhino visits nested code recursively, such as a sum of 100,000 numbers.

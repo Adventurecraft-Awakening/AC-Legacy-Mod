@@ -54,6 +54,11 @@ public final class RhinoInternals {
             !CustomContextFactory.isVisibleToScripts(field.type().asClass());
     }
 
+    /** Whether a member of a Java object stands for its getter or setter, or both. */
+    public static boolean isJavaProperty(NativeJavaObject object, String name) {
+        return getMembers(object).get(name) instanceof BeanProperty;
+    }
+
     /** The method that Rhino runs to read a property of a Java object, or null if there is none. */
     public static @Nullable Method findGetter(NativeJavaObject object, String name) {
         return getMembers(object).get(name) instanceof BeanProperty property && property.getter != null
