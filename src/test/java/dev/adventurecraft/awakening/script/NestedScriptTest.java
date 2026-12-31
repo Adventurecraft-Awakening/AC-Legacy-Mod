@@ -11,9 +11,11 @@ import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Undefined;
 
+import java.lang.ref.WeakReference;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Scripts that run inside others, which Rhino only allows because of MixinContext. */
@@ -22,6 +24,7 @@ class NestedScriptTest {
     private Context cx;
     private Scriptable scope;
     private ContinuationPending sleeping;
+    private WeakReference<Object> watched;
 
     @BeforeEach
     void setUp() {
@@ -38,6 +41,10 @@ class NestedScriptTest {
                 this.sleeping = pending;
                 return null;
             }
+        });
+        this.define("watch", object -> {
+            this.watched = new WeakReference<>(object);
+            return null;
         });
         this.run("var log = '';");
     }
@@ -65,6 +72,16 @@ class NestedScriptTest {
         this.run("log += 'a'; nest(\"(function() { log += 'b'; sleep(); log += 'd'; })()\"); log += 'c';");
         this.resume();
         assertEquals("abcd", this.run("log"));
+    }
+
+    @Test
+    void aSleepingScriptDoesNotKeepTheOuterOne() {
+        this.run("(function() { var local = {}; watch(local); nest('sleep(); 1'); })()");
+        for (int i = 0; i < 50 && this.watched.get() != null; i++) {
+            System.gc();
+        }
+        assertNull(this.watched.get());
+        this.resume();
     }
 
     @Test

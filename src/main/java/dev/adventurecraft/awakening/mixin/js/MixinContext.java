@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.mixin.js;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.adventurecraft.awakening.js.InterpreterFrames;
 import org.mozilla.javascript.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -101,5 +102,18 @@ public abstract class MixinContext {
         if (ScriptRuntime.hasTopCall(cx)) {
             cir.setReturnValue(callable.call(cx, scope, scope, args));
         }
+    }
+
+    /**
+     * A script that sleeps would keep the frames of the script around it, though that one goes on without it. One that
+     * starts itself again after each sleep would keep those of all runs before it.
+     */
+    @Inject(
+        method = "captureContinuation",
+        at = @At("RETURN")
+    )
+    private void forgetOuterScript(CallbackInfoReturnable<ContinuationPending> cir) {
+        var continuation = (NativeContinuation) cir.getReturnValue().getContinuation();
+        InterpreterFrames.detach(continuation.getImplementation());
     }
 }
