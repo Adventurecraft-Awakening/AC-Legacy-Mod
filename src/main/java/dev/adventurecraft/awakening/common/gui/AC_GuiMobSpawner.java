@@ -9,15 +9,22 @@ import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawnerRenderer;
+import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderDispatcher;
+import net.minecraft.world.ItemInstance;
 import net.minecraft.world.item.Item;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class AC_GuiMobSpawner extends FilePickerScreen {
+
+    private static final ItemRenderer itemRenderer = new ItemRenderer();
 
     private AC_TileEntityMobSpawner mobSpawner;
     private static ArrayList<String> entityTypes = new ArrayList<>();
@@ -123,7 +130,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         buttons.add(button55);
 
         if (this.displayScreen == 0) {
-            buttons.add(new Button(56, 4, 148, buttonWidth, 18, getSpawnMsg(this.mobSpawner.spawnID)));
+            buttons.add(new Button(56, 4, 148, buttonWidth - 20, 18, getSpawnMsg(this.mobSpawner.spawnID)));
 
             List<String> names = new ArrayList<>(entityTypes);
             for (String desc : EntityDescriptions.getDescriptions()) {
@@ -255,7 +262,27 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.mobSpawner.respawnDelay = (int) (this.respawnSlider.sliderValue * 12000.0F + 0.5F);
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
 
+        if (this.displayScreen == 0) {
+            this.renderHeldItem(4 + Math.min(this.width / 2 - 8, 200) - 18, 148);
+        }
         super.render(mouseX, mouseY, tickTime);
+    }
+
+    /** Shows what the button for the item to spawn would take. */
+    private void renderHeldItem(int x, int y) {
+        this.fill(x, y, x + 18, y + 18, 0xff404040);
+        ItemInstance item = this.minecraft.player.inventory.getSelected();
+        if (item == null) {
+            return;
+        }
+        GL11.glPushMatrix();
+        GL11.glRotatef(120.0F, 1.0F, 0.0F, 0.0F);
+        Lighting.turnOn();
+        GL11.glPopMatrix();
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        itemRenderer.renderAndDecorateItem(this.font, this.minecraft.textures, item, x + 1, y + 1);
+        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        Lighting.turnOff();
     }
 
     private void renderMob(float tickTime) {
