@@ -4,7 +4,8 @@ import org.lwjgl.util.vector.Matrix4f;
 
 public interface ExCuboid {
 
-    void addBoxInverted(float var1, float var2, float var3, int var4, int var5, int var6, float var7);
+    /** Sizes can have fractions, which the texture leaves out. */
+    void addBoxInverted(float x, float y, float z, float sizeX, float sizeY, float sizeZ, float inflate);
 
     void setTWidth(int value);
 

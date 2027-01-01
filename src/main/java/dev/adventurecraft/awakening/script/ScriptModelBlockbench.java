@@ -90,6 +90,32 @@ public class ScriptModelBlockbench extends ScriptModelBase {
         this.boxes.add(cuboid);
     }
 
+    /**
+     * Adds a cube with the values that Blockbench saves: its two corners, and the offset in the texture.
+     * A model can have many, such as all cubes of a bone. Leave its position at 0 then, and don't mix them with
+     * {@link #addBox}, as the size of a box moves the whole model.
+     * The texture leaves out fractions of the size. Blockbench does too, except in projects for "Modded Entity".
+     */
+    public void addCube(
+        float fromX, float fromY, float fromZ,
+        float toX, float toY, float toZ,
+        int textureOffsetX, int textureOffsetY,
+        float inflate, boolean mirror) {
+        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
+        cuboid.mirror = mirror;
+        ((ExCuboid) cuboid).setTWidth(this.textureWidth);
+        ((ExCuboid) cuboid).setTHeight(this.textureHeight);
+        // X and Z go the other way in Blockbench.
+        ((ExCuboid) cuboid).addBoxInverted(-toX, fromY, -toZ, toX - fromX, toY - fromY, toZ - fromZ, inflate);
+        this.boxes.add(cuboid);
+
+        // The average center of the cubes. The zero point of a bone is often at the floor, and turns into it.
+        float share = 1F / this.boxes.size(), half = 0.5F * this.pixelSize;
+        this.lightPoint.x += (-(fromX + toX) * half - this.lightPoint.x) * share;
+        this.lightPoint.y += ((fromY + toY) * half - this.lightPoint.y) * share;
+        this.lightPoint.z += (-(fromZ + toZ) * half - this.lightPoint.z) * share;
+    }
+
     public void scaleTo(float x, float y, float z) {
         this.scaleX = x;
         this.scaleY = y;
