@@ -140,7 +140,7 @@ public abstract class ScriptModelBase implements ScriptColor {
         // A model without a texture has the one of the model before it.
         String texture = this.texture != null && !this.texture.isEmpty() || batch == null ? this.texture : batch.texture;
         ScriptVec4 color = this.getColor();
-        var style = new Style(texture, (float) color.getR(), (float) color.getG(), (float) color.getB(), 1.0F);
+        var style = new Style(texture, (float) color.getR(), (float) color.getG(), (float) color.getB(), Math.min((float) color.getA(), 1.0F));
         if (!style.equals(batch)) {
             endBatch();
             style.begin();
@@ -159,8 +159,19 @@ public abstract class ScriptModelBase implements ScriptColor {
                 Textures texMan = Minecraft.instance.textures;
                 texMan.bind(texMan.loadTexture(this.texture));
             }
+            if (this.a < 1.0F) {
+                GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                GL11.glEnable(GL11.GL_BLEND);
+            }
             GL11.glColor4f(this.r, this.g, this.b, this.a);
             Tesselator.instance.begin();
+        }
+
+        void end() {
+            Tesselator.instance.end();
+            if (this.a < 1.0F) {
+                GL11.glDisable(GL11.GL_BLEND);
+            }
         }
     }
 
@@ -168,7 +179,7 @@ public abstract class ScriptModelBase implements ScriptColor {
 
     private static void endBatch() {
         if (batch != null) {
-            Tesselator.instance.end();
+            batch.end();
             batch = null;
         }
     }
