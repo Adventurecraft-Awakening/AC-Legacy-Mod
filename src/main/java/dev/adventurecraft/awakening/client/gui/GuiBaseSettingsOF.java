@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.options.OptionOF;
-import java.util.List;
 import net.minecraft.client.Option;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.Button;
@@ -15,9 +14,7 @@ public abstract class GuiBaseSettingsOF extends Screen implements OptionTooltipP
     protected Screen prevScreen;
     protected String title;
     protected Options options;
-    protected int lastMouseX = 0;
-    protected int lastMouseY = 0;
-    protected long mouseStillTime = 0L;
+    private final OptionTooltip tooltip = new OptionTooltip();
 
     public GuiBaseSettingsOF(Screen prevScreen, Options options, String title) {
         this.prevScreen = prevScreen;
@@ -86,58 +83,6 @@ public abstract class GuiBaseSettingsOF extends Screen implements OptionTooltipP
 
         super.render(mouseX, mouseY, var3);
 
-        if (Math.abs(mouseX - this.lastMouseX) > 5 ||
-            Math.abs(mouseY - this.lastMouseY) > 5) {
-            this.lastMouseX = mouseX;
-            this.lastMouseY = mouseY;
-            this.mouseStillTime = System.currentTimeMillis();
-            return;
-        }
-
-        short hoverDelay = 700;
-        if (System.currentTimeMillis() >= this.mouseStillTime + hoverDelay) {
-            renderTooltip(this, mouseX, mouseY);
-        }
-    }
-
-    public static <S extends Screen & OptionTooltipProvider> void renderTooltip(S screen, int mouseX, int mouseY) {
-        int x = screen.width / 2 - 150;
-        int y = screen.height / 6 - 5;
-        if (mouseY <= y + 98) {
-            y += 105;
-        }
-
-        int xEnd = x + 150 + 150;
-        int yEnd = y + 84 + 10;
-        Button button = getSelectedButton(screen.buttons, mouseX, mouseY);
-        if (button == null) {
-            return;
-        }
-
-        List<String> tooltipLines = screen.getTooltipLines(button);
-        if (tooltipLines == null) {
-            return;
-        }
-
-        screen.fillGradient(x, y, xEnd, yEnd, -536870912, -536870912);
-
-        for (int lineIndex = 0; lineIndex < tooltipLines.size(); ++lineIndex) {
-            String line = tooltipLines.get(lineIndex);
-            screen.font.drawShadow(line, x + 5, y + 5 + lineIndex * 11, 14540253);
-        }
-    }
-
-    public static Button getSelectedButton(List<Button> buttons, int x, int y) {
-        for (Button button : buttons) {
-            boolean hit = x >= button.x &&
-                y >= button.y &&
-                x < button.x + button.width &&
-                y < button.y + button.height;
-
-            if (hit) {
-                return button;
-            }
-        }
-        return null;
+        this.tooltip.render(this, mouseX, mouseY);
     }
 }

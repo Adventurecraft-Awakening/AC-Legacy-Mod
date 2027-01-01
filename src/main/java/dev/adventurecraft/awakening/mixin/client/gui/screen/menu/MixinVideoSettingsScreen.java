@@ -33,9 +33,7 @@ public abstract class MixinVideoSettingsScreen extends Screen implements OptionT
         "options.of.textures", "options.of.details", "options.of.other"
     };
 
-    @Unique private int lastMouseX = 0;
-    @Unique private int lastMouseY = 0;
-    @Unique private long mouseStillTime = 0L;
+    @Unique private final OptionTooltip tooltip = new OptionTooltip();
 
     @Inject(
         method = "<clinit>",
@@ -145,17 +143,7 @@ public abstract class MixinVideoSettingsScreen extends Screen implements OptionT
 
         super.render(mouseX, mouseY, var3);
 
-        if (Math.abs(mouseX - this.lastMouseX) > 5 || Math.abs(mouseY - this.lastMouseY) > 5) {
-            this.lastMouseX = mouseX;
-            this.lastMouseY = mouseY;
-            this.mouseStillTime = System.currentTimeMillis();
-            return;
-        }
-
-        short hoverDelay = 700;
-        if (System.currentTimeMillis() >= this.mouseStillTime + hoverDelay) {
-            GuiBaseSettingsOF.renderTooltip(this, mouseX, mouseY);
-        }
+        this.tooltip.render(this, mouseX, mouseY);
     }
 }
 
