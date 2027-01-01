@@ -38,7 +38,7 @@ public enum FileColumn {
         }
     },
     /** Of images. */
-    PIXELS("Pixels", "1024x1024") {
+    DIMENSIONS("Size", "1024x1024") {
         @Override
         public Cell read(Path path) throws IOException {
             Size size = ImageLoader.loadSize(path.toFile());
