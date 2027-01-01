@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.script;
 
+import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.geom.ModelPart;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,9 +50,7 @@ class ScriptModelBlockbenchTest {
             String side = (at[0][axis] ? "+" : "-") + "xyz".charAt(axis);
             float[] uv = expected.remove(side); // Fails below if a side comes twice.
 
-            // As in Polygon.render, which lights the face by the order of its corners.
-            var corner = face.vertices[1].pos;
-            var normal = corner.vectorTo(face.vertices[2].pos).cross(corner.vectorTo(face.vertices[0].pos));
+            var normal = ExTexturedQuad.getNormal(face);
             double outwards = new double[] {-normal.x, normal.y, -normal.z}[axis];
             assertEquals(at[0][axis], outwards > 0, side + " is lit from outside");
 

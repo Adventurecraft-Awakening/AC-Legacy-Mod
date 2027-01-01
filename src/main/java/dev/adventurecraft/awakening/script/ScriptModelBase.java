@@ -1,23 +1,27 @@
 package dev.adventurecraft.awakening.script;
 
+import dev.adventurecraft.awakening.client.renderer.ModelFaces;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.Textures;
 import net.minecraft.world.level.Level;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vector.Matrix4f;
 import org.lwjgl.util.vector.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 
 public abstract class ScriptModelBase implements ScriptColor {
 
     protected final ArrayList<ModelPart> boxes = new ArrayList<>();
+    /** Of all boxes, or null if some were added since. */
+    private ModelFaces faces;
 
     public ScriptEntity attachedTo;
     public ScriptModelBase modelAttachment;
@@ -86,17 +90,14 @@ public abstract class ScriptModelBase implements ScriptColor {
         exCuboid.setTHeight(this.textureHeight);
         exCuboid.addBoxInverted(x, y, z, sizeX, sizeY, sizeZ, inflate);
         this.boxes.add(cuboid);
+        this.faces = null;
     }
 
-    protected void render(float partialTick, Matrix4f transform) {
+    protected void render(float partialTick, Matrix4f transform, ScriptModelBatch batch) {
         if (boxes.isEmpty()) {
             return;
         }
         Level world = Minecraft.instance.level;
-        Textures texMan = Minecraft.instance.textures;
-        if (this.texture != null && !this.texture.isEmpty()) {
-            texMan.bind(texMan.loadTexture(this.texture));
-        }
 
         var localMat = new Matrix4f();
         this.transform(partialTick, localMat);
@@ -134,43 +135,14 @@ public abstract class ScriptModelBase implements ScriptColor {
                 break;
         }
 
-        ScriptVec4 color = this.getColor();
-        float r = (float) color.getR();
-        float g = (float) color.getG();
-        float b = (float) color.getB();
-        float a = (float) color.getA();
-        if (a < 1.0) {
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glColor4f(r, g, b, Math.min(a, 1.0F));
+        if (this.faces == null) {
+            Polygon[] polygons = this.boxes.stream()
+                .flatMap(cuboid -> Arrays.stream(((ExCuboid) cuboid).getFaces()))
+                .toArray(Polygon[]::new);
+            this.faces = new ModelFaces(polygons, 1.0F / 16.0F);
         }
-        else {
-            GL11.glColor3f(r, g, b);
-        }
-
-        Matrix4f.mul(transform, localMat, localMat);
-        try (var stack = MemoryStack.stackPush()) {
-            var matBuf = stack.mallocFloat(16);
-
-            var mat = new Matrix4f();
-            for (ModelPart cuboid : this.boxes) {
-                var exCuboid = (ExCuboid) cuboid;
-                if (!exCuboid.canRender()) {
-                    continue;
-                }
-
-                mat.load(localMat);
-                exCuboid.translateTo(mat);
-
-                mat.store(matBuf);
-                GL11.glLoadMatrixf(matBuf.flip());
-                exCuboid.render();
-            }
-        }
-
-        if (a < 1.0) {
-            GL11.glDisable(GL11.GL_BLEND);
-        }
+        batch.setStyle(this.texture, this.getColor());
+        batch.addFaces(this.faces, Matrix4f.mul(transform, localMat, localMat));
     }
 
     protected void update() {
@@ -185,6 +157,21 @@ public abstract class ScriptModelBase implements ScriptColor {
 
     public void removeFromRendering() {
         activeModels.remove(this);
+    }
+
+    /** Removes this model, and all that are attached to it or to each other. */
+    public void removeAll() {
+        for (ScriptModelBase model : activeModels.toArray(new ScriptModelBase[0])) {
+            var seen = new HashSet<ScriptModelBase>(); // Scripts can attach models in a circle.
+            ScriptModelBase parent = model;
+            while (parent != null && parent != this && seen.add(parent)) {
+                // As in transform, an entity wins.
+                parent = parent.attachedTo == null ? parent.modelAttachment : null;
+            }
+            if (parent == this) {
+                model.removeFromRendering();
+            }
+        }
     }
 
     public void addToRendering() {
@@ -357,9 +344,13 @@ public abstract class ScriptModelBase implements ScriptColor {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glEnable(GL11.GL_ALPHA_TEST);
 
+        // The corners are moved on the CPU, so that many models fit into one draw.
+        GL11.glLoadIdentity();
+        var batch = new ScriptModelBatch();
         for (ScriptModelBase scriptModel : activeModels) {
-            scriptModel.render(partialTick, transform);
+            scriptModel.render(partialTick, transform, batch);
         }
+        batch.end();
 
         GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);

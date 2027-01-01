@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.extension.client.model;
 
-import org.lwjgl.util.vector.Matrix4f;
+import net.minecraft.client.model.Polygon;
 
 public interface ExCuboid {
 
@@ -11,9 +11,5 @@ public interface ExCuboid {
 
     void setTHeight(int value);
 
-    boolean canRender();
-
-    void render();
-
-    void translateTo(Matrix4f transform);
+    Polygon[] getFaces();
 }

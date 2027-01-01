@@ -2,8 +2,15 @@ package dev.adventurecraft.awakening.extension.client.model;
 
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.Vertex;
+import net.minecraft.world.phys.Vec3;
 
 public interface ExTexturedQuad {
+
+    /** As in {@link Polygon#render}: the order of the corners decides where the face points. */
+    static Vec3 getNormal(Polygon face) {
+        Vec3 corner = face.vertices[1].pos;
+        return corner.vectorTo(face.vertices[2].pos).cross(corner.vectorTo(face.vertices[0].pos)).normalize();
+    }
 
     static Polygon create(Vertex[] vertices, int u0, int v0, int u1, int v1, int texWidth, int texHeight) {
         var quad = new Polygon(vertices);

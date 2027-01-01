@@ -25,7 +25,8 @@ queries are needed before LWJGL ships SDL 3.6. Take Vulkan only for features nei
   Metal or Vulkan, so all GL calls move before the first frame shows.
 - **State becomes pipelines:** a state key and pipeline cache. Alpha test becomes `discard`; fog and lighting
   become shader code.
-- The matrix stack moves to the CPU (JOML or a small `PoseStack`); display lists become vertex buffers.
+- The matrix stack moves to the CPU, see [below](#posestack-for-entities). Display lists become vertex buffers. Those
+  of models are gone already.
 - **No wide lines** (Vulkan has `wideLines`, MoltenVK doesn't): the `glLineWidth` users need lines expanded into
   quads in a vertex shader.
 - **Higher minimum spec:** GL 2.1-only GPUs stop working unless GL stays as a fallback.
@@ -41,6 +42,31 @@ So the cheapest order, whichever API wins:
 
 Mojang went roughly this way: shader-only GL first (from memory: GL 3.2 core from 1.17), then Vulkan,
 experimental in 26.2 and default in 26.4, with GL kept as fallback.
+
+## PoseStack for entities
+
+The goal is a `PoseStack` on the CPU for all entities. It waits for the render layer (User, 2027-01-01).
+
+- **Done without it:** each mob is one draw, and script models that follow each other with the same texture and color share one.
+  Nothing in a vanilla model but `ModelPart` moves anything, so the parts are moved on the CPU, and the GL matrix only has where the
+  mob stands. On an M4 Pro a mob takes 6.9 µs, 10.9 µs with a buffer for each part, and 19 µs with the display lists of vanilla.
+- **What it adds:** mobs with the same texture could share a draw, and shaders need the matrix anyway. What it saves beyond
+  that wasn't measured.
+- **With shaders: one static mesh for each mob** (User, 2027-01-01). All parts are in one vertex buffer, each corner has the number of its
+  part, and the shader moves it with the matrix of that part. Then only the matrices are sent for each frame, and a mob is still one draw.
+  - Without shaders that takes a draw for each part, as fixed function has one matrix for each draw. So until then the corners are
+    sent for each frame: about 5 KB for a mob, so about 16 MB/s for 50 mobs at 60 FPS (calculated).
+  - All timings here are from a Mac, where the CPU and GPU share memory. Not measured with a graphics card of its own memory.
+  - `f5f5ac77` has a `ModelMesh` with a buffer for each part, to start from.
+  - To check: how many matrices fit into the uniforms of GLSL 1.20. Script models can have many bones, such as 46 in a werewolf.
+- **Ruled out: fewer matrix calls alone.** One `glMultMatrixf` instead of the calls to translate and rotate each part saved nothing
+  (10.6 µs against 10.4 µs). The draws cost the time, not the matrices.
+- **Size** (counted 2027-01-01): 202 matrix calls in 30 methods of 22 entity and tile entity renderers of vanilla, 65 for held items, and
+  about 20 files of AC. Two ways:
+  - **Redirect the calls:** one mixin for all those renderers sends them to a stack in Java, which loads its matrix into GL before anything
+    draws the old way. Guess: 150 to 250 lines. Each draw that is missed ends up in the wrong place.
+  - **Use it directly in the renderers:** the clean end state, but it overwrites most of those methods. #160 has a `PoseStack` that only
+    a few renderers use, and emulates the other calls.
 
 ## What decides it
 
