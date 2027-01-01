@@ -31,10 +31,7 @@ public enum FileColumn {
             if (length == null) {
                 return null;
             }
-            String text = length.toMinutes() == 0
-                ? "%.1f s".formatted(length.toMillis() / 1000.0)
-                : "%d:%02d".formatted(length.toMinutes(), length.toSecondsPart());
-            return new Cell(text, length.toMillis());
+            return new Cell(FileDisplayUtil.shortDuration(length), length.toMillis());
         }
     },
     /** Of images. */
