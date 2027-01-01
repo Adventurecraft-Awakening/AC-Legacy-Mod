@@ -1612,8 +1612,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
                     String name = String.format("music/%s", fileName);
                     Minecraft.instance.soundEngine.addStreaming(name, file);
 
-                    String musicName = String.format("music.%s", fileName.replace(".ogg", ""));
-                    this.musicList.add(musicName);
+                    this.musicList.add(ExWorld.getSoundName("music", fileName));
                 }
             }
         }
@@ -1641,8 +1640,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
                 String name = String.format("sound/%s", fileName);
                 Minecraft.instance.soundEngine.add(name, file);
 
-                String soundName = String.format("sound.%s", fileName.replace(".ogg", ""));
-                this.soundList.add(soundName);
+                this.soundList.add(ExWorld.getSoundName("sound", fileName));
             }
         }
     }
@@ -1767,13 +1765,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     @Override
     public @Nullable File getSaveDir() {
         return this.levelIo instanceof LevelStorage storage ? storage.getFolder() : null;
-    }
-
-    @Override
-    public String[] getScriptFiles() {
-        String[] names = this.scriptHandler.getFileNames();
-        Arrays.sort(names);
-        return names;
     }
 
     @Override

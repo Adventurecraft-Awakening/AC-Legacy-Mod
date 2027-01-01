@@ -1,17 +1,14 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import java.io.File;
-
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 
-public class AC_GuiNPC extends Screen {
+public class AC_GuiNPC extends FilePickerScreen {
 
     private AC_EntityNPC npc;
     private EditBox npcName;
@@ -31,6 +28,7 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     public void tick() {
+        super.tick();
         if (this.page == 0) {
             this.npcName.tick();
             this.chatMsg.tick();
@@ -39,6 +37,7 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     public void init() {
+        super.init();
         this.buttons.clear();
 
         final int w4 = (this.width - 16) / 4;
@@ -56,51 +55,44 @@ public class AC_GuiNPC extends Screen {
 
             this.buttons.add(new Button(-1, 4, 104, 160, 18, "Delete NPC"));
 
-            var pathBtn = new Button(-2, 170, 24, 160, 18, "Path To Home");
+            var pathBtn = new Button(-2, 4, 124, 160, 18, "Path To Home");
             this.buttons.add(pathBtn);
             if (!this.npc.pathToHome) {
                 pathBtn.message = "Don't Path Home";
             }
 
-            var trackBtn = new Button(-3, 170, 42, 160, 18, "Track Player");
+            var trackBtn = new Button(-3, 4, 144, 160, 18, "Track Player");
             this.buttons.add(trackBtn);
             if (!this.npc.trackPlayer) {
                 trackBtn.message = "Don't Track Player";
             }
 
-            var attackBtn = new Button(-4, 170, 64, 160, 18, "Can be attacked");
+            var attackBtn = new Button(-4, 4, 164, 160, 18, "Can be attacked");
             this.buttons.add(attackBtn);
             if (!this.npc.isAttackable) {
                 attackBtn.message = "Can't be attacked";
             }
 
-            final int w3 = (this.width - 16) / 3;
-            this.buttons.add(new Button(0, 4, 124, w3, 18, "Player Skin"));
+            this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
-            File npcDir = new File(((ExWorld) Minecraft.instance.level).getLevelDir(), "npc");
-            if (npcDir.isDirectory()) {
-                File[] files = npcDir.listFiles();
-                if (files != null) {
-                    int count = 1;
-                    for (File file : files) {
-                        int x = 4 + (w3 + 4) * (count % 3);
-                        int y = 124 + count / 3 * 20;
-                        String content = file.getName().split("\\.")[0];
-                        this.buttons.add(new Button(count, x, y, w3, 18, content));
-                        count++;
-                    }
-                }
-            }
+            this.addFilePicker(
+                20,
+                this.getMapFiles("npc"),
+                path -> "/npc/" + getFileName(path),
+                this.npc::getTexture,
+                this::setSkin
+            );
         }
         else if (this.page == 1) {
             this.selectedID = 0;
 
-            this.setOnCreated = new Button(0, 4, 24, "");
-            this.setOnUpdate = new Button(1, this.width / 2, 24, "");
-            this.setOnPathReached = new Button(2, 4, 46, "");
-            this.setOnAttacked = new Button(3, this.width / 2, 46, "");
-            this.setOnDeath = new Button(4, 4, 68, "");
-            this.setOnInteraction = new Button(5, this.width / 2, 68, "");
+            int buttonWidth = Math.min(this.width / 2 - 8, 200);
+            this.setOnCreated = new Button(0, 4, 24, buttonWidth, 20, "");
+            this.setOnUpdate = new Button(1, 4, 46, buttonWidth, 20, "");
+            this.setOnPathReached = new Button(2, 4, 68, buttonWidth, 20, "");
+            this.setOnAttacked = new Button(3, 4, 90, buttonWidth, 20, "");
+            this.setOnDeath = new Button(4, 4, 112, buttonWidth, 20, "");
+            this.setOnInteraction = new Button(5, 4, 134, buttonWidth, 20, "");
             this.buttons.add(this.setOnCreated);
             this.buttons.add(this.setOnUpdate);
             this.buttons.add(this.setOnPathReached);
@@ -109,17 +101,7 @@ public class AC_GuiNPC extends Screen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.buttons.add(new Button(6, 4, 90, 200, 20, "Reload Scripts"));
-            this.buttons.add(new Button(7, 4, 112, 160, 18, "None"));
-
-            String[] files = ((ExWorld) this.minecraft.level).getScriptFiles();
-            int id = 1;
-            for (String file : files) {
-                int x = 6 + id % 3 * this.width / 3;
-                int y = 112 + id / 3 * 20;
-                this.buttons.add(new Button(7 + id, x, y, 160, 18, file));
-                id++;
-            }
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         }
     }
 
@@ -135,6 +117,10 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     protected void buttonClicked(Button btn) {
+        if (this.clickPickerButton(btn)) {
+            return;
+        }
+
         if (btn.id <= -20) {
             this.page = Math.abs(btn.id + 20);
             this.init();
@@ -175,36 +161,38 @@ public class AC_GuiNPC extends Screen {
                 }
             }
             else if (btn.id == 0) {
-                ((ExMob) this.npc).setTexture("/mob/char.png");
-            }
-            else if (btn.id > 0) {
-                File npcDir = new File(((ExWorld) Minecraft.instance.level).getLevelDir(), "npc");
-                File[] files = npcDir.listFiles();
-                if (files != null) {
-                    if (btn.id - 1 < files.length) {
-                        ((ExMob) this.npc).setTexture("/npc/" + files[btn.id - 1].getName());
-                    }
-                }
+                this.setSkin("/mob/char.png");
             }
         }
         else if (this.page == 1) {
             if (btn.id < 6) {
                 this.selectedID = btn.id;
+                this.resetScriptNames();
             }
-            else if (btn.id == 6) {
-                ((ExWorld) Minecraft.instance.level).getScriptHandler().loadScripts();
-            }
-            else if (btn.id == 7) {
-                this.updateScriptFile("");
-            }
-            else {
-                this.updateScriptFile(btn.message);
-            }
-
-            this.resetScriptNames();
         }
 
+        this.markUnsaved();
+    }
+
+    private void setSkin(String texture) {
+        ((ExMob) this.npc).setTexture(texture);
+        this.markUnsaved();
+    }
+
+    private void markUnsaved() {
         this.npc.level.getChunkAt((int) this.npc.x, (int) this.npc.z).markUnsaved();
+    }
+
+    private String getScriptFile() {
+        return switch (this.selectedID) {
+            case 0 -> this.npc.getOnCreated();
+            case 1 -> this.npc.getOnUpdate();
+            case 2 -> this.npc.getOnPathReached();
+            case 3 -> this.npc.getOnAttacked();
+            case 4 -> this.npc.getOnDeath();
+            case 5 -> this.npc.getOnInteraction();
+            default -> "";
+        };
     }
 
     private void updateScriptFile(String name) {
@@ -216,6 +204,8 @@ public class AC_GuiNPC extends Screen {
             case 4 -> this.npc.setOnDeath(name);
             case 5 -> this.npc.setOnInteraction(name);
         }
+        this.resetScriptNames();
+        this.markUnsaved();
     }
 
     private void resetScriptNames() {

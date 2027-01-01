@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.common.LightHelper;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -11,10 +12,9 @@ import java.util.Arrays;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.level.Level;
 
-public class AC_GuiWorldConfig extends Screen {
+public class AC_GuiWorldConfig extends FilePickerScreen {
 
     private int page = 0;
     private final Level world;
@@ -44,6 +44,7 @@ public class AC_GuiWorldConfig extends Screen {
 
     @Override
     public void tick() {
+        super.tick();
         if (this.page == 0) {
             this.playerName.tick();
         } else if (this.page == 2) {
@@ -55,6 +56,8 @@ public class AC_GuiWorldConfig extends Screen {
 
     @Override
     public void init() {
+        super.init();
+
         int var1 = (this.width - 16) / 4;
         this.buttons.add(new Button(-1, 4, 0, var1, 18, "Misc"));
         this.buttons.add(new Button(-2, 4 + 4 + var1, 0, var1, 18, "Script"));
@@ -76,25 +79,15 @@ public class AC_GuiWorldConfig extends Screen {
         } else if (this.page == 1) {
             this.selectedID = 0;
             var props = (ExWorldProperties) this.world.levelData;
-            this.setOnNewSave = new Button(0, 4, 24, "OnNewSave (selected): " + props.getOnNewSaveScript());
-            this.setOnLoad = new Button(1, 4, 46, "OnLoad: " + props.getOnLoadScript());
-            this.setOnUpdate = new Button(2, 4, 68, "OnUpdate: " + props.getOnUpdateScript());
+            int buttonWidth = Math.min(this.width / 2 - 8, 200);
+            this.setOnNewSave = new Button(0, 4, 24, buttonWidth, 20, "OnNewSave (selected): " + props.getOnNewSaveScript());
+            this.setOnLoad = new Button(1, 4, 46, buttonWidth, 20, "OnLoad: " + props.getOnLoadScript());
+            this.setOnUpdate = new Button(2, 4, 68, buttonWidth, 20, "OnUpdate: " + props.getOnUpdateScript());
             this.buttons.add(this.setOnNewSave);
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.buttons.add(new Button(3, 4, 90, 200, 20, "Reload Scripts"));
-            this.buttons.add(new Button(4, 4, 112, 160, 18, "None"));
-
-            String[] files = ((ExWorld) this.world).getScriptFiles();
-            int id = 1;
-            for (String file : files) {
-                int x = 4 + id % 3 * this.width / 3;
-                int y = 112 + id / 3 * 20;
-                var btn = new Button(4 + id, x, y, 160, 18, file);
-                this.buttons.add(btn);
-                ++id;
-            }
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);
@@ -114,6 +107,10 @@ public class AC_GuiWorldConfig extends Screen {
 
     @Override
     protected void buttonClicked(Button button) {
+        if (this.clickPickerButton(button)) {
+            return;
+        }
+
         if (button.id < 0) {
             this.page = -button.id - 1;
             this.buttons.clear();
@@ -134,15 +131,8 @@ public class AC_GuiWorldConfig extends Screen {
         } else if (this.page == 1) {
             if (button.id < 3) {
                 this.selectedID = button.id;
-            } else if (button.id == 3) {
-                ((ExWorld) this.world).getScriptHandler().loadScripts();
-            } else if (button.id == 4) {
-                this.updateScriptFile("");
-            } else {
-                this.updateScriptFile(button.message);
+                this.resetScriptNames();
             }
-
-            this.resetScriptNames();
         } else if (this.page == 2) {
             if (button.id == this.applyLightButton.id) {
                 this.applyLightInputs();
@@ -154,6 +144,16 @@ public class AC_GuiWorldConfig extends Screen {
         }
     }
 
+    private String getScriptFile() {
+        var props = (ExWorldProperties) this.world.levelData;
+        return switch (this.selectedID) {
+            case 0 -> props.getOnNewSaveScript();
+            case 1 -> props.getOnLoadScript();
+            case 2 -> props.getOnUpdateScript();
+            default -> "";
+        };
+    }
+
     private void updateScriptFile(String var1) {
         var props = (ExWorldProperties) this.world.levelData;
         if (this.selectedID == 0) {
@@ -163,6 +163,7 @@ public class AC_GuiWorldConfig extends Screen {
         } else if (this.selectedID == 2) {
             props.setOnUpdateScript(var1);
         }
+        this.resetScriptNames();
     }
 
     private void resetScriptNames() {

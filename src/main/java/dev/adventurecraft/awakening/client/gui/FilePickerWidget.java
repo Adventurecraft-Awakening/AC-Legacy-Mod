@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
@@ -15,6 +16,7 @@ import dev.adventurecraft.awakening.util.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.locale.I18n;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
@@ -22,6 +24,9 @@ import java.io.File;
 import java.nio.file.Path;
 import java.text.DateFormat;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,18 +36,46 @@ public class FilePickerWidget extends ScrollableWidget {
     private final List<Entry> storageList = new ArrayList<>();
     private final List<Entry> displayList = new ArrayList<>();
 
+    private final Screen parent;
+    private final Map<Button, Runnable> buttons = new HashMap<>();
+    private final Map<Button, String> tooltips = new HashMap<>();
+    private int nextButtonX;
+
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
-    private int selectedIndex = -1;
+    private final Function<Path, String> toValue;
+    private final Supplier<String> pickedValue;
+    private final Consumer<String> onPick;
+
     private int hoveredIndex = -1;
 
     private IntPoint lastMousePoint = IntPoint.zero;
     private long mouseStillTime = 0L;
 
-    public FilePickerWidget(Screen parent, IntRect layoutRect, int entryHeight) {
+    /**
+     * The screen keeps what is picked, so that it can also change it without the picker.
+     *
+     * @param toValue     what the screen saves for a file, such as its name.
+     * @param pickedValue the value whose file is highlighted.
+     * @param onPick      gets the value of each clicked file, also if it is picked already.
+     */
+    public FilePickerWidget(
+        Screen parent,
+        IntRect layoutRect,
+        int entryHeight,
+        Function<Path, String> toValue,
+        Supplier<String> pickedValue,
+        Consumer<String> onPick
+    ) {
         super(((ExScreen) parent).getMinecraft(), layoutRect, entryHeight);
 
+        this.parent = parent;
+        this.nextButtonX = layoutRect.x + 2;
+        this.toValue = toValue;
+        this.pickedValue = pickedValue;
+        this.onPick = onPick;
+        this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect));
     }
 
@@ -53,6 +86,24 @@ public class FilePickerWidget extends ScrollableWidget {
         return new IntRect(x, layoutRect.y + 2, width, 16);
     }
 
+    /**
+     * Adds a button to the left side of the bar above the files. The search box gets smaller if it has to.
+     *
+     * @param icon       one of the constants in {@link IconButton}.
+     * @param tooltipKey of the text in the lang file.
+     */
+    public void addButton(int icon, String tooltipKey, Runnable onClick) {
+        IntRect box = this.searchPatternBox.getBoxRect();
+        var button = new IconButton(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, 18, icon);
+        this.buttons.put(button, onClick);
+        this.tooltips.put(button, I18n.getInstance().get(tooltipKey));
+        ((List<Button>) this.parent.buttons).add(button);
+
+        this.nextButtonX += button.width + 2;
+        int boxLeft = Math.max(box.x, this.nextButtonX + SearchPatternBox.getButtonsWidth(box.h) + 2);
+        this.searchPatternBox.setRect(IntRect.fromEdges(boxLeft, box.top(), box.right(), box.bot()));
+    }
+
     @Override
     protected int getEntryCount() {
         return this.getActiveList().size();
@@ -60,13 +111,13 @@ public class FilePickerWidget extends ScrollableWidget {
 
     @Override
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
+        Entry entry = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.selectedIndex = entryIndex;
+            this.onPick.accept(entry.savedValue());
         }
         else if (buttonIndex == 1) {
-            Path path = this.getActiveList().get(entryIndex).value();
             try {
-                DesktopUtil.browseFileDirectory(path);
+                DesktopUtil.browseFileDirectory(entry.file());
             }
             catch (Exception ex) {
                 ACMod.LOGGER.warn("Failed to browse file dir: ", ex);
@@ -120,13 +171,13 @@ public class FilePickerWidget extends ScrollableWidget {
         Entry entry = this.getActiveList().get(entryIndex);
         String displayName = entry.getDisplayName();
 
-        if (this.selectedIndex == entryIndex || this.hoveredIndex == entryIndex) {
+        boolean isPicked = entry.savedValue().equals(this.pickedValue.get());
+        if (isPicked || this.hoveredIndex == entryIndex) {
             int width = exText.measureText(displayName, 0).width() + 6;
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);
 
-            boolean isHover = this.selectedIndex != entryIndex && this.hoveredIndex == entryIndex;
-            var borderColor = new IntCorner(isHover ? 0x80808080 : 0xff808080);
-            var backColor = new IntCorner(isHover ? 0x80000000 : 0xff000000);
+            var borderColor = new IntCorner(isPicked ? 0xff808080 : 0x80808080);
+            var backColor = new IntCorner(isPicked ? 0xff000000 : 0x80000000);
 
             GL11.glDisable(GL11.GL_TEXTURE_2D);
             GL11.glEnable(GL11.GL_BLEND);
@@ -154,7 +205,27 @@ public class FilePickerWidget extends ScrollableWidget {
         if (this.searchPatternBox.buttonClicked(button)) {
             return true;
         }
+        Runnable onClick = this.buttons.get(button);
+        if (onClick != null) {
+            onClick.run();
+            return true;
+        }
         return super.buttonClicked(button);
+    }
+
+    public boolean isSearching() {
+        return this.searchPatternBox.isActive();
+    }
+
+    /** Shows these files instead, sorted by name. */
+    public void setFiles(List<Path> files) {
+        this.storageList.clear();
+        files.stream()
+            .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
+            .map(file -> new Entry(file, this.toValue.apply(file)))
+            .forEach(this.storageList::add);
+
+        this.refresh();
     }
 
     public void refresh() {
@@ -184,7 +255,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
         // TODO: colorize path before match styling?
 
-        final String fileName = entry.value().getFileName().toString();
+        final String fileName = entry.file().getFileName().toString();
         matcher.reset(fileName);
 
         int last = 0;
@@ -227,6 +298,20 @@ public class FilePickerWidget extends ScrollableWidget {
         this.renderHoverTooltipUnderMouse(mouseLocation);
     }
 
+    /** The screen draws the buttons, so this has to come after them. */
+    public void renderButtonTooltip(IntPoint mousePoint) {
+        for (Button button : (List<Button>) this.parent.buttons) {
+            String text = this.tooltips.getOrDefault(button, this.searchPatternBox.getTooltip(button));
+            if (text != null && button.isMouseOver(this.client, mousePoint.x, mousePoint.y)) {
+                int width = this.client.font.width(text) + 8;
+                int x = Math.min(mousePoint.x + 8, this.getLayoutRect().right() - width);
+                int y = mousePoint.y + 12;
+                this.fill(x, y, x + width, y + 14, 0xe0000000);
+                this.client.font.drawShadow(text, x + 4, y + 3, Rgba.WHITE);
+            }
+        }
+    }
+
     private void renderHoverTooltipUnderMouse(IntPoint mousePoint) {
         IntPoint mouseDelta = mousePoint.sub(this.lastMousePoint).abs();
         if (mouseDelta.x > 5 || mouseDelta.y > 5) {
@@ -251,7 +336,7 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     public void renderHoverTooltip(int entryIndex, IntPoint mousePoint) {
-        Path path = this.getActiveList().get(entryIndex).value();
+        Path path = this.getActiveList().get(entryIndex).file();
         File file = path.toFile();
 
         List<String> lines = new ArrayList<>();
@@ -319,18 +404,6 @@ public class FilePickerWidget extends ScrollableWidget {
         texMan.releaseTexture(texId);
     }
 
-    public Entry getSelectedEntry() {
-        int index = this.getSelectedIndex();
-        if (index != -1) {
-            return this.getActiveList().get(index);
-        }
-        return null;
-    }
-
-    public int getSelectedIndex() {
-        return this.selectedIndex;
-    }
-
     public int getHoveredIndex() {
         return this.hoveredIndex;
     }
@@ -355,20 +428,27 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     public static class Entry {
-        private final Path value;
+        private final Path file;
+        private final String savedValue;
         private String displayName;
 
-        public Entry(Path value) {
-            this.value = value;
+        public Entry(Path file, String savedValue) {
+            this.file = file;
+            this.savedValue = savedValue;
         }
 
-        public Path value() {
-            return value;
+        public Path file() {
+            return this.file;
+        }
+
+        /** What the screen saves when this entry is picked. */
+        public String savedValue() {
+            return this.savedValue;
         }
 
         public String getDisplayName() {
             if (this.displayName == null) {
-                this.displayName = FileDisplayUtil.colorizePath(this.value.getFileName());
+                this.displayName = FileDisplayUtil.colorizePath(this.file.getFileName());
             }
             return this.displayName;
         }

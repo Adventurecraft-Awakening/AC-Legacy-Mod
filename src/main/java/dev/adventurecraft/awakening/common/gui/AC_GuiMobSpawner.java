@@ -1,29 +1,20 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
-import dev.adventurecraft.awakening.common.AC_JScriptHandler;
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.common.GuiSlider2;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.item.AC_Items;
-import dev.adventurecraft.awakening.layout.IntBorder;
-import dev.adventurecraft.awakening.layout.IntPoint;
-import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.Item;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
-public class AC_GuiMobSpawner extends Screen {
+public class AC_GuiMobSpawner extends FilePickerScreen {
 
     private AC_TileEntityMobSpawner mobSpawner;
     private static ArrayList<String> entityTypes = new ArrayList<>();
@@ -35,14 +26,8 @@ public class AC_GuiMobSpawner extends Screen {
     Button setOnUpdate;
     int selectedID;
 
-    FilePickerWidget scriptWidget;
-    int selectedScriptId;
-
     public AC_GuiMobSpawner(AC_TileEntityMobSpawner entity) {
         this.mobSpawner = entity;
-
-        // create dummy picker to avoid null-checks
-        this.scriptWidget = new FilePickerWidget(this, IntRect.zero, 0);
     }
 
     private static String getDropItemMsg(int itemId) {
@@ -88,48 +73,55 @@ public class AC_GuiMobSpawner extends Screen {
 
     @Override
     public void init() {
+        super.init();
         var buttons = (List<Button>) this.buttons;
         buttons.clear();
+
+        int width = (this.width - 16) / 4;
+        buttons.add(new Button(57, 4, 0, width, 18, "Select Spawn"));
+        buttons.add(new Button(58, 4 + 4 + width, 0, width, 18, "Select Drops"));
+        buttons.add(new Button(59, 4 + 2 * (4 + width), 0, width, 18, "Select Triggers"));
+        buttons.add(new Button(60, 4 + 3 * (4 + width), 0, width, 18, "Select Scripts"));
+
+        // The file picker takes the right half, while the other pages need their height.
+        boolean isStacked = this.displayScreen == 3;
+        int rightX = isStacked ? 4 : this.width / 2;
+        int buttonWidth = Math.min(this.width / 2 - 8, 200);
 
         this.spawnCountSlider = new GuiSlider2(
             50,
             4,
-            44,
+            62,
             10,
             String.format("Spawn Count: %d", this.mobSpawner.spawnNumber),
             (float) this.mobSpawner.spawnNumber / 15.0F
         );
-        this.spawnCountSlider.width = 200;
+        this.spawnCountSlider.width = buttonWidth;
         buttons.add(this.spawnCountSlider);
 
         this.respawnSlider = new GuiSlider2(
             51,
-            this.width / 2,
-            44,
+            rightX,
+            isStacked ? 84 : 62,
             10,
             "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay)),
             (float) this.mobSpawner.respawnDelay / 12000.0F
         );
-        this.respawnSlider.width = 200;
+        this.respawnSlider.width = buttonWidth;
         buttons.add(this.respawnSlider);
 
-        buttons.add(new Button(53, this.width / 2, 4, 200, 18, getSpawnOnTypeMsg(this.mobSpawner)));
+        int typeY = isStacked ? 106 : 22;
+        buttons.add(new Button(53, rightX, typeY, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
 
         var button55 = new Button(
             55,
-            this.width / 2,
-            24,
-            200,
+            rightX,
+            isStacked ? 126 : 42,
+            buttonWidth,
             18,
             formatSpawnVec(this.mobSpawner.minSpawnVec, this.mobSpawner.maxSpawnVec)
         );
         buttons.add(button55);
-
-        int width = (this.width - 16) / 4;
-        buttons.add(new Button(57, 4, 64, width, 18, "Select Spawn"));
-        buttons.add(new Button(58, 4 + 4 + width, 64, width, 18, "Select Drops"));
-        buttons.add(new Button(59, 4 + 2 * (4 + width), 64, width, 18, "Select Triggers"));
-        buttons.add(new Button(60, 4 + 3 * (4 + width), 64, width, 18, "Select Scripts"));
 
         int scriptIdOffset = 120;
 
@@ -165,49 +157,22 @@ public class AC_GuiMobSpawner extends Screen {
         }
         else if (this.displayScreen == 3) {
             this.selectedID = 0;
-            int subWidth = this.width / 2 - 5;
-            this.setOnTrigger = new Button(
-                61,
-                4,
-                84,
-                subWidth,
-                20,
-                "OnSpawn (selected): " + this.mobSpawner.onTriggerScriptFile
-            );
-            this.setOnDetrigger = new Button(
-                62,
-                this.width / 2 - 1,
-                84,
-                subWidth,
-                20,
-                "OnDeath: " + this.mobSpawner.onDetriggerScriptFile
-            );
-            this.setOnUpdate = new Button(63, 4, 104, subWidth, 20, "OnUpdate: " + this.mobSpawner.onUpdateScriptFile);
+            this.setOnTrigger = new Button(61, 4, 148, buttonWidth, 20, "");
+            this.setOnDetrigger = new Button(62, 4, 170, buttonWidth, 20, "");
+            this.setOnUpdate = new Button(63, 4, 192, buttonWidth, 20, "");
+            this.resetNames();
             buttons.add(this.setOnTrigger);
             buttons.add(this.setOnDetrigger);
             buttons.add(this.setOnUpdate);
 
-            buttons.add(new Button(64, this.width / 2 - 1, 104, subWidth, 20, "Reload Scripts"));
-            buttons.add(new Button(65, 4, 124, (this.width - 12) / 3, 18, "None"));
-
-            int scriptY = 124;
-            int scriptHeight = this.height - scriptY;
             // TODO: do not recreate widget
-            this.scriptWidget = new FilePickerWidget(
-                this,
-                new IntRect(this.width / 2, scriptY, this.width / 2, scriptHeight),
-                16
-            );
-            this.scriptWidget.setLayoutBorder(new IntBorder(0, 0, 20, 0));
-            this.selectedScriptId = -1;
-
-            this.reloadScriptList(((ExWorld) this.minecraft.level).getScriptHandler());
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         }
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.scriptWidget.buttonClicked(button)) {
+        if (this.clickPickerButton(button)) {
             return;
         }
 
@@ -267,20 +232,6 @@ public class AC_GuiMobSpawner extends Screen {
                 this.resetNames();
             }
         }
-        else if (button.id == 64) {
-            if (this.displayScreen == 3) {
-                var scriptHandler = ((ExWorld) this.mobSpawner.level).getScriptHandler();
-                scriptHandler.loadScripts();
-                this.reloadScriptList(scriptHandler);
-                this.resetNames();
-            }
-        }
-        else if (button.id == 65) {
-            if (this.displayScreen == 3) {
-                this.updateScriptFile("");
-                this.resetNames();
-            }
-        }
         else if (button.id >= 120) {
             if (this.displayScreen == 0) {
                 this.mobSpawner.entityID = button.message;
@@ -303,42 +254,17 @@ public class AC_GuiMobSpawner extends Screen {
     }
 
     @Override
-    public void mouseEvent() {
-        super.mouseEvent();
-
-        if (this.displayScreen == 3) {
-            this.scriptWidget.onMouseEvent();
-        }
-    }
-
-    protected @Override void keyPressed(char codepoint, int key) {
-        super.keyPressed(codepoint, key);
-
-        this.scriptWidget.charTyped(codepoint, key);
-    }
-
-    protected @Override void mouseClicked(int mouseX, int mouseY, int button) {
-        super.mouseClicked(mouseX, mouseY, button);
-
-        this.scriptWidget.clicked(new IntPoint(mouseX, mouseY), button);
-    }
-
-    public @Override void tick() {
-        this.scriptWidget.tick();
-    }
-
-    @Override
     public void render(int mouseX, int mouseY, float tickTime) {
         this.fill(0, 0, this.width, this.height, Integer.MIN_VALUE);
         int color = 14737632;
-        this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 4, color);
-        this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 14, color);
-        this.drawString(this.font, "Respawn In: %ss".formatted(formatDelay(this.mobSpawner.delay)), 4, 24, color);
+        this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 22, color);
+        this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 32, color);
+        this.drawString(this.font, "Respawn In: %ss".formatted(formatDelay(this.mobSpawner.delay)), 4, 42, color);
         if (this.mobSpawner.hasDroppedItem) {
-            this.drawString(this.font, "Has Dropped An Item", 4, 34, color);
+            this.drawString(this.font, "Has Dropped An Item", 4, 52, color);
         }
         else {
-            this.drawString(this.font, "Has Not Dropped An Item", 4, 34, color);
+            this.drawString(this.font, "Has Not Dropped An Item", 4, 52, color);
         }
 
         this.mobSpawner.spawnNumber = (int) (this.spawnCountSlider.sliderValue * 15.0F + 0.5F);
@@ -346,19 +272,6 @@ public class AC_GuiMobSpawner extends Screen {
 
         this.mobSpawner.respawnDelay = (int) (this.respawnSlider.sliderValue * 12000.0F + 0.5F);
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
-
-        if (this.displayScreen == 3) {
-            this.scriptWidget.render(new IntPoint(mouseX, mouseY), tickTime);
-
-            int currentScriptId = this.scriptWidget.getSelectedIndex();
-            if (this.selectedScriptId != currentScriptId) {
-                this.selectedScriptId = currentScriptId;
-
-                var entry = this.scriptWidget.getSelectedEntry();
-                this.updateScriptFile(entry == null ? "" : entry.value().getFileName().toString());
-                this.resetNames();
-            }
-        }
 
         super.render(mouseX, mouseY, tickTime);
     }
@@ -379,16 +292,6 @@ public class AC_GuiMobSpawner extends Screen {
         return false;
     }
 
-    private void reloadScriptList(AC_JScriptHandler scriptHandler) {
-        List<FilePickerWidget.Entry> list = this.scriptWidget.getStorageList();
-        list.clear();
-
-        Path[] files = scriptHandler.getFiles();
-        Arrays.stream(files).map(FilePickerWidget.Entry::new).collect(Collectors.toCollection(() -> list));
-
-        this.scriptWidget.refresh();
-    }
-
     private void resetNames() {
         this.setOnTrigger.message = "OnSpawn: " + this.mobSpawner.onTriggerScriptFile;
         this.setOnDetrigger.message = "OnDeath: " + this.mobSpawner.onDetriggerScriptFile;
@@ -405,6 +308,15 @@ public class AC_GuiMobSpawner extends Screen {
         }
     }
 
+    private String getScriptFile() {
+        return switch (this.selectedID) {
+            case 0 -> this.mobSpawner.onTriggerScriptFile;
+            case 1 -> this.mobSpawner.onDetriggerScriptFile;
+            case 2 -> this.mobSpawner.onUpdateScriptFile;
+            default -> "";
+        };
+    }
+
     private void updateScriptFile(String var1) {
         if (this.selectedID == 0) {
             this.mobSpawner.onTriggerScriptFile = var1;
@@ -415,6 +327,7 @@ public class AC_GuiMobSpawner extends Screen {
         else if (this.selectedID == 2) {
             this.mobSpawner.onUpdateScriptFile = var1;
         }
+        this.resetNames();
     }
 
     private static String formatDelay(int delay) {

@@ -19,6 +19,9 @@ public abstract class ScrollableWidget extends GuiComponent {
 
     public static final long DOUBLE_CLICK_TIME = 250L;
 
+    /** Screens use 0 and small negative IDs for buttons of their own. */
+    private static final int NO_BUTTON = Integer.MIN_VALUE;
+
     public final Minecraft client;
     private IntRect layoutRect;
     private IntBorder layoutBorder;
@@ -27,8 +30,8 @@ public abstract class ScrollableWidget extends GuiComponent {
     protected final int entryHeight;
 
     private int scrollbarWidth;
-    private int scrollUpButtonId;
-    private int scrollDownButtonId;
+    private int scrollUpButtonId = NO_BUTTON;
+    private int scrollDownButtonId = NO_BUTTON;
 
     private double dragDistance = -2.0;
     private double scrollAmount;
@@ -416,6 +419,10 @@ public abstract class ScrollableWidget extends GuiComponent {
 
     public void setLayoutBorder(IntBorder value) {
         this.layoutBorder = value;
+    }
+
+    public int getScrollbarWidth() {
+        return this.scrollbarWidth;
     }
 
     public Point getScroll() {

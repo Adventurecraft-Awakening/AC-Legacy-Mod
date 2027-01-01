@@ -119,8 +119,6 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
     /** The save's folder, or null on a server or without a save. */
     @Nullable File getSaveDir();
 
-    String[] getScriptFiles();
-
     float getTimeOfDay();
 
     void setTimeOfDay(long value);
@@ -130,6 +128,11 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
     void setSpawnYaw(float value);
 
     AC_UndoStack getUndoStack();
+
+    /** The name of a file in the music or sound folder of a map, such as "music.cave" for "Cave.ogg". */
+    static String getSoundName(String folder, String fileName) {
+        return folder + "." + fileName.toLowerCase().replace(".ogg", "");
+    }
 
     ArrayList<String> getMusicList();
 

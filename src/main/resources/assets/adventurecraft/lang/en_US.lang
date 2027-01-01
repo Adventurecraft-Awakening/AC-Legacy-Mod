@@ -2,6 +2,14 @@
 mapList.title=Select a Map to Play
 mapList.newMap=New Map
 
+## File picker tooltips
+filePicker.reloadScripts=Reload scripts
+filePicker.clearScript=Clear script
+filePicker.clearSound=Clear sound
+filePicker.matchCase=Match case
+filePicker.matchWords=Match whole words
+filePicker.useRegex=Use Java RegExp
+
 ## Video Settings names
 options.renderDistance=Chunk Render Distance
 options.of.brightness=Brightness
