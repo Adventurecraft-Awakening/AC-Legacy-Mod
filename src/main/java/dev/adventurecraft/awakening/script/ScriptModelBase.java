@@ -195,10 +195,6 @@ public abstract class ScriptModelBase implements ScriptColor {
         this.setRGB(brightness, brightness, brightness);
     }
 
-    public void setBrightness(int brightness) {
-        this.setBrightness(Math.max(brightness, 255) / 256.0F);
-    }
-
     @Deprecated
     public void setRGB(double r, double g, double b) {
         this.color.setR(r);
