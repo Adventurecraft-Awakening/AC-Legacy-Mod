@@ -7,6 +7,7 @@ import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.js.CodeHighlighter;
+import dev.adventurecraft.awakening.js.CodeTree;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
@@ -22,6 +23,7 @@ import net.minecraft.locale.I18n;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -40,7 +42,7 @@ public class SearchPatternBox {
 
     private boolean dirty;
     private @Nullable Pattern pattern;
-    private @Nullable PatternSyntaxException syntaxError;
+    private @Nullable CodeTree.Mistake mistake;
 
     public SearchPatternBox(Screen parent, IntRect layoutRect) {
         this.textBox = new AC_EditBox(layoutRect, "");
@@ -131,8 +133,8 @@ public class SearchPatternBox {
     public void render() {
         this.textBox.render(this.font);
 
-        if (this.syntaxError != null) {
-            this.renderSyntaxError(this.syntaxError);
+        if (this.mistake != null) {
+            this.renderMistake(this.mistake);
         }
     }
 
@@ -142,18 +144,18 @@ public class SearchPatternBox {
             if (text == null) {
                 text = "";
             }
-            this.refresh();
+            this.mistake = null;
             this.refreshButtonLabels();
             this.pattern = this.compilePattern(text);
-            this.textBox.setHighlighter(this::highlight); // The colors depend on the toggle and the error.
+            this.textBox.setHighlighter(this::highlight); // The colors depend on the toggle.
             this.dirty = false;
         }
         return this.pattern;
     }
 
-    /** Colors regular expressions like in chat, except for those with an error, which are all red. */
+    /** Colors regular expressions like in chat. */
     private TextLayout highlight(String text) {
-        if (!this.useRegex || this.syntaxError != null) {
+        if (!this.useRegex) {
             return AC_EditBox.colorCodes(text);
         }
         var out = new LayoutFormatter(StyleSchema.DRAWN);
@@ -169,9 +171,6 @@ public class SearchPatternBox {
         if (!this.useRegex) {
             pattern = Pattern.quote(pattern);
         }
-        if (this.matchWords) {
-            pattern = "\\b" + pattern + "\\b";
-        }
 
         int flags = 0;
         if (!this.matchCase) {
@@ -179,16 +178,32 @@ public class SearchPatternBox {
         }
 
         try {
-            return Pattern.compile(pattern, flags);
+            Pattern typed = Pattern.compile(pattern, flags);
+            // Only now, so that a mistake is where it was typed.
+            return this.matchWords ? Pattern.compile("\\b" + pattern + "\\b", flags) : typed;
         }
         catch (PatternSyntaxException ex) {
-            this.syntaxError = ex;
-
-            var box = this.textBox;
-            box.setActiveTextColor(Rgba.fromRgb8(0xff, 0, 0));
-            box.setInactiveTextColor(Rgba.fromRgb8(0x8f, 0, 0));
+            this.mistake = findMistake(ex);
             return null;
         }
+    }
+
+    /** Finds the piece that the mistake is in, as Java only tells a position in or after it. */
+    private static CodeTree.Mistake findMistake(PatternSyntaxException error) {
+        String pattern = error.getPattern();
+        int index = error.getIndex();
+        if (error.getDescription().startsWith("Unmatched closing")) {
+            index++; // The only one that is before its char.
+        }
+        index = Math.clamp(index, 0, pattern.length() - 1);
+
+        Matcher pieces = CodeHighlighter.JAVA_REGEXP_PIECE.matcher(pattern);
+        while (pieces.find()) {
+            if (pieces.start() <= index && index < pieces.end()) {
+                return new CodeTree.Mistake(error.getDescription(), pieces.start(), pieces.end());
+            }
+        }
+        return new CodeTree.Mistake(error.getDescription(), index, index + 1);
     }
 
     private void setButtonLabel(Button button, boolean enabled, String message) {
@@ -202,25 +217,15 @@ public class SearchPatternBox {
         this.setButtonLabel(this.useRegexButton, this.useRegex, ".*");
     }
 
-    private void refresh() {
-        this.syntaxError = null;
-        this.textBox.resetTextColor();
-    }
-
-    private void renderSyntaxError(PatternSyntaxException error) {
-        var text = new StringBuilder();
-        text.append(error.getDescription());
-
-        int index = error.getIndex();
-        if (index >= 0) {
-            text.append(" near index ");
-            text.append(index);
-        }
+    private void renderMistake(CodeTree.Mistake mistake) {
+        int length = this.textBox.getLength(); // The text can be newer than the mistake.
+        this.textBox.underline(
+            this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
 
         var rect = this.textBox.getRect();
         var font = (ExTextRenderer) this.font;
 
-        int textWidth = font.measureText(text, 0).width();
+        int textWidth = font.measureText(mistake.message(), 0).width();
         int x = rect.x + rect.w - textWidth - 4;
         int y = rect.y + rect.h + 4;
 
@@ -231,7 +236,7 @@ public class SearchPatternBox {
         DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
         DrawUtil.endFill(ts);
 
-        font.drawString(text, x, y, CodeColors.ERROR, true);
+        font.drawString(mistake.message(), x, y, CodeColors.ERROR, true);
     }
 
     public boolean isActive() {

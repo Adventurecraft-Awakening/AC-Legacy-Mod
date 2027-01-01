@@ -590,19 +590,10 @@ final class ChatSuggestions {
 
     /** Draws a line under each mistake in the code. */
     private void renderLines(Font font, List<CodeTree.Mistake> mistakes) {
-        CharSequence text = this.box.getValueSpan();
-        IntPoint point = this.box.getValueRenderPoint();
-        TextRendererState state = ((ExTextRenderer) font).createState();
-        var ts = Tesselator.instance;
-        DrawUtil.beginFill(ts);
         for (CodeTree.Mistake mistake : mistakes) {
-            int start = this.codeStart + mistake.start();
-            int left = point.x + state.measureLiteral(text, 0, start);
-            int right = left + state.measureLiteral(text, start, this.codeStart + mistake.end());
-            var line = IntRect.fromEdges(left, point.y + 9, right, point.y + 10);
-            DrawUtil.fillRect(ts, line.asFloat(), CodeColors.ERROR);
+            this.box.underline(
+                font, this.codeStart + mistake.start(), this.codeStart + mistake.end(), CodeColors.ERROR);
         }
-        DrawUtil.endFill(ts);
     }
 
     /** Shows the rest of the selected suggestion after the text, if the caret is there. */

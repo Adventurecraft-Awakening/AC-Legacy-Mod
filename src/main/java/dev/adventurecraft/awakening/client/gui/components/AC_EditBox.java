@@ -440,6 +440,18 @@ public class AC_EditBox extends GuiComponent {
         this.reportTextInputArea(font);
     }
 
+    /** Draws a line under a part of the text. */
+    public void underline(Font font, int start, int end, int color) {
+        var state = ((ExTextRenderer) font).createState();
+        IntPoint point = this.getValueRenderPoint();
+        int left = point.x + state.measureLiteral(this.value, 0, start);
+        int right = left + state.measureLiteral(this.value, start, end);
+        var ts = Tesselator.instance;
+        DrawUtil.beginFill(ts);
+        DrawUtil.fillRect(ts, IntRect.fromEdges(left, point.y + 9, right, point.y + 10).asFloat(), color);
+        DrawUtil.endFill(ts);
+    }
+
     /** Tells the IME where this box is being edited, while it has focus. */
     private void reportTextInputArea(Font font) {
         EditSelection sel = this.selection;
