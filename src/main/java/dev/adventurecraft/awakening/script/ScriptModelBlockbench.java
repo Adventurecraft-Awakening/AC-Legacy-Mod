@@ -1,8 +1,6 @@
 package dev.adventurecraft.awakening.script;
 
-import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.util.MathF;
-import net.minecraft.client.model.geom.ModelPart;
 import org.lwjgl.util.vector.Matrix4f;
 
 public class ScriptModelBlockbench extends ScriptModelBase {
@@ -82,12 +80,24 @@ public class ScriptModelBlockbench extends ScriptModelBase {
         int width, int height, int length,
         int textureOffsetX, int textureOffsetY, float inflate) {
         this.setSize(width, height, length);
+        this.addCuboid(0, 0, 0, width, height, length, textureOffsetX, textureOffsetY, inflate, false);
+    }
 
-        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
-        ((ExCuboid) cuboid).setTWidth(this.textureWidth);
-        ((ExCuboid) cuboid).setTHeight(this.textureHeight);
-        ((ExCuboid) cuboid).addBoxInverted(0, 0, 0, width, height, length, inflate);
-        this.boxes.add(cuboid);
+    /**
+     * Adds a cube with the values that Blockbench saves: its two corners, and the offset in the texture.
+     * A model can have many, such as all cubes of a bone. Leave its position at 0 then, and don't mix them with
+     * {@link #addBox}, as the size of a box moves the whole model.
+     * The texture leaves out fractions of the size. Blockbench does too, except in projects for "Modded Entity".
+     */
+    public void addCube(
+        float fromX, float fromY, float fromZ,
+        float toX, float toY, float toZ,
+        int textureOffsetX, int textureOffsetY,
+        float inflate, boolean mirror) {
+        // X and Z go the other way in Blockbench.
+        this.addCuboid(
+            -toX, fromY, -toZ, toX - fromX, toY - fromY, toZ - fromZ,
+            textureOffsetX, textureOffsetY, inflate, mirror);
     }
 
     public void scaleTo(float x, float y, float z) {

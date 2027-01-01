@@ -1156,6 +1156,9 @@ public abstract class MixinWorldEventRenderer implements ExWorldEventRenderer {
 
     @Override
     public void updateAllTheRenderers() {
+        if (this.chunks == null) {
+            return;
+        }
         for (Chunk item : this.chunks) {
             if (!item.dirty) {
                 this.dirtyChunks.add(item);

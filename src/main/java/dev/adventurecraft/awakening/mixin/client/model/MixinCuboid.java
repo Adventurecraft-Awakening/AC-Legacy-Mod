@@ -76,10 +76,10 @@ public abstract class MixinCuboid implements ExCuboid {
     }
 
     @Override
-    public void addBoxInverted(float offsetX, float offsetY, float offsetZ, int width, int height, int length, float offsetLength) {
-        float offsetMaxX = offsetX + (float) width + offsetLength;
-        float offsetMaxY = offsetY + (float) height + offsetLength;
-        float offsetMaxZ = offsetZ + (float) length + offsetLength;
+    public void addBoxInverted(float offsetX, float offsetY, float offsetZ, float sizeX, float sizeY, float sizeZ, float offsetLength) {
+        float offsetMaxX = offsetX + sizeX + offsetLength;
+        float offsetMaxY = offsetY + sizeY + offsetLength;
+        float offsetMaxZ = offsetZ + sizeZ + offsetLength;
         offsetX -= offsetLength;
         offsetY -= offsetLength;
         offsetZ -= offsetLength;
@@ -101,6 +101,11 @@ public abstract class MixinCuboid implements ExCuboid {
 
         int w = this.tWidth;
         int h = this.tHeight;
+
+        // Rounded down like in Blockbench. A size such as 2.1F - 0.1F is slightly too small.
+        int width = (int) Math.floor(sizeX + 0.001F);
+        int height = (int) Math.floor(sizeY + 0.001F);
+        int length = (int) Math.floor(sizeZ + 0.001F);
 
         this.polygons = new Polygon[6];
         this.polygons[0] = ExTexturedQuad.create(new Vertex[]{this.vertices[5], this.vertices[1], this.vertices[2], this.vertices[6]},

@@ -35,7 +35,8 @@ So the cheapest order, whichever API wins:
 1. **A render layer on GL:** pipeline state key and cache, CPU matrix stack, buffer and texture handles, indexed
    draws. Port terrain, then entities and models, GUI and font, particles, sky and weather. On macOS that means
    GLSL 1.20 in the 2.1 context, so unported code keeps fixed function meanwhile. This step alone delivers
-   [floating-world-origin.md](floating-world-origin.md) and [circular-fog.md](circular-fog.md).
+   [floating-world-origin.md](floating-world-origin.md) and [circular-fog.md](circular-fog.md), and allows the fixes in
+   [texture-bleeding.md](texture-bleeding.md): tiles in texture arrays, which the 2.1 context and all three APIs have.
 2. **A second backend behind the layer,** once nothing calls GL directly.
 
 Mojang went roughly this way: shader-only GL first (from memory: GL 3.2 core from 1.17), then Vulkan,

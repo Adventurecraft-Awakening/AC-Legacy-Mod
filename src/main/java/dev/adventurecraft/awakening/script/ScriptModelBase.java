@@ -74,6 +74,20 @@ public abstract class ScriptModelBase implements ScriptColor {
         matrix.rotateZ(rad * this.roll + invRad * this.prevRoll);
     }
 
+    protected final void addCuboid(
+        float x, float y, float z,
+        float sizeX, float sizeY, float sizeZ,
+        int textureOffsetX, int textureOffsetY,
+        float inflate, boolean mirror) {
+        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
+        cuboid.mirror = mirror;
+        var exCuboid = (ExCuboid) cuboid;
+        exCuboid.setTWidth(this.textureWidth);
+        exCuboid.setTHeight(this.textureHeight);
+        exCuboid.addBoxInverted(x, y, z, sizeX, sizeY, sizeZ, inflate);
+        this.boxes.add(cuboid);
+    }
+
     protected void render(float partialTick, Matrix4f transform) {
         if (boxes.isEmpty()) {
             return;
@@ -108,7 +122,8 @@ public abstract class ScriptModelBase implements ScriptColor {
                 // Default lightning values
                 var vr = Matrix4f.transform(localMat, 0f, 0f, 0f, new Vector3f());
                 int vX = (int) Math.floor(vr.x);
-                int vY = (int) Math.floor(vr.y);
+                // Slightly higher, as the zero point of a bone is often at the floor, and turns into it.
+                int vY = (int) Math.floor(vr.y + 0.25F);
                 int vZ = (int) Math.floor(vr.z);
 
                 int key = ((ExWorld) world).getLightUpdateHash(vX, vY, vZ);
@@ -178,10 +193,6 @@ public abstract class ScriptModelBase implements ScriptColor {
 
     public void setBrightness(float brightness) {
         this.setRGB(brightness, brightness, brightness);
-    }
-
-    public void setBrightness(int brightness) {
-        this.setBrightness(Math.max(brightness, 255) / 256.0F);
     }
 
     @Deprecated
