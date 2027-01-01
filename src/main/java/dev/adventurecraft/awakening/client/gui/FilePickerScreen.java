@@ -46,8 +46,15 @@ public abstract class FilePickerScreen extends Screen {
         this.filePicker.setFiles(files);
     }
 
+    /** Adds a button to the picker that was added last. */
+    protected void addPickerButton(String label, Runnable onClick) {
+        this.filePicker.addButton(label, onClick);
+    }
+
     protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
         this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
+        this.addPickerButton("Reload", this::reloadScripts);
+        this.addPickerButton("None", () -> onPick.accept(""));
     }
 
     /**
@@ -69,7 +76,7 @@ public abstract class FilePickerScreen extends Screen {
         this.addFilePicker(y, files, toSound, pickedSound, onPick);
     }
 
-    protected void reloadScripts() {
+    private void reloadScripts() {
         ((ExWorld) this.minecraft.level).getScriptHandler().loadScripts();
         if (this.filePicker != null) {
             this.filePicker.setFiles(this.getScripts());

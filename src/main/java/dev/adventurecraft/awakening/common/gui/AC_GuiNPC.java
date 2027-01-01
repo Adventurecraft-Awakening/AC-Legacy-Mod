@@ -102,8 +102,6 @@ public class AC_GuiNPC extends FilePickerScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.buttons.add(new Button(6, 4, 156, buttonWidth, 20, "Reload Scripts"));
-            this.buttons.add(new Button(7, 4, 178, buttonWidth, 20, "None"));
             this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         }
     }
@@ -171,12 +169,6 @@ public class AC_GuiNPC extends FilePickerScreen {
             if (btn.id < 6) {
                 this.selectedID = btn.id;
                 this.resetScriptNames();
-            }
-            else if (btn.id == 6) {
-                this.reloadScripts();
-            }
-            else if (btn.id == 7) {
-                this.updateScriptFile("");
             }
         }
 

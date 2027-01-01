@@ -160,9 +160,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             buttons.add(this.setOnDetrigger);
             buttons.add(this.setOnUpdate);
 
-            buttons.add(new Button(64, 4, 150, buttonWidth, 20, "Reload Scripts"));
-            buttons.add(new Button(65, 4, 172, buttonWidth, 20, "None"));
-
             // TODO: do not recreate widget
             this.addScriptPicker(84, this::getScriptFile, this::updateScriptFile);
         }
@@ -228,17 +225,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             if (this.displayScreen == 3) {
                 this.selectedID = button.id - 61;
                 this.resetNames();
-            }
-        }
-        else if (button.id == 64) {
-            if (this.displayScreen == 3) {
-                this.reloadScripts();
-                this.resetNames();
-            }
-        }
-        else if (button.id == 65) {
-            if (this.displayScreen == 3) {
-                this.updateScriptFile("");
             }
         }
         else if (button.id >= 120) {

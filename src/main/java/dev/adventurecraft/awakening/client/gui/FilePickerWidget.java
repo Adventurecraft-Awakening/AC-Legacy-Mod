@@ -34,6 +34,10 @@ public class FilePickerWidget extends ScrollableWidget {
     private final List<Entry> storageList = new ArrayList<>();
     private final List<Entry> displayList = new ArrayList<>();
 
+    private final Screen parent;
+    private final Map<Button, Runnable> buttons = new HashMap<>();
+    private int nextButtonX;
+
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
@@ -63,6 +67,8 @@ public class FilePickerWidget extends ScrollableWidget {
     ) {
         super(((ExScreen) parent).getMinecraft(), layoutRect, entryHeight);
 
+        this.parent = parent;
+        this.nextButtonX = layoutRect.x + 2;
         this.toValue = toValue;
         this.pickedValue = pickedValue;
         this.onPick = onPick;
@@ -75,6 +81,19 @@ public class FilePickerWidget extends ScrollableWidget {
         int width = Math.min(layoutRect.width() / 2 - offset.x, 120);
         int x = layoutRect.right() - width - offset.x;
         return new IntRect(x, layoutRect.y + 2, width, 16);
+    }
+
+    /** Adds a button to the left side of the bar above the files. The search box gets smaller if it has to. */
+    public void addButton(String label, Runnable onClick) {
+        IntRect box = this.searchPatternBox.getBoxRect();
+        int width = this.client.font.width(label) + 8;
+        var button = new Button(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, width, 18, label);
+        this.buttons.put(button, onClick);
+        ((List<Button>) this.parent.buttons).add(button);
+
+        this.nextButtonX += width + 2;
+        int boxLeft = Math.max(box.x, this.nextButtonX + SearchPatternBox.getButtonsWidth(box.h) + 2);
+        this.searchPatternBox.setRect(IntRect.fromEdges(boxLeft, box.top(), box.right(), box.bot()));
     }
 
     @Override
@@ -176,6 +195,11 @@ public class FilePickerWidget extends ScrollableWidget {
 
     public @Override boolean buttonClicked(Button button) {
         if (this.searchPatternBox.buttonClicked(button)) {
+            return true;
+        }
+        Runnable onClick = this.buttons.get(button);
+        if (onClick != null) {
+            onClick.run();
             return true;
         }
         return super.buttonClicked(button);

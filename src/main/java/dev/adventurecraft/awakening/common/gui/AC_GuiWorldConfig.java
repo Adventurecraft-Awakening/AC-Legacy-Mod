@@ -87,8 +87,6 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.buttons.add(new Button(3, 4, 90, buttonWidth, 20, "Reload Scripts"));
-            this.buttons.add(new Button(4, 4, 112, buttonWidth, 20, "None"));
             this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
@@ -134,10 +132,6 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
             if (button.id < 3) {
                 this.selectedID = button.id;
                 this.resetScriptNames();
-            } else if (button.id == 3) {
-                this.reloadScripts();
-            } else if (button.id == 4) {
-                this.updateScriptFile("");
             }
         } else if (this.page == 2) {
             if (button.id == this.applyLightButton.id) {

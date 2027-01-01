@@ -35,7 +35,6 @@ public class AC_GuiMessage extends FilePickerScreen {
             this.messageBox.setRect(rect);
         }
 
-        this.buttons.add(new Button(0, 4, 40, (this.width - 16) / 3, 18, "None"));
         this.addSoundPicker(
             40,
             "sound",
@@ -43,17 +42,12 @@ public class AC_GuiMessage extends FilePickerScreen {
             () -> this.msg.sound,
             this::setSound
         );
+        this.addPickerButton("None", () -> this.setSound(""));
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
-            return;
-        }
-
-        if (button.id == 0) {
-            this.setSound("");
-        }
+        this.clickPickerButton(button);
     }
 
     private void setSound(String sound) {

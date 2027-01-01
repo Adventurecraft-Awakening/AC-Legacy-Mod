@@ -29,8 +29,6 @@ public class AC_GuiScript extends FilePickerScreen {
         this.buttons.add(this.setOnDetrigger);
         this.buttons.add(this.setOnUpdate);
 
-        this.buttons.add(new Button(3, 4, 70, buttonWidth, 20, "Reload Scripts"));
-        this.buttons.add(new Button(4, 4, 92, buttonWidth, 20, "None"));
         this.addScriptPicker(0, this::getScriptFile, this::updateScriptFile);
     }
 
@@ -56,10 +54,6 @@ public class AC_GuiScript extends FilePickerScreen {
         if (var1.id < 3) {
             this.selectedID = var1.id;
             this.resetNames();
-        } else if (var1.id == 3) {
-            this.reloadScripts();
-        } else if (var1.id == 4) {
-            this.updateScriptFile("");
         }
     }
 

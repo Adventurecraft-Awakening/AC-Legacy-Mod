@@ -49,12 +49,17 @@ public class SearchPatternBox {
         this.refreshButtonLabels();
     }
 
+    /** The width of the buttons on the left of the box. */
+    public static int getButtonsWidth(int boxHeight) {
+        return (boxHeight + 1) * 3;
+    }
+
     public void setRect(IntRect rect) {
         this.textBox.setRect(rect);
 
+        int bW = getButtonsWidth(rect.h) / 3;
         int bX = rect.x - 1;
         int bY = rect.y;
-        int bW = rect.h + 1;
         int bH = rect.h - 1;
 
         ((ExButton) this.matchCaseButton).setRect(bX - bW * 3, bY, bW, bH);
