@@ -16,7 +16,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
 
-/** What a {@link FilePickerWidget} shows about files, and can sort them by. */
+/** What a {@link ListWidget} shows about files, and can sort them by. */
 public enum FileColumn {
     NAME("Name", "") {
         @Override

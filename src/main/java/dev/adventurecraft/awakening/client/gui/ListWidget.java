@@ -37,7 +37,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class FilePickerWidget extends ScrollableWidget {
+public class ListWidget extends ScrollableWidget {
 
     private static final int BAR_HEIGHT = 20;
     private static final int HEADER_HEIGHT = 12;
@@ -87,7 +87,7 @@ public class FilePickerWidget extends ScrollableWidget {
      * @param pickedValue the value whose file is highlighted.
      * @param onPick      gets the value of each clicked file, also if it is picked already.
      */
-    public FilePickerWidget(
+    public ListWidget(
         Screen parent,
         IntRect layoutRect,
         int entryHeight,

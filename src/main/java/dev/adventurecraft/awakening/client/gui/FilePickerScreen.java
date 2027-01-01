@@ -17,7 +17,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
-/** A screen that can have a {@link FilePickerWidget}, and passes its input on to it. */
+/** A screen that can have a {@link ListWidget}, and passes its input on to it. */
 public abstract class FilePickerScreen extends Screen {
 
     protected static final List<FileColumn> FILE_COLUMNS = List.of(
@@ -28,7 +28,7 @@ public abstract class FilePickerScreen extends Screen {
         FileColumn.NAME, FileColumn.TITLE, FileColumn.ARTIST, FileColumn.ALBUM,
         FileColumn.DURATION, FileColumn.SOUND_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
 
-    private @Nullable FilePickerWidget filePicker;
+    private @Nullable ListWidget filePicker;
 
     /** Removes the picker, as screens also call this to change pages. */
     @Override
@@ -39,7 +39,7 @@ public abstract class FilePickerScreen extends Screen {
     /**
      * Adds a picker to the right half of the screen, from a height down to the bottom.
      *
-     * @see FilePickerWidget#FilePickerWidget
+     * @see ListWidget#ListWidget
      */
     protected void addFilePicker(
         int y,
@@ -64,7 +64,7 @@ public abstract class FilePickerScreen extends Screen {
             .setNames(names, colorize);
     }
 
-    private FilePickerWidget addPicker(
+    private ListWidget addPicker(
         int y,
         List<FileColumn> columns,
         Function<Path, String> toValue,
@@ -73,14 +73,14 @@ public abstract class FilePickerScreen extends Screen {
     ) {
         int x = this.width / 2;
         var rect = new IntRect(x, y, this.width - x, this.height - y);
-        this.filePicker = new FilePickerWidget(this, rect, 16, columns, toValue, pickedValue, onPick);
+        this.filePicker = new ListWidget(this, rect, 16, columns, toValue, pickedValue, onPick);
         return this.filePicker;
     }
 
     /**
      * Adds a button to the picker that was added last.
      *
-     * @see FilePickerWidget#addButton
+     * @see ListWidget#addButton
      */
     protected void addPickerButton(int icon, String tooltipKey, Runnable onClick) {
         this.filePicker.addButton(icon, tooltipKey, onClick);
