@@ -74,6 +74,20 @@ public abstract class ScriptModelBase implements ScriptColor {
         matrix.rotateZ(rad * this.roll + invRad * this.prevRoll);
     }
 
+    protected final void addCuboid(
+        float x, float y, float z,
+        float sizeX, float sizeY, float sizeZ,
+        int textureOffsetX, int textureOffsetY,
+        float inflate, boolean mirror) {
+        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
+        cuboid.mirror = mirror;
+        var exCuboid = (ExCuboid) cuboid;
+        exCuboid.setTWidth(this.textureWidth);
+        exCuboid.setTHeight(this.textureHeight);
+        exCuboid.addBoxInverted(x, y, z, sizeX, sizeY, sizeZ, inflate);
+        this.boxes.add(cuboid);
+    }
+
     protected void render(float partialTick, Matrix4f transform) {
         if (boxes.isEmpty()) {
             return;

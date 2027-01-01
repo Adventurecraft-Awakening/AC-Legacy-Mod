@@ -1,7 +1,5 @@
 package dev.adventurecraft.awakening.script;
 
-import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
-import net.minecraft.client.model.geom.ModelPart;
 import org.lwjgl.util.vector.Matrix4f;
 
 @SuppressWarnings("unused")
@@ -57,11 +55,9 @@ public class ScriptModel extends ScriptModelBase {
         int width, int height, int length,
         int textureOffsetX, int textureOffsetY,
         float scale) {
-        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
-        ((ExCuboid) cuboid).setTWidth(this.textureWidth);
-        ((ExCuboid) cuboid).setTHeight(this.textureHeight);
-        ((ExCuboid) cuboid).addBoxInverted(offsetX, offsetY, offsetZ, width, height, length, scale);
-        this.boxes.add(cuboid);
+        this.addCuboid(
+            offsetX, offsetY, offsetZ, width, height, length,
+            textureOffsetX, textureOffsetY, scale, false);
     }
 
     @Override

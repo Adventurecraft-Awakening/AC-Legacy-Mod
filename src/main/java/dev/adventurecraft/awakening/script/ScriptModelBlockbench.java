@@ -1,8 +1,6 @@
 package dev.adventurecraft.awakening.script;
 
-import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.util.MathF;
-import net.minecraft.client.model.geom.ModelPart;
 import org.lwjgl.util.vector.Matrix4f;
 
 public class ScriptModelBlockbench extends ScriptModelBase {
@@ -82,12 +80,7 @@ public class ScriptModelBlockbench extends ScriptModelBase {
         int width, int height, int length,
         int textureOffsetX, int textureOffsetY, float inflate) {
         this.setSize(width, height, length);
-
-        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
-        ((ExCuboid) cuboid).setTWidth(this.textureWidth);
-        ((ExCuboid) cuboid).setTHeight(this.textureHeight);
-        ((ExCuboid) cuboid).addBoxInverted(0, 0, 0, width, height, length, inflate);
-        this.boxes.add(cuboid);
+        this.addCuboid(0, 0, 0, width, height, length, textureOffsetX, textureOffsetY, inflate, false);
     }
 
     /**
@@ -101,13 +94,10 @@ public class ScriptModelBlockbench extends ScriptModelBase {
         float toX, float toY, float toZ,
         int textureOffsetX, int textureOffsetY,
         float inflate, boolean mirror) {
-        var cuboid = new ModelPart(textureOffsetX, textureOffsetY);
-        cuboid.mirror = mirror;
-        ((ExCuboid) cuboid).setTWidth(this.textureWidth);
-        ((ExCuboid) cuboid).setTHeight(this.textureHeight);
         // X and Z go the other way in Blockbench.
-        ((ExCuboid) cuboid).addBoxInverted(-toX, fromY, -toZ, toX - fromX, toY - fromY, toZ - fromZ, inflate);
-        this.boxes.add(cuboid);
+        this.addCuboid(
+            -toX, fromY, -toZ, toX - fromX, toY - fromY, toZ - fromZ,
+            textureOffsetX, textureOffsetY, inflate, mirror);
     }
 
     public void scaleTo(float x, float y, float z) {
