@@ -2,8 +2,10 @@ package dev.adventurecraft.awakening.mixin.client.renderer.tileentity;
 
 import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.client.gui.TextInputArea;
+import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.text.TextLayout;
 import net.minecraft.client.model.SignModel;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.tileentity.SignRenderer;
@@ -66,22 +68,32 @@ public abstract class MixinSignRenderer extends TileEntityRenderer {
         var state = ((ExTextRenderer) this.getFont()).createState();
         state.setColor(Rgba.BLACK);
         state.begin(Tesselator.instance);
+        boolean isEdited = signTileEntity.selectedLine != -1; // Only SignEditScreen selects a line.
         Rect selectedArea = null;
         int selectedCaretX = 0;
         for (int i = 0; i < messages.length; ++i) {
-            state.resetFormat(); // as in vanilla, a color ends with its line
-            String string = messages[i];
-            if (i == signTileEntity.selectedLine) {
-                string = "> " + string + " <";
-            }
-            int width = state.measureText(string).width();
-            int tx = -width / 2;
             int ty = i * 10 - messages.length * 5;
-            state.drawText(string, tx, ty);
+            if (!isEdited) {
+                state.resetFormat(); // as in vanilla, a color ends with its line
+                state.drawText(messages[i], -state.measureText(messages[i]).width() / 2, ty);
+                continue;
+            }
+
+            TextLayout line = AC_EditBox.colorCodes(messages[i]);
+            int width = state.measure(line);
+            int tx = -width / 2;
+            state.drawText(line, tx, ty, Rgba.BLACK);
             if (i == signTileEntity.selectedLine) {
-                // Only SignEditScreen selects a line: tell the IME where it is on screen.
-                selectedArea = new Rect(tx, ty, width, 8);
-                selectedCaretX = tx + state.measureText("> " + messages[i]).width();
+                int markerWidth = state.measureText("> ").width();
+                if (System.currentTimeMillis() / 300 % 2 == 0) { // 6 ticks, as in vanilla
+                    state.setColor(Rgba.BLACK);
+                    state.resetFormat();
+                    state.drawText("> ", tx - markerWidth, ty);
+                    state.drawText(" <", tx + width, ty);
+                }
+                // Tell the IME where the line is on screen.
+                selectedArea = new Rect(tx - markerWidth, ty, width + markerWidth * 2, 8);
+                selectedCaretX = tx + width;
             }
         }
         state.end();

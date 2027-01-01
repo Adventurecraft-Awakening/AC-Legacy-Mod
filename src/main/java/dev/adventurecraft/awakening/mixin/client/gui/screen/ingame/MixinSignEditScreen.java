@@ -23,6 +23,15 @@ public abstract class MixinSignEditScreen extends Screen {
     @Shadow private SignTileEntity sign;
     @Shadow private int line;
 
+    /**
+     * Keeps the line selected in every frame, and SignRenderer blinks only its markers. Vanilla selects it in half
+     * of the frames, and puts back -1 after drawing the sign.
+     */
+    @Inject(method = "render", at = @At("HEAD"))
+    private void selectLine(int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        this.sign.selectedLine = this.line;
+    }
+
     @Redirect(
         method = "keyPressed",
         at = @At(
