@@ -1204,7 +1204,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
             }
         }
 
-        this.level.difficulty = this.options.difficulty;
+        Integer savedDifficulty = ((ExWorldProperties) this.level.levelData).getDifficulty();
+        this.level.difficulty = savedDifficulty != null ? savedDifficulty : this.options.difficulty;
         if (this.level.isClientSide) {
             this.level.difficulty = 3;
         }
@@ -1230,7 +1231,7 @@ public abstract class MixinMinecraft implements ExMinecraft {
         }
 
         if (!this.pause || this.isOnline()) {
-            this.level.setSpawnSettings(this.options.difficulty > 0, true);
+            this.level.setSpawnSettings(this.level.difficulty > 0, true);
             this.level.tick();
         }
 

@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +33,8 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
     @Shadow private long time;
 
     private boolean hudEnabled = true;
+    @Unique private @Nullable Integer difficulty;
+    @Unique private boolean difficultyLock;
     public float tempOffset;
     private WorldGenProperties worldGenProps = new WorldGenProperties();
     public CompoundTag triggerData = null;
@@ -116,6 +119,8 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         this.originallyFromAC = exTag.findBool("originallyFromAC").orElseGet(() -> tag.hasKey("TemperatureOffset"));
 
         this.hudEnabled = exTag.findBool("hudEnabled").orElse(true);
+        this.difficulty = exTag.findInt("difficulty").map(i -> Math.clamp(i, 0, 3)).orElse(null);
+        this.difficultyLock = exTag.findBool("difficultyLock").orElse(false);
 
         this.gameRules.useOldValues();
         exTag
@@ -162,7 +167,10 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         at = @At("TAIL")
     )
     private void init(LevelData var1, CallbackInfo ci) {
-        System.arraycopy(((MixinWorldProperties) (Object) var1).brightness, 0, this.brightness, 0, 16);
+        var other = (MixinWorldProperties) (Object) var1;
+        System.arraycopy(other.brightness, 0, this.brightness, 0, 16);
+        this.difficulty = other.difficulty;
+        this.difficultyLock = other.difficultyLock;
     }
 
     @Inject(
@@ -238,6 +246,10 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
 
         tag.putBoolean("originallyFromAC", this.originallyFromAC);
         tag.putBoolean("hudEnabled", this.hudEnabled);
+        if (this.difficulty != null) {
+            tag.putInt("difficulty", this.difficulty);
+        }
+        tag.putBoolean("difficultyLock", this.difficultyLock);
 
         var gameRuleTag = new CompoundTag();
         this.gameRules.save(gameRuleTag);
@@ -532,6 +544,26 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
     @Override
     public boolean getHudEnabled() {
         return this.hudEnabled;
+    }
+
+    @Override
+    public @Nullable Integer getDifficulty() {
+        return this.difficulty;
+    }
+
+    @Override
+    public void setDifficulty(int value) {
+        this.difficulty = value;
+    }
+
+    @Override
+    public boolean getDifficultyLock() {
+        return this.difficultyLock;
+    }
+
+    @Override
+    public void setDifficultyLock(boolean value) {
+        this.difficultyLock = value;
     }
 
     public @Override GameRules getGameRules() {

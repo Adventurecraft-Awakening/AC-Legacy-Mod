@@ -49,21 +49,21 @@ import java.util.stream.IntStream;
  * screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
  */
 public final class ChatCheck {
-    private static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
+    static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
     private static final List<IntPredicate> steps = new ArrayList<>();
-    private static Minecraft mc;
+    static Minecraft mc;
     private static int index, frames, ticks, fails, passes, count;
 
     private static void log(String s, Object... a) { ACMod.LOGGER.info("chatcheck: " + s.formatted(a)); }
-    private static void expect(boolean ok, String what, Object seen) {
+    static void expect(boolean ok, String what, Object seen) {
         if (ok) passes++; else fails++;
         log("%s %s | saw: %s", ok ? "PASS" : "FAIL", what, seen);
     }
-    private static void once(Runnable r) { steps.add(i -> { r.run(); return true; }); }
+    static void once(Runnable r) { steps.add(i -> { r.run(); return true; }); }
     /** Waits until the last change is on the screen. */
-    private static void drawn() { steps.add(i -> i >= 1); }
+    static void drawn() { steps.add(i -> i >= 1); }
     /** Only for what the game itself does in ticks, since they are much slower than frames. */
-    private static void waitTicks(int n) { steps.add(i -> ticks >= n); }
+    static void waitTicks(int n) { steps.add(i -> ticks >= n); }
     /** Waits until the suggestions and the result for the text are there and drawn. */
     private static void settle() {
         drawn(); // Drawing is what asks for the result.
@@ -118,7 +118,7 @@ public final class ChatCheck {
     private static void key(char c, int key) {
         call(Screen.class, mc.screen, "keyPressed", new Class<?>[] {char.class, int.class}, c, key);
     }
-    private static void press(int id) {
+    static void press(int id) {
         for (Object o : mc.screen.buttons) {
             if (o instanceof Button b && b.id == id) {
                 call(Screen.class, mc.screen, "buttonClicked", new Class<?>[] {Button.class}, b);
@@ -158,7 +158,7 @@ public final class ChatCheck {
         });
     }
     private static void enter() { once(() -> key('\r', Keyboard.KEY_RETURN)); }
-    private static void send(String line) { openChat(); type(line); enter(); }
+    static void send(String line) { openChat(); type(line); enter(); }
     /** Of the last two messages. */
     private static void messageBefore(String what, String part, String last) {
         message("the result after " + what, last);
@@ -167,7 +167,7 @@ public final class ChatCheck {
             expect(text.contains(part), what + ": message has \"" + part + "\"", text);
         });
     }
-    private static void message(String what, String part) {
+    static void message(String what, String part) {
         // It may come a few ticks later.
         steps.add(i -> {
             boolean isThere = lastMessage().contains(part);
@@ -179,12 +179,12 @@ public final class ChatCheck {
 
     // Menus.
 
-    private static void title() { steps.add(i -> mc.level == null && mc.screen instanceof TitleScreen && i > 10); }
-    private static void inWorld(String save) {
+    static void title() { steps.add(i -> mc.level == null && mc.screen instanceof TitleScreen && i > 10); }
+    static void inWorld(String save) {
         steps.add(i -> mc.level != null && mc.player != null && i > 10);
         once(() -> log("== in %s, save folder %s", save, ((ExWorld) mc.level).getSaveDir()));
     }
-    private static void quit() { once(() -> { mc.setLevel(null); mc.setScreen(new TitleScreen()); }); }
+    static void quit() { once(() -> { mc.setLevel(null); mc.setScreen(new TitleScreen()); }); }
     private static void pickMap() {
         steps.add(i -> mc.screen instanceof AC_GuiMapSelect && i > 4);
         once(() -> {
@@ -252,7 +252,7 @@ public final class ChatCheck {
     private static void more(String text) { once(() -> keys(text)); }
     private static void keys(String text) { for (char c : text.toCharArray()) key(c, Keyboard.KEY_NONE); }
     /** Of the last drawn frame, so what was changed since needs {@link #drawn} first. It is saved in the background. */
-    private static void shot(String what) {
+    static void shot(String what) {
         once(() -> ScreenshotSaver.grab(Minecraft.getWorkingDirectory().toPath(), mc.width, mc.height)
             .whenComplete((path, ex) -> log("shot of %s: %s %s", what, path, ex)));
     }
@@ -443,6 +443,7 @@ public final class ChatCheck {
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
         openChat(); put("world."); tap(Keyboard.KEY_ESCAPE); once(() -> expect(mc.screen == null, "once for plain text", mc.screen));
         signs();
+        DifficultyCheck.addSteps();
         quit(); title();
     }
     private static void signs() {

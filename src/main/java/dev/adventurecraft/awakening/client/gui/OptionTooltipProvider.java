@@ -22,6 +22,9 @@ public interface OptionTooltipProvider {
         if (element instanceof OptionButton button) {
             Option option = button.getOption();
             String value = ts.get(option.getCaptionId() + ".tooltip");
+            if (!button.active) {
+                value += ts.get(option.getCaptionId() + ".locked.tooltip"); // More quoted lines.
+            }
             return parseOptionTooltip(value);
         }
         if (element instanceof SliderButton slider) {

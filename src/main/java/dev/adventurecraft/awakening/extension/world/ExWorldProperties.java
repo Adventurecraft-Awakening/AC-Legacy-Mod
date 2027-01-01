@@ -8,6 +8,8 @@ import dev.adventurecraft.awakening.world.GameRules;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 
+import javax.annotation.Nullable;
+
 // TODO: cache GameRules lookups
 
 public interface ExWorldProperties {
@@ -153,6 +155,16 @@ public interface ExWorldProperties {
     void setHudEnabled(boolean arg);
 
     boolean getHudEnabled();
+
+    /** The difficulty of this map or save, or null while it follows options. */
+    @Nullable Integer getDifficulty();
+
+    void setDifficulty(int value);
+
+    /** If players can't change the difficulty in options. */
+    boolean getDifficultyLock();
+
+    void setDifficultyLock(boolean value);
 
     GameRules getGameRules();
 

@@ -137,6 +137,9 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
 
     Script getScript();
 
+    /** Sets the difficulty of this map or save, instead of the options of the player. */
+    void ac$setDifficulty(int value);
+
     AC_JScriptHandler getScriptHandler();
 
     AC_MusicScripts getMusicScripts();

@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.script;
 import dev.adventurecraft.awakening.common.AC_TriggerArea;
 import dev.adventurecraft.awakening.common.AC_UtilBullet;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import dev.adventurecraft.awakening.world.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityIO;
@@ -42,6 +43,33 @@ public class ScriptWorld implements ScopeTransient {
 
     public float getLightValue(int x, int y, int z) {
         return ((ExWorld) this.world).getLightValue(x, y, z);
+    }
+
+    /** From 0 to 3: Peaceful, Easy, Normal and Hard. */
+    public int getDifficulty() {
+        return this.world.difficulty;
+    }
+
+    /** Is saved with the world. Players can still change it, unless it is locked. */
+    public void setDifficulty(int value) {
+        if (value < 0 || value > 3) {
+            throw new IllegalArgumentException("Difficulty must be from 0 to 3, but is " + value);
+        }
+        ((ExWorld) this.world).ac$setDifficulty(value);
+    }
+
+    public boolean getDifficultyLock() {
+        return ((ExWorldProperties) this.world.levelData).getDifficultyLock();
+    }
+
+    /** If true, players can't change the difficulty in the options, but scripts still can. Is saved with the world. */
+    public void setDifficultyLock(boolean value) {
+        var props = (ExWorldProperties) this.world.levelData;
+        if (value && props.getDifficulty() == null) {
+            // Otherwise it would still follow the options, which can be changed in the title screen.
+            this.setDifficulty(this.world.difficulty);
+        }
+        props.setDifficultyLock(value);
     }
 
     public void triggerBlock(int x, int y, int z) {

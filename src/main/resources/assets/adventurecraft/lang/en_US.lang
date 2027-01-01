@@ -59,6 +59,10 @@ options.of.worldTitle=World Settings
 options.of.other=Other...
 options.of.otherTitle=Other Settings
 
+## Options tooltips
+options.difficulty.tooltip="Difficulty", "  Peaceful - no monsters, and health regenerates", "  Easy - monsters deal less damage", "  Normal - monsters deal standard damage", "  Hard - monsters deal 50% more damage", "Maps and saves maintain their own values.", "In title screen, it sets the default."
+options.difficulty.locked.tooltip="§eLocked by the map."
+
 ## Video Settings tooltips
 options.graphics.tooltip="Visual quality", "  Fast  - lower quality, faster", "  Fancy - higher quality, slower", "Changes the appearance of clouds, leaves, water,", "shadows and grass sides."
 options.renderDistance.tooltip="Visible distance in chunks", "  Min (32 blocks) - fastest", "  Max (1984 blocks) - very memory intensive!"
