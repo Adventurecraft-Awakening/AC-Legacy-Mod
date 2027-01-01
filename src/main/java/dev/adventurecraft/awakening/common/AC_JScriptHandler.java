@@ -42,10 +42,6 @@ public class AC_JScriptHandler {
         return FileUtil.listFiles(this.scriptDir);
     }
 
-    public String[] getFileNames() {
-        return this.getFiles().stream().map(path -> path.getFileName().toString()).toArray(String[]::new);
-    }
-
     public void loadScripts(ProgressListener progressListener) {
         Stopwatch stopwatch = Stopwatch.createStarted();
         this.scripts.clear();

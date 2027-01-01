@@ -1770,13 +1770,6 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
     }
 
     @Override
-    public String[] getScriptFiles() {
-        String[] names = this.scriptHandler.getFileNames();
-        Arrays.sort(names);
-        return names;
-    }
-
-    @Override
     public float getTimeOfDay() {
         return (float) ((ExWorldProperties) this.levelData).getTimeOfDay();
     }

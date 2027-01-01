@@ -1,12 +1,11 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityScript;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 
-public class AC_GuiScript extends Screen {
+public class AC_GuiScript extends FilePickerScreen {
     AC_TileEntityScript script;
     Button setOnTrigger;
     Button setOnDetrigger;
@@ -19,6 +18,8 @@ public class AC_GuiScript extends Screen {
 
     @Override
     public void init() {
+        super.init();
+
         this.selectedID = 0;
         this.setOnTrigger = new Button(0, 4, 4, "OnTrigger (selected): " + this.script.onTriggerScriptFile);
         this.setOnDetrigger = new Button(1, 4, 26, "OnDetrigger: " + this.script.onDetriggerScriptFile);
@@ -28,17 +29,8 @@ public class AC_GuiScript extends Screen {
         this.buttons.add(this.setOnUpdate);
 
         this.buttons.add(new Button(3, 4, 70, 200, 20, "Reload Scripts"));
-        this.buttons.add(new Button(4, 4, 92, 160, 18, "None"));
-
-        String[] files = ((ExWorld) this.minecraft.level).getScriptFiles();
-        int id = 1;
-        for (String file : files) {
-            int x = 4 + id % 3 * this.width / 3;
-            int y = 92 + id / 3 * 20;
-            var btn = new Button(4 + id, x, y, 160, 18, file);
-            this.buttons.add(btn);
-            ++id;
-        }
+        this.buttons.add(new Button(4, 4, 92, (this.width - 16) / 3, 18, "None"));
+        this.addScriptPicker(0, 92, this::getScriptFile, this::updateScriptFile);
     }
 
     private void resetNames() {
@@ -56,17 +48,27 @@ public class AC_GuiScript extends Screen {
 
     @Override
     protected void buttonClicked(Button var1) {
-        if (var1.id < 3) {
-            this.selectedID = var1.id;
-        } else if (var1.id == 3) {
-            ((ExWorld) this.script.level).getScriptHandler().loadScripts();
-        } else if (var1.id == 4) {
-            this.updateScriptFile("");
-        } else {
-            this.updateScriptFile(var1.message);
+        if (this.clickPickerButton(var1)) {
+            return;
         }
 
-        this.resetNames();
+        if (var1.id < 3) {
+            this.selectedID = var1.id;
+            this.resetNames();
+        } else if (var1.id == 3) {
+            this.reloadScripts();
+        } else if (var1.id == 4) {
+            this.updateScriptFile("");
+        }
+    }
+
+    private String getScriptFile() {
+        return switch (this.selectedID) {
+            case 0 -> this.script.onTriggerScriptFile;
+            case 1 -> this.script.onDetriggerScriptFile;
+            case 2 -> this.script.onUpdateScriptFile;
+            default -> "";
+        };
     }
 
     private void updateScriptFile(String var1) {
@@ -78,6 +80,7 @@ public class AC_GuiScript extends Screen {
             this.script.onUpdateScriptFile = var1;
         }
         this.script.setChanged();
+        this.resetNames();
     }
 
     @Override

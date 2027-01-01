@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.common.gui;
 
 import java.io.File;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
@@ -9,9 +10,8 @@ import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 
-public class AC_GuiNPC extends Screen {
+public class AC_GuiNPC extends FilePickerScreen {
 
     private AC_EntityNPC npc;
     private EditBox npcName;
@@ -31,6 +31,7 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     public void tick() {
+        super.tick();
         if (this.page == 0) {
             this.npcName.tick();
             this.chatMsg.tick();
@@ -39,6 +40,7 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     public void init() {
+        super.init();
         this.buttons.clear();
 
         final int w4 = (this.width - 16) / 4;
@@ -110,16 +112,8 @@ public class AC_GuiNPC extends Screen {
             this.resetScriptNames();
 
             this.buttons.add(new Button(6, 4, 90, 200, 20, "Reload Scripts"));
-            this.buttons.add(new Button(7, 4, 112, 160, 18, "None"));
-
-            String[] files = ((ExWorld) this.minecraft.level).getScriptFiles();
-            int id = 1;
-            for (String file : files) {
-                int x = 6 + id % 3 * this.width / 3;
-                int y = 112 + id / 3 * 20;
-                this.buttons.add(new Button(7 + id, x, y, 160, 18, file));
-                id++;
-            }
+            this.buttons.add(new Button(7, 4, 112, (this.width - 16) / 3, 18, "None"));
+            this.addScriptPicker(0, 112, this::getScriptFile, this::updateScriptFile);
         }
     }
 
@@ -135,6 +129,10 @@ public class AC_GuiNPC extends Screen {
 
     @Override
     protected void buttonClicked(Button btn) {
+        if (this.clickPickerButton(btn)) {
+            return;
+        }
+
         if (btn.id <= -20) {
             this.page = Math.abs(btn.id + 20);
             this.init();
@@ -190,21 +188,33 @@ public class AC_GuiNPC extends Screen {
         else if (this.page == 1) {
             if (btn.id < 6) {
                 this.selectedID = btn.id;
+                this.resetScriptNames();
             }
             else if (btn.id == 6) {
-                ((ExWorld) Minecraft.instance.level).getScriptHandler().loadScripts();
+                this.reloadScripts();
             }
             else if (btn.id == 7) {
                 this.updateScriptFile("");
             }
-            else {
-                this.updateScriptFile(btn.message);
-            }
-
-            this.resetScriptNames();
         }
 
+        this.markUnsaved();
+    }
+
+    private void markUnsaved() {
         this.npc.level.getChunkAt((int) this.npc.x, (int) this.npc.z).markUnsaved();
+    }
+
+    private String getScriptFile() {
+        return switch (this.selectedID) {
+            case 0 -> this.npc.getOnCreated();
+            case 1 -> this.npc.getOnUpdate();
+            case 2 -> this.npc.getOnPathReached();
+            case 3 -> this.npc.getOnAttacked();
+            case 4 -> this.npc.getOnDeath();
+            case 5 -> this.npc.getOnInteraction();
+            default -> "";
+        };
     }
 
     private void updateScriptFile(String name) {
@@ -216,6 +226,8 @@ public class AC_GuiNPC extends Screen {
             case 4 -> this.npc.setOnDeath(name);
             case 5 -> this.npc.setOnInteraction(name);
         }
+        this.resetScriptNames();
+        this.markUnsaved();
     }
 
     private void resetScriptNames() {

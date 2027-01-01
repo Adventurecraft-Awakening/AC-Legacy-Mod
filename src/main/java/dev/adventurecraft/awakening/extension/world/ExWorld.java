@@ -119,8 +119,6 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
     /** The save's folder, or null on a server or without a save. */
     @Nullable File getSaveDir();
 
-    String[] getScriptFiles();
-
     float getTimeOfDay();
 
     void setTimeOfDay(long value);
