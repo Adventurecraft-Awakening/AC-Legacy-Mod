@@ -419,10 +419,6 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         if (this.searchPatternBox.buttonClicked(button)) {
             return true;
         }
-        if (button instanceof IconButton iconButton) {
-            iconButton.click();
-            return true;
-        }
         return super.buttonClicked(button);
     }
 
