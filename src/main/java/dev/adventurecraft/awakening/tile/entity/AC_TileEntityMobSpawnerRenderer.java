@@ -128,10 +128,12 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         GL11.glTranslatef(box.x + box.w / 2.0F, box.bot() - box.h * 0.2F, 200.0F);
         GL11.glScalef(-scale, scale, scale);
         GL11.glRotatef(180.0F, 0.0F, 0.0F, 1.0F);
-        // The light comes from the front, no matter how the mob is turned.
-        GL11.glRotatef(135.0F, 0.0F, 1.0F, 0.0F);
+        // One light comes from the front, on the side that the face is turned to, and the other from above.
+        GL11.glPushMatrix();
+        GL11.glRotatef(45.0F, 1.0F, 0.0F, 0.0F);
+        GL11.glRotatef(55.0F, 0.0F, 1.0F, 0.0F);
         Lighting.turnOn();
-        GL11.glRotatef(-135.0F, 0.0F, 1.0F, 0.0F);
+        GL11.glPopMatrix();
         // From above, and turned to the side while it doesn't spin.
         GL11.glRotatef(20.0F, 1.0F, 0.0F, 0.0F);
         GL11.glRotatef((float) (30.0 + spin * 10.0 % 360.0), 0.0F, 1.0F, 0.0F);
