@@ -41,10 +41,6 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
     /** Mobs to draw, with null for what can't be made. They are never added to the level. */
     private final Map<MobKey, Entity> mobs = new HashMap<>();
 
-    /** The angle of mobs in menus: seen from above, and turned to the side while they don't spin. */
-    private static final float MENU_PITCH = 20.0F;
-    private static final float MENU_YAW = 30.0F;
-
     @Override
     public void setLevel(Level level) {
         this.mobs.clear();
