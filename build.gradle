@@ -284,7 +284,9 @@ tasks.register("fixRunResources", Copy) {
 
 // Gives the checks a clean game folder, without the saves of the last run.
 def resetGameChecks = tasks.register("resetGameChecks", Sync) {
-    from("game-checks/files")
+    from("game-checks/run-template")
+    from("game-checks/run") // Ignored by git, for files that only some checks need.
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE // Those replace the ones of the template.
     into("game-checks/build/run")
     doNotTrackState("The game writes there too.")
 }

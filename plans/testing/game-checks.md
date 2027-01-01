@@ -8,8 +8,9 @@ in a PR of their own after #194.
 ## Now
 
 - `game-checks` is a mod that depends on Adventurecraft and doesn't ship. `./gradlew runGameChecks` puts it on the
-  classpath of the game, in a clean game folder, `game-checks/build/run`. What is in `game-checks/files` is copied
-  there first: `options.txt`, and an empty map for each check.
+  classpath of the game, in a clean game folder, `game-checks/build/run`. What is in
+  `game-checks/run-template` is copied there first: `options.txt`, and an empty map for each check. Then
+  `game-checks/run`, which git ignores: files that are large, generated, or can't be committed for their license.
 - Its mixin of `Minecraft` calls `ChatCheck` before each tick and after each frame. The priority is 1100, as the mixin
   of Adventurecraft overwrites both methods, and Mixin should refuse to inject into them with the same priority or a
   lower one (from memory, not tried).
@@ -83,11 +84,11 @@ only for looking at.
 ### Files they need
 
 - `LightCheck`, `HoleCheck` and `AuditCheck` start from a template `level.dat`, which was passed to the script. Put a
-  small one in `game-checks/files`, or let them make a new world, as `ChatCheck` does with an empty map.
+  small one in `game-checks/run-template`, or let them make a new world, as `ChatCheck` does with an empty map.
 - `LightCheck` and `HoleCheck` need `viewDistance:12`, `AuditCheck` 16 (it timed out at 80), and `ChatCheck` runs with
   8. Each check can set it when it starts.
 - `FixCheck` needs the maps `checknew` and `checkold` with a few scripts and `entitys/big.txt`. They are small, so
-  they can go into `game-checks/files/maps`. `checkold` has a `level.dat` from before the hitbox rule.
+  they can go into `game-checks/run-template/maps`. `checkold` has a `level.dat` from before the hitbox rule.
 - `PathCheck` and `SpawnedCheck` play the map "Spawned", which isn't in the repo. They can take its folder from a
   property, and be left out when all checks run.
 
