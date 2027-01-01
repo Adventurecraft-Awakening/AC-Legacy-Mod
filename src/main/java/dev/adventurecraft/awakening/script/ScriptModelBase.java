@@ -237,6 +237,20 @@ public abstract class ScriptModelBase implements ScriptColor {
         activeModels.remove(this);
     }
 
+    /** Removes this model, and all that are attached to it or to each other. */
+    public void removeAll() {
+        for (ScriptModelBase model : activeModels.toArray(new ScriptModelBase[0])) {
+            ScriptModelBase parent = model;
+            while (parent != null && parent != this) {
+                // As in transform, an entity wins.
+                parent = parent.attachedTo == null ? parent.modelAttachment : null;
+            }
+            if (parent == this) {
+                model.removeFromRendering();
+            }
+        }
+    }
+
     public void addToRendering() {
         activeModels.add(this);
     }
