@@ -23,9 +23,9 @@ public class AC_GuiMusic extends FilePickerScreen {
     public void init() {
         super.init();
 
-        this.buttons.add(new Button(0, 4, 40, (this.width - 16) / 3, 18, "Stop Music"));
+        this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
         this.addSoundPicker(
-            40,
+            0,
             "music",
             ((ExWorld) this.world).getMusicList(),
             () -> this.music.musicName,
@@ -33,7 +33,7 @@ public class AC_GuiMusic extends FilePickerScreen {
         );
 
         this.fadeOut = new GuiSlider2(200, 4, 16, 10, String.format("Fade Out: %d", this.music.fadeOut), (float) this.music.fadeOut / 5000.0F);
-        this.fadeIn = new GuiSlider2(201, this.width / 2, 16, 10, String.format("Fade In: %d", this.music.fadeIn), (float) this.music.fadeIn / 5000.0F);
+        this.fadeIn = new GuiSlider2(201, 4, 38, 10, String.format("Fade In: %d", this.music.fadeIn), (float) this.music.fadeIn / 5000.0F);
         this.buttons.add(this.fadeOut);
         this.buttons.add(this.fadeIn);
     }

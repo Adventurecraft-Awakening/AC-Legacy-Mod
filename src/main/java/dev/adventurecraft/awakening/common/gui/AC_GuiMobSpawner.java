@@ -77,45 +77,51 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         var buttons = (List<Button>) this.buttons;
         buttons.clear();
 
+        int width = (this.width - 16) / 4;
+        buttons.add(new Button(57, 4, 0, width, 18, "Select Spawn"));
+        buttons.add(new Button(58, 4 + 4 + width, 0, width, 18, "Select Drops"));
+        buttons.add(new Button(59, 4 + 2 * (4 + width), 0, width, 18, "Select Triggers"));
+        buttons.add(new Button(60, 4 + 3 * (4 + width), 0, width, 18, "Select Scripts"));
+
+        // The file picker takes the right half, while the other pages need their height.
+        boolean isStacked = this.displayScreen == 3;
+        int rightX = isStacked ? 4 : this.width / 2;
+        int buttonWidth = Math.min(this.width / 2 - 8, 200);
+
         this.spawnCountSlider = new GuiSlider2(
             50,
             4,
-            44,
+            62,
             10,
             String.format("Spawn Count: %d", this.mobSpawner.spawnNumber),
             (float) this.mobSpawner.spawnNumber / 15.0F
         );
-        this.spawnCountSlider.width = 200;
+        this.spawnCountSlider.width = buttonWidth;
         buttons.add(this.spawnCountSlider);
 
         this.respawnSlider = new GuiSlider2(
             51,
-            this.width / 2,
-            44,
+            rightX,
+            isStacked ? 84 : 62,
             10,
             "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay)),
             (float) this.mobSpawner.respawnDelay / 12000.0F
         );
-        this.respawnSlider.width = 200;
+        this.respawnSlider.width = buttonWidth;
         buttons.add(this.respawnSlider);
 
-        buttons.add(new Button(53, this.width / 2, 4, 200, 18, getSpawnOnTypeMsg(this.mobSpawner)));
+        int typeY = isStacked ? 106 : 22;
+        buttons.add(new Button(53, rightX, typeY, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
 
         var button55 = new Button(
             55,
-            this.width / 2,
-            24,
-            200,
+            rightX,
+            isStacked ? 126 : 42,
+            buttonWidth,
             18,
             formatSpawnVec(this.mobSpawner.minSpawnVec, this.mobSpawner.maxSpawnVec)
         );
         buttons.add(button55);
-
-        int width = (this.width - 16) / 4;
-        buttons.add(new Button(57, 4, 64, width, 18, "Select Spawn"));
-        buttons.add(new Button(58, 4 + 4 + width, 64, width, 18, "Select Drops"));
-        buttons.add(new Button(59, 4 + 2 * (4 + width), 64, width, 18, "Select Triggers"));
-        buttons.add(new Button(60, 4 + 3 * (4 + width), 64, width, 18, "Select Scripts"));
 
         int scriptIdOffset = 120;
 
@@ -151,17 +157,16 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         }
         else if (this.displayScreen == 3) {
             this.selectedID = 0;
-            int buttonWidth = Math.min(this.width / 2 - 8, 200);
-            this.setOnTrigger = new Button(61, 4, 84, buttonWidth, 20, "");
-            this.setOnDetrigger = new Button(62, 4, 106, buttonWidth, 20, "");
-            this.setOnUpdate = new Button(63, 4, 128, buttonWidth, 20, "");
+            this.setOnTrigger = new Button(61, 4, 148, buttonWidth, 20, "");
+            this.setOnDetrigger = new Button(62, 4, 170, buttonWidth, 20, "");
+            this.setOnUpdate = new Button(63, 4, 192, buttonWidth, 20, "");
             this.resetNames();
             buttons.add(this.setOnTrigger);
             buttons.add(this.setOnDetrigger);
             buttons.add(this.setOnUpdate);
 
             // TODO: do not recreate widget
-            this.addScriptPicker(84, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         }
     }
 
@@ -252,14 +257,14 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
     public void render(int mouseX, int mouseY, float tickTime) {
         this.fill(0, 0, this.width, this.height, Integer.MIN_VALUE);
         int color = 14737632;
-        this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 4, color);
-        this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 14, color);
-        this.drawString(this.font, "Respawn In: %ss".formatted(formatDelay(this.mobSpawner.delay)), 4, 24, color);
+        this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 22, color);
+        this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 32, color);
+        this.drawString(this.font, "Respawn In: %ss".formatted(formatDelay(this.mobSpawner.delay)), 4, 42, color);
         if (this.mobSpawner.hasDroppedItem) {
-            this.drawString(this.font, "Has Dropped An Item", 4, 34, color);
+            this.drawString(this.font, "Has Dropped An Item", 4, 52, color);
         }
         else {
-            this.drawString(this.font, "Has Not Dropped An Item", 4, 34, color);
+            this.drawString(this.font, "Has Not Dropped An Item", 4, 52, color);
         }
 
         this.mobSpawner.spawnNumber = (int) (this.spawnCountSlider.sliderValue * 15.0F + 0.5F);

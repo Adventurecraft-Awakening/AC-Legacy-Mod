@@ -145,7 +145,7 @@ public class AC_GuiEffect extends FilePickerScreen {
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
                     this.addFilePicker(
-                        40,
+                        20,
                         this.getMapFiles("overlays"),
                         FilePickerScreen::getFileName,
                         () -> this.effect.overlay,
@@ -161,7 +161,7 @@ public class AC_GuiEffect extends FilePickerScreen {
 
                     this.buttons.add(var9);
                     this.addFilePicker(
-                        40,
+                        20,
                         this.getMapFiles("textureReplacement"),
                         FilePickerScreen::getFileName,
                         () -> this.effect.textureReplacement,
@@ -294,9 +294,9 @@ public class AC_GuiEffect extends FilePickerScreen {
             e.fogEnd = this.fogEnd.sliderValue * 512.0F;
             this.fogEnd.message = String.format("End: %.1f", e.fogEnd);
         } else if (this.page == 2) {
-            this.font.drawShadow("Overlay: " + e.overlay, this.width / 3, 25, -1);
+            this.font.drawShadow("Overlay: " + e.overlay, 4, 64, -1);
         } else if (this.page == 3) {
-            this.font.drawShadow("Replacement: " + e.textureReplacement, this.width / 3, 25, -1);
+            this.font.drawShadow("Replacement: " + e.textureReplacement, 4, 44, -1);
         }
         e.setChanged();
 

@@ -55,29 +55,28 @@ public class AC_GuiNPC extends FilePickerScreen {
 
             this.buttons.add(new Button(-1, 4, 104, 160, 18, "Delete NPC"));
 
-            var pathBtn = new Button(-2, 170, 24, 160, 18, "Path To Home");
+            var pathBtn = new Button(-2, 4, 124, 160, 18, "Path To Home");
             this.buttons.add(pathBtn);
             if (!this.npc.pathToHome) {
                 pathBtn.message = "Don't Path Home";
             }
 
-            var trackBtn = new Button(-3, 170, 42, 160, 18, "Track Player");
+            var trackBtn = new Button(-3, 4, 144, 160, 18, "Track Player");
             this.buttons.add(trackBtn);
             if (!this.npc.trackPlayer) {
                 trackBtn.message = "Don't Track Player";
             }
 
-            var attackBtn = new Button(-4, 170, 64, 160, 18, "Can be attacked");
+            var attackBtn = new Button(-4, 4, 164, 160, 18, "Can be attacked");
             this.buttons.add(attackBtn);
             if (!this.npc.isAttackable) {
                 attackBtn.message = "Can't be attacked";
             }
 
-            final int w3 = (this.width - 16) / 3;
-            this.buttons.add(new Button(0, 4, 124, w3, 18, "Player Skin"));
+            this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
             this.addFilePicker(
-                124,
+                20,
                 this.getMapFiles("npc"),
                 path -> "/npc/" + getFileName(path),
                 this.npc::getTexture,
