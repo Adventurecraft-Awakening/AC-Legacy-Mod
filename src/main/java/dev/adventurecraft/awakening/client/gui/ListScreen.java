@@ -50,11 +50,11 @@ public abstract class ListScreen extends Screen {
         IntRect area,
         List<FileColumn> columns,
         List<Path> files,
-        Function<Path, String> toValue,
-        Supplier<String> pickedValue,
+        Function<Path, String> toKey,
+        Supplier<String> pickedKey,
         Consumer<String> onPick
     ) {
-        var picker = new FilePickerWidget(this, area, columns, toValue, pickedValue, onPick);
+        var picker = new FilePickerWidget(this, area, columns, toKey, pickedKey, onPick);
         picker.setFiles(files);
         this.addList(picker);
         return picker;

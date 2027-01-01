@@ -9,6 +9,6 @@ public interface ListItem {
     /** The name with style codes. Asked for each time that the row is drawn. */
     String displayName();
 
-    /** What the screen saves when the item is picked. */
-    String savedValue();
+    /** Tells the item from others in the list. The screen keeps that of the picked item. */
+    String key();
 }

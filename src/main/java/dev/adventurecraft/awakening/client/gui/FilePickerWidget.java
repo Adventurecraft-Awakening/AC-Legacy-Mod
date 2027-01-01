@@ -30,23 +30,23 @@ import java.util.function.Supplier;
 public class FilePickerWidget extends ListWidget<FileItem> {
 
     private final List<FileColumn> columns;
-    private final Function<Path, String> toValue;
+    private final Function<Path, String> toKey;
 
     /**
-     * @param toValue what the screen saves for a file, such as its name.
+     * @param toKey what the screen keeps for a picked file, such as its name.
      * @see ListWidget#ListWidget
      */
     public FilePickerWidget(
         Screen parent,
         IntRect layoutRect,
         List<FileColumn> columns,
-        Function<Path, String> toValue,
-        Supplier<String> pickedValue,
+        Function<Path, String> toKey,
+        Supplier<String> pickedKey,
         Consumer<String> onPick
     ) {
-        super(parent, layoutRect, 16, withoutTooltipOnly(columns), pickedValue, onPick);
+        super(parent, layoutRect, 16, withoutTooltipOnly(columns), pickedKey, onPick);
         this.columns = columns;
-        this.toValue = toValue;
+        this.toKey = toKey;
     }
 
     private static List<FileColumn> withoutTooltipOnly(List<FileColumn> columns) {
@@ -55,7 +55,7 @@ public class FilePickerWidget extends ListWidget<FileItem> {
 
     /** Shows these files instead. */
     public void setFiles(List<Path> files) {
-        this.setItems(files.stream().map(file -> new FileItem(file, this.toValue.apply(file))).toList());
+        this.setItems(files.stream().map(file -> new FileItem(file, this.toKey.apply(file))).toList());
     }
 
     @Override

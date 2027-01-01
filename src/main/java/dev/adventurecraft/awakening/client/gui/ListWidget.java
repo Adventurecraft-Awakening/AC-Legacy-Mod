@@ -57,7 +57,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
-    private final Supplier<String> pickedValue;
+    private final Supplier<String> pickedKey;
     private final Consumer<String> onPick;
 
     private int hoveredIndex = -1;
@@ -68,16 +68,16 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     /**
      * The screen keeps what is picked, so that it can also change it without the list.
      *
-     * @param columns     those after the name. The last ones are left out if there is no space.
-     * @param pickedValue the saved value whose item is highlighted.
-     * @param onPick      gets the saved value of each clicked item, also if it is picked already.
+     * @param columns   those after the name. The last ones are left out if there is no space.
+     * @param pickedKey the key of the item that is highlighted.
+     * @param onPick    gets the key of each clicked item, also if it is picked already.
      */
     public ListWidget(
         Screen parent,
         IntRect layoutRect,
         int entryHeight,
         List<? extends ListColumn<? super T>> columns,
-        Supplier<String> pickedValue,
+        Supplier<String> pickedKey,
         Consumer<String> onPick
     ) {
         super(((ExScreen) parent).getMinecraft(), layoutRect, entryHeight);
@@ -86,7 +86,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.nextButtonX = layoutRect.x + 2;
         this.columns.add(ListColumn.NAME);
         this.columns.addAll(columns);
-        this.pickedValue = pickedValue;
+        this.pickedKey = pickedKey;
         this.onPick = onPick;
         this.setLayoutBorder(new IntBorder(0, 0, BAR_HEIGHT + HEADER_HEIGHT, 0));
         this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
@@ -128,7 +128,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
         T item = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.onPick.accept(item.savedValue());
+            this.onPick.accept(item.key());
         }
         else if (buttonIndex == 1) {
             this.itemRightClicked(item);
@@ -334,7 +334,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         T item = this.getActiveList().get(entryIndex);
         String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
-        boolean isPicked = item.savedValue().equals(this.pickedValue.get());
+        boolean isPicked = item.key().equals(this.pickedKey.get());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);

@@ -433,7 +433,7 @@ public class AC_GuiMobSpawner extends ListScreen {
             return new MobItem(name, NAME_SUFFIX.matcher(name).replaceFirst("§7$0"));
         }
 
-        public @Override String savedValue() {
+        public @Override String key() {
             return this.name;
         }
     }

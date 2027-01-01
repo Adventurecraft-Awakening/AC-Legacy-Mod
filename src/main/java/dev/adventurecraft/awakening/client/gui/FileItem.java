@@ -15,14 +15,14 @@ public final class FileItem implements ListItem {
     private final Path file;
     private final String name;
     private final String displayName;
-    private final String savedValue;
+    private final String key;
     private final Map<FileColumn, ListColumn.Cell> cells = new EnumMap<>(FileColumn.class);
 
-    public FileItem(Path file, String savedValue) {
+    public FileItem(Path file, String key) {
         this.file = file;
         this.name = file.getFileName().toString();
         this.displayName = FileDisplayUtil.colorizePath(file.getFileName());
-        this.savedValue = savedValue;
+        this.key = key;
     }
 
     public Path file() {
@@ -40,8 +40,8 @@ public final class FileItem implements ListItem {
     }
 
     @Override
-    public String savedValue() {
-        return this.savedValue;
+    public String key() {
+        return this.key;
     }
 
     /** Reads the file the first time. */
