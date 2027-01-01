@@ -15,10 +15,9 @@ public enum GLFilter {
     }
 
     public int getMinSymbol(GLMipMode mode) {
-        return switch (mode) {
-            case GLMipMode.NEAREST -> mode.nearestSymbol;
-            case GLMipMode.LINEAR -> mode.linearSymbol;
-            default -> this.symbol;
+        return switch (this) {
+            case NEAREST -> mode.nearestSymbol;
+            case LINEAR -> mode.linearSymbol;
         };
     }
 
