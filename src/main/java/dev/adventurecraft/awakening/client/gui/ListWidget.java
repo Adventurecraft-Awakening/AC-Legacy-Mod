@@ -32,8 +32,8 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     // Kept while the game runs, as screens make a new list each time.
     private static final Map<ListColumn<?>, Integer> draggedWidths = new HashMap<>();
-    private static ListColumn<?> sortColumn = ListColumn.NAME;
-    private static boolean isDescending;
+    private static ListColumn<?> lastSortColumn = ListColumn.NAME;
+    private static boolean wasDescending;
 
     private final List<ListColumn<? super T>> columns = new ArrayList<>();
     private List<ListColumn<? super T>> shownColumns = List.of();
@@ -41,6 +41,8 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final Map<ListColumn<? super T>, Integer> columnWidths = new HashMap<>();
     /** The column whose left side is dragged, or 0. */
     private int draggedColumn;
+    private ListColumn<? super T> sortColumn;
+    private boolean isDescending;
 
     private final List<T> storageList = new ArrayList<>();
     private final List<T> displayList = new ArrayList<>();
@@ -77,6 +79,9 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect), layoutRect);
         this.layoutColumns();
+        // The last one may be a column that only other lists have. Then it is the name, which is the first.
+        this.sortColumn = this.shownColumns.get(Math.max(this.shownColumns.indexOf(lastSortColumn), 0));
+        this.isDescending = wasDescending && this.sortColumn == lastSortColumn;
     }
 
     /** Called after a click picked items, also if they were picked already, but not when the screen changes the keys. */
@@ -289,28 +294,21 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         draggedWidths.put(column, width);
     }
 
-    /** The items may be sorted by a column that only other lists have. Then it is the name, which is the first. */
-    private ListColumn<? super T> getSortColumn() {
-        return this.shownColumns.get(Math.max(this.shownColumns.indexOf(sortColumn), 0));
-    }
-
-    /** The names start from A if the items were sorted by a column that is not shown here. */
-    private boolean isDescending() {
-        return isDescending && this.shownColumns.contains(sortColumn);
-    }
-
+    /** Lists that are made later start with this order too, but those on the screen keep their own. */
     private void sortBy(ListColumn<? super T> column) {
-        isDescending = column == this.getSortColumn() && !this.isDescending();
-        sortColumn = column;
+        this.isDescending = column == this.sortColumn && !this.isDescending;
+        this.sortColumn = column;
+        wasDescending = this.isDescending;
+        lastSortColumn = column;
         this.sortItems();
         this.setScroll(Point.zero, false);
     }
 
     private void sortItems() {
-        ListColumn<? super T> column = this.getSortColumn();
+        ListColumn<? super T> column = this.sortColumn;
         Comparator<T> byName = Comparator.comparing(ListItem::name, String.CASE_INSENSITIVE_ORDER);
         Comparator<T> order = column == ListColumn.NAME ? byName : Comparator.comparingLong(column::getOrder);
-        this.storageList.sort((this.isDescending() ? order.reversed() : order).thenComparing(byName));
+        this.storageList.sort((this.isDescending ? order.reversed() : order).thenComparing(byName));
         this.refresh();
     }
 
@@ -331,7 +329,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
                 this.fill(x, rect.top(), x + 1, rect.bot(), activeSide == i ? 0xffffffff : 0xff606060);
             }
 
-            boolean isSorted = column == this.getSortColumn();
+            boolean isSorted = column == this.sortColumn;
             String label = column.getLabel() + (i == 0 ? " §7(" + this.getCountText() + ")" : "");
             int space = width - CELL_PADDING * 2 - (isSorted ? ARROW_WIDTH : 0);
             label = this.cutText(label, space);
@@ -346,7 +344,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     private void renderArrow(int centerX, int y) {
         for (int row = 0; row < 3; row++) {
-            int half = this.isDescending() ? 2 - row : row;
+            int half = this.isDescending ? 2 - row : row;
             this.fill(centerX - half, y + row, centerX + half + 1, y + row + 1, 0xffffffff);
         }
     }
