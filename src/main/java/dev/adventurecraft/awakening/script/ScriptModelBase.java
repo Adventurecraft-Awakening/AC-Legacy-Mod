@@ -1,15 +1,17 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
+import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.Textures;
 import net.minecraft.world.level.Level;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vector.Matrix4f;
 import org.lwjgl.util.vector.Vector3f;
 
@@ -17,7 +19,11 @@ import java.util.ArrayList;
 
 public abstract class ScriptModelBase implements ScriptColor {
 
+    /** The floats of a face: x, y, z, u and v of its four corners, and the normal. */
+    private static final int FACE_SIZE = 4 * 5 + 3;
+
     protected final ArrayList<ModelPart> boxes = new ArrayList<>();
+    private float[] faces;
 
     public ScriptEntity attachedTo;
     public ScriptModelBase modelAttachment;
@@ -86,6 +92,7 @@ public abstract class ScriptModelBase implements ScriptColor {
         exCuboid.setTHeight(this.textureHeight);
         exCuboid.addBoxInverted(x, y, z, sizeX, sizeY, sizeZ, inflate);
         this.boxes.add(cuboid);
+        this.faces = null;
     }
 
     protected void render(float partialTick, Matrix4f transform) {
@@ -93,10 +100,6 @@ public abstract class ScriptModelBase implements ScriptColor {
             return;
         }
         Level world = Minecraft.instance.level;
-        Textures texMan = Minecraft.instance.textures;
-        if (this.texture != null && !this.texture.isEmpty()) {
-            texMan.bind(texMan.loadTexture(this.texture));
-        }
 
         var localMat = new Matrix4f();
         this.transform(partialTick, localMat);
@@ -134,43 +137,90 @@ public abstract class ScriptModelBase implements ScriptColor {
                 break;
         }
 
+        // A model without a texture has the one of the model before it.
+        String texture = this.texture != null && !this.texture.isEmpty() || batch == null ? this.texture : batch.texture;
         ScriptVec4 color = this.getColor();
-        float r = (float) color.getR();
-        float g = (float) color.getG();
-        float b = (float) color.getB();
-        float a = (float) color.getA();
-        if (a < 1.0) {
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glColor4f(r, g, b, Math.min(a, 1.0F));
-        }
-        else {
-            GL11.glColor3f(r, g, b);
+        var style = new Style(texture, (float) color.getR(), (float) color.getG(), (float) color.getB(), 1.0F);
+        if (!style.equals(batch)) {
+            endBatch();
+            style.begin();
+            batch = style;
         }
 
         Matrix4f.mul(transform, localMat, localMat);
-        try (var stack = MemoryStack.stackPush()) {
-            var matBuf = stack.mallocFloat(16);
+        this.addFaces(localMat);
+    }
 
-            var mat = new Matrix4f();
-            for (ModelPart cuboid : this.boxes) {
-                var exCuboid = (ExCuboid) cuboid;
-                if (!exCuboid.canRender()) {
-                    continue;
-                }
+    /** What all models of a draw have in common. The color is exact, as it can be above 1. */
+    private record Style(String texture, float r, float g, float b, float a) {
 
-                mat.load(localMat);
-                exCuboid.translateTo(mat);
+        void begin() {
+            if (this.texture != null && !this.texture.isEmpty()) {
+                Textures texMan = Minecraft.instance.textures;
+                texMan.bind(texMan.loadTexture(this.texture));
+            }
+            GL11.glColor4f(this.r, this.g, this.b, this.a);
+            Tesselator.instance.begin();
+        }
+    }
 
-                mat.store(matBuf);
-                GL11.glLoadMatrixf(matBuf.flip());
-                exCuboid.render();
+    private static Style batch;
+
+    private static void endBatch() {
+        if (batch != null) {
+            Tesselator.instance.end();
+            batch = null;
+        }
+    }
+
+    private void addFaces(Matrix4f m) {
+        if (this.faces == null) {
+            this.faces = this.collectFaces();
+        }
+        float[] f = this.faces;
+        var ts = (ExTesselator) Tesselator.instance;
+        for (int i = 0; i < f.length; i += FACE_SIZE) {
+            float x = f[i + 20], y = f[i + 21], z = f[i + 22];
+            float nX = m.m00 * x + m.m10 * y + m.m20 * z;
+            float nY = m.m01 * x + m.m11 * y + m.m21 * z;
+            float nZ = m.m02 * x + m.m12 * y + m.m22 * z;
+            float scale = 1.0F / (float) Math.sqrt(nX * nX + nY * nY + nZ * nZ);
+            ts.ac$normal32(nX * scale, nY * scale, nZ * scale);
+
+            for (int j = i; j < i + 20; j += 5) {
+                x = f[j];
+                y = f[j + 1];
+                z = f[j + 2];
+                ts.ac$vertexUV(
+                    m.m00 * x + m.m10 * y + m.m20 * z + m.m30,
+                    m.m01 * x + m.m11 * y + m.m21 * z + m.m31,
+                    m.m02 * x + m.m12 * y + m.m22 * z + m.m32,
+                    f[j + 3], f[j + 4]);
             }
         }
+    }
 
-        if (a < 1.0) {
-            GL11.glDisable(GL11.GL_BLEND);
+    private float[] collectFaces() {
+        var result = new float[this.boxes.size() * 6 * FACE_SIZE];
+        int i = 0;
+        for (ModelPart cuboid : this.boxes) {
+            for (Polygon face : ((ExCuboid) cuboid).getFaces()) {
+                for (var vertex : face.vertices) {
+                    result[i++] = (float) vertex.pos.x / 16.0F;
+                    result[i++] = (float) vertex.pos.y / 16.0F;
+                    result[i++] = (float) vertex.pos.z / 16.0F;
+                    result[i++] = vertex.u;
+                    result[i++] = vertex.v;
+                }
+                // As in Polygon.render.
+                var corner = face.vertices[1].pos;
+                var normal = corner.vectorTo(face.vertices[2].pos).cross(corner.vectorTo(face.vertices[0].pos)).normalize();
+                result[i++] = (float) normal.x;
+                result[i++] = (float) normal.y;
+                result[i++] = (float) normal.z;
+            }
         }
+        return result;
     }
 
     protected void update() {
@@ -357,9 +407,12 @@ public abstract class ScriptModelBase implements ScriptColor {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glEnable(GL11.GL_ALPHA_TEST);
 
+        // The corners are moved on the CPU, so that many models fit into one draw.
+        GL11.glLoadIdentity();
         for (ScriptModelBase scriptModel : activeModels) {
             scriptModel.render(partialTick, transform);
         }
+        endBatch();
 
         GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);

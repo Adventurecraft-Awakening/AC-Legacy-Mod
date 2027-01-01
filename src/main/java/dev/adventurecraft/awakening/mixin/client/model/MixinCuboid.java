@@ -5,8 +5,6 @@ import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.Vertex;
 import net.minecraft.client.model.geom.ModelPart;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.vector.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -42,10 +40,6 @@ public abstract class MixinCuboid implements ExCuboid {
     public float zRot;
 
     @Shadow
-    private boolean compiled;
-    @Shadow
-    private int list;
-    @Shadow
     public boolean mirror;
     @Shadow
     public boolean visible;
@@ -56,9 +50,6 @@ public abstract class MixinCuboid implements ExCuboid {
     private int tWidth;
     @Unique
     private int tHeight;
-
-    @Shadow
-    protected abstract void compile(float scale);
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void init(int j, int par2, CallbackInfo ci) {
@@ -144,39 +135,8 @@ public abstract class MixinCuboid implements ExCuboid {
         this.tHeight = value;
     }
 
-    public @Override boolean canRender() {
-        if (this.neverRender) {
-            return false;
-        }
-        if (!this.visible) {
-            return false;
-        }
-        return true;
-    }
-
     @Override
-    public void render() {
-        if (!this.canRender()) {
-            return;
-        }
-        if (!this.compiled) {
-            this.compile(1F / 16F);
-        }
-        GL11.glCallList(this.list);
-    }
-
-    @Override
-    public void translateTo(Matrix4f matrix) {
-        matrix.translate(this.x, this.y, this.z);
-
-        if (this.zRot != 0.0F) {
-            matrix.rotateZ(this.zRot);
-        }
-        if (this.yRot != 0.0F) {
-            matrix.rotateY(this.yRot);
-        }
-        if (this.xRot != 0.0F) {
-            matrix.rotateX(this.xRot);
-        }
+    public Polygon[] getFaces() {
+        return this.polygons;
     }
 }
