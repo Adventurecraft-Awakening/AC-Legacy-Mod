@@ -56,6 +56,21 @@ public final class CodeHighlighter implements NodeVisitor {
         }
     }
 
+    /** Colors a part of the text that is a regular expression, with or without the slashes around it. */
+    public static void highlightRegExp(String text, int start, int end, Formatter out) {
+        Matcher matcher = REGEXP_PIECE.matcher(text).region(start, end);
+        int written = start;
+        while (matcher.find()) {
+            write(out, text, written, matcher.start(), CodeColors.REGEXP);
+            write(out, text, matcher.start(), matcher.end(), matcher.start("set") >= 0 ? CodeColors.REGEXP_SET
+                : matcher.start("escape") >= 0 ? CodeColors.REGEXP_ESCAPE
+                : matcher.start("repeat") >= 0 ? CodeColors.NUMBER
+                : CodeColors.KEYWORD);
+            written = matcher.end();
+        }
+        write(out, text, written, end, CodeColors.REGEXP);
+    }
+
     public @Override boolean visit(AstNode node) {
         int start = Math.min(CodeTree.startOf(node), this.source.length());
         int end = this.tree.endOf(node);
@@ -103,15 +118,10 @@ public final class CodeHighlighter implements NodeVisitor {
     }
 
     private void writeRegExp(int to) {
-        Matcher matcher = REGEXP_PIECE.matcher(this.source).region(Math.min(this.written, to), to);
-        while (matcher.find()) {
-            this.write(matcher.start(), CodeColors.REGEXP);
-            this.write(matcher.end(), matcher.start("set") >= 0 ? CodeColors.REGEXP_SET
-                : matcher.start("escape") >= 0 ? CodeColors.REGEXP_ESCAPE
-                : matcher.start("repeat") >= 0 ? CodeColors.NUMBER
-                : CodeColors.KEYWORD);
+        if (to > this.written) {
+            highlightRegExp(this.source, this.written, to, this.out);
+            this.written = to;
         }
-        this.write(to, CodeColors.REGEXP);
     }
 
     /** Writes text that has no nodes: comments, keywords and punctuation. */
@@ -144,15 +154,22 @@ public final class CodeHighlighter implements NodeVisitor {
         if (to <= this.written) {
             return; // Some nodes overlap, such as the two of "{a}".
         }
-        this.out.beginRun().append(this.source, this.written, to);
+        write(this.out, this.source, this.written, to, color);
+        this.written = to;
+    }
+
+    private static void write(Formatter out, String text, int start, int end, int color) {
+        if (start == end) {
+            return;
+        }
+        out.beginRun().append(text, start, end);
         if (color == 0) {
-            this.out.endRun();
+            out.endRun();
         }
         else {
-            this.out.push(Style.COLOR, color);
-            this.out.endRun();
-            this.out.pop(1);
+            out.push(Style.COLOR, color);
+            out.endRun();
+            out.pop(1);
         }
-        this.written = to;
     }
 }

@@ -6,8 +6,12 @@ import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.js.CodeColors;
+import dev.adventurecraft.awakening.js.CodeHighlighter;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
@@ -141,9 +145,20 @@ public class SearchPatternBox {
             this.refresh();
             this.refreshButtonLabels();
             this.pattern = this.compilePattern(text);
+            this.textBox.setHighlighter(this::highlight); // The colors depend on the toggle and the error.
             this.dirty = false;
         }
         return this.pattern;
+    }
+
+    /** Colors regular expressions like in chat, except for those with an error, which are all red. */
+    private TextLayout highlight(String text) {
+        if (!this.useRegex || this.syntaxError != null) {
+            return AC_EditBox.colorCodes(text);
+        }
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        CodeHighlighter.highlightRegExp(text, 0, text.length(), out);
+        return out.build();
     }
 
     private @Nullable Pattern compilePattern(String pattern) {
