@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 
 import java.nio.file.Path;
+import java.util.List;
 
 public class AC_GuiNPC extends ListScreen {
 
@@ -84,12 +85,12 @@ public class AC_GuiNPC extends ListScreen {
                     return "/npc/" + super.getKey(file);
                 }
 
-                protected @Override String getPickedKey() {
-                    return npc.getTexture();
+                protected @Override List<String> getPickedKeys() {
+                    return List.of(npc.getTexture());
                 }
 
-                protected @Override void setPickedKey(String key) {
-                    setSkin(key);
+                protected @Override void setPickedKeys(List<String> keys) {
+                    setSkin(getSingleKey(keys));
                 }
             };
             picker.setFolder("npc");
@@ -114,12 +115,12 @@ public class AC_GuiNPC extends ListScreen {
             this.resetScriptNames();
 
             this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override String getPickedKey() {
-                    return getScriptFile();
+                protected @Override List<String> getPickedKeys() {
+                    return List.of(getScriptFile());
                 }
 
-                protected @Override void setPickedKey(String key) {
-                    updateScriptFile(key);
+                protected @Override void setPickedKeys(List<String> keys) {
+                    updateScriptFile(getSingleKey(keys));
                 }
             });
         }

@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
@@ -146,12 +147,12 @@ public class AC_GuiEffect extends ListScreen {
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
                     var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
-                        protected @Override String getPickedKey() {
-                            return effect.overlay;
+                        protected @Override List<String> getPickedKeys() {
+                            return List.of(effect.overlay);
                         }
 
-                        protected @Override void setPickedKey(String key) {
-                            effect.overlay = key;
+                        protected @Override void setPickedKeys(List<String> keys) {
+                            effect.overlay = getSingleKey(keys);
                         }
                     };
                     picker.setFolder("overlays");
@@ -166,12 +167,12 @@ public class AC_GuiEffect extends ListScreen {
 
                     this.buttons.add(var9);
                     var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.FILE_COLUMNS) {
-                        protected @Override String getPickedKey() {
-                            return effect.textureReplacement;
+                        protected @Override List<String> getPickedKeys() {
+                            return List.of(effect.textureReplacement);
                         }
 
-                        protected @Override void setPickedKey(String key) {
-                            effect.textureReplacement = key;
+                        protected @Override void setPickedKeys(List<String> keys) {
+                            effect.textureReplacement = getSingleKey(keys);
                         }
                     };
                     picker.setFolder("textureReplacement");

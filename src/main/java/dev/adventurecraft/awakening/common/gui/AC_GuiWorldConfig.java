@@ -10,6 +10,7 @@ import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import java.text.NumberFormat;
 import java.text.ParseException;
 import java.util.Arrays;
+import java.util.List;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -89,12 +90,12 @@ public class AC_GuiWorldConfig extends ListScreen {
             this.buttons.add(this.setOnUpdate);
 
             this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override String getPickedKey() {
-                    return getScriptFile();
+                protected @Override List<String> getPickedKeys() {
+                    return List.of(getScriptFile());
                 }
 
-                protected @Override void setPickedKey(String key) {
-                    updateScriptFile(key);
+                protected @Override void setPickedKeys(List<String> keys) {
+                    updateScriptFile(getSingleKey(keys));
                 }
             });
         } else if (this.page == 2) {

@@ -11,6 +11,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import org.lwjgl.input.Keyboard;
 
+import java.util.List;
+
 public class AC_GuiMessage extends ListScreen {
 
     private static final String MESSAGE_LABEL = "Message:";
@@ -39,12 +41,12 @@ public class AC_GuiMessage extends ListScreen {
 
         var sounds = ((ExWorld) this.msg.level).getSoundList();
         var picker = new SoundPicker(this, this.getRightHalf(20), "sound", sounds) {
-            protected @Override String getPickedKey() {
-                return msg.sound;
+            protected @Override List<String> getPickedKeys() {
+                return List.of(msg.sound);
             }
 
-            protected @Override void setPickedKey(String key) {
-                setSound(key);
+            protected @Override void setPickedKeys(List<String> keys) {
+                setSound(getSingleKey(keys));
             }
         };
         this.addList(picker);

@@ -10,6 +10,7 @@ import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
@@ -76,11 +77,35 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.layoutColumns();
     }
 
-    /** The key of the highlighted item. The screen keeps it, so that it can also change it without the list. */
-    protected abstract String getPickedKey();
+    /** The keys of the highlighted items. Only the screen keeps them, so that it can also change them by itself. */
+    protected abstract List<String> getPickedKeys();
 
-    /** Gets the key of each clicked item, also if it is picked already. */
-    protected abstract void setPickedKey(String key);
+    /** Called for each click on an item, also if that doesn't change the keys. */
+    protected abstract void setPickedKeys(List<String> keys);
+
+    /** Whether a click with Ctrl or Cmd adds or removes an item, instead of picking only that. */
+    protected boolean canPickSeveral() {
+        return false;
+    }
+
+    public void addPickedKey(String key) {
+        var keys = new ArrayList<>(this.getPickedKeys());
+        if (!keys.contains(key)) {
+            keys.add(key);
+        }
+        this.setPickedKeys(keys);
+    }
+
+    public void removePickedKey(String key) {
+        var keys = new ArrayList<>(this.getPickedKeys());
+        keys.remove(key);
+        this.setPickedKeys(keys);
+    }
+
+    /** For screens that keep a single key: the last one that was added, or an empty text for none. */
+    protected static String getSingleKey(List<String> keys) {
+        return keys.isEmpty() ? "" : keys.getLast();
+    }
 
     private static IntRect createPatternBoxRect(IntRect layoutRect) {
         var offset = new IntPoint(2, 0);
@@ -114,11 +139,24 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
         T item = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.setPickedKey(item.key());
+            if (!this.canPickSeveral() || !isCtrlDown()) {
+                this.setPickedKeys(List.of(item.key()));
+            }
+            else if (this.getPickedKeys().contains(item.key())) {
+                this.removePickedKey(item.key());
+            }
+            else {
+                this.addPickedKey(item.key());
+            }
         }
         else if (buttonIndex == 1) {
             this.itemRightClicked(item);
         }
+    }
+
+    private static boolean isCtrlDown() {
+        return Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)
+            || Keyboard.isKeyDown(Keyboard.KEY_LMETA) || Keyboard.isKeyDown(Keyboard.KEY_RMETA);
     }
 
     protected void itemRightClicked(T item) {
@@ -320,7 +358,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         T item = this.getActiveList().get(entryIndex);
         String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
-        boolean isPicked = item.key().equals(this.getPickedKey());
+        boolean isPicked = this.getPickedKeys().contains(item.key());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);

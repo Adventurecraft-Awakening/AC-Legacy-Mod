@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.world.level.Level;
 
+import java.util.List;
+
 public class AC_GuiMusic extends ListScreen {
 
     private Level world;
@@ -26,12 +28,12 @@ public class AC_GuiMusic extends ListScreen {
 
         this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
         this.addList(new SoundPicker(this, this.getRightHalf(0), "music", ((ExWorld) this.world).getMusicList()) {
-            protected @Override String getPickedKey() {
-                return music.musicName;
+            protected @Override List<String> getPickedKeys() {
+                return List.of(music.musicName);
             }
 
-            protected @Override void setPickedKey(String key) {
-                music.musicName = key;
+            protected @Override void setPickedKeys(List<String> keys) {
+                music.musicName = getSingleKey(keys);
             }
         });
 

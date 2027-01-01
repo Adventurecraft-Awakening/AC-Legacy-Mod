@@ -145,12 +145,12 @@ public class AC_GuiMobSpawner extends ListScreen {
                 names.add(desc + " (Scripted)");
             }
             var list = new ListWidget<MobItem>(this, this.getRightHalf(20), 16, List.of()) {
-                protected @Override String getPickedKey() {
-                    return mobSpawner.entityID;
+                protected @Override List<String> getPickedKeys() {
+                    return List.of(mobSpawner.entityID);
                 }
 
-                protected @Override void setPickedKey(String key) {
-                    mobSpawner.entityID = key;
+                protected @Override void setPickedKeys(List<String> keys) {
+                    mobSpawner.entityID = getSingleKey(keys);
                 }
             };
             list.setItems(names.stream().map(MobItem::of).toList());
@@ -177,12 +177,12 @@ public class AC_GuiMobSpawner extends ListScreen {
 
             // TODO: do not recreate widget
             this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override String getPickedKey() {
-                    return getScriptFile();
+                protected @Override List<String> getPickedKeys() {
+                    return List.of(getScriptFile());
                 }
 
-                protected @Override void setPickedKey(String key) {
-                    updateScriptFile(key);
+                protected @Override void setPickedKeys(List<String> keys) {
+                    updateScriptFile(getSingleKey(keys));
                 }
             });
         }
