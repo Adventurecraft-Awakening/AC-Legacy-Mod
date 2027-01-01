@@ -22,6 +22,9 @@ import java.io.File;
 import java.nio.file.Path;
 import java.text.DateFormat;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -34,15 +37,35 @@ public class FilePickerWidget extends ScrollableWidget {
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
-    private int selectedIndex = -1;
+    private final Function<Path, String> toValue;
+    private final Supplier<String> pickedValue;
+    private final Consumer<String> onPick;
+
     private int hoveredIndex = -1;
 
     private IntPoint lastMousePoint = IntPoint.zero;
     private long mouseStillTime = 0L;
 
-    public FilePickerWidget(Screen parent, IntRect layoutRect, int entryHeight) {
+    /**
+     * The screen keeps what is picked, so that it can also change it without the picker.
+     *
+     * @param toValue     what the screen saves for a file, such as its name.
+     * @param pickedValue the value whose file is highlighted.
+     * @param onPick      gets the value of each clicked file, also if it is picked already.
+     */
+    public FilePickerWidget(
+        Screen parent,
+        IntRect layoutRect,
+        int entryHeight,
+        Function<Path, String> toValue,
+        Supplier<String> pickedValue,
+        Consumer<String> onPick
+    ) {
         super(((ExScreen) parent).getMinecraft(), layoutRect, entryHeight);
 
+        this.toValue = toValue;
+        this.pickedValue = pickedValue;
+        this.onPick = onPick;
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect));
     }
 
@@ -61,7 +84,7 @@ public class FilePickerWidget extends ScrollableWidget {
     @Override
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
         if (buttonIndex == 0) {
-            this.selectedIndex = entryIndex;
+            this.onPick.accept(this.toValue.apply(this.getActiveList().get(entryIndex).value()));
         }
         else if (buttonIndex == 1) {
             Path path = this.getActiveList().get(entryIndex).value();
@@ -120,13 +143,13 @@ public class FilePickerWidget extends ScrollableWidget {
         Entry entry = this.getActiveList().get(entryIndex);
         String displayName = entry.getDisplayName();
 
-        if (this.selectedIndex == entryIndex || this.hoveredIndex == entryIndex) {
+        boolean isPicked = this.toValue.apply(entry.value()).equals(this.pickedValue.get());
+        if (isPicked || this.hoveredIndex == entryIndex) {
             int width = exText.measureText(displayName, 0).width() + 6;
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);
 
-            boolean isHover = this.selectedIndex != entryIndex && this.hoveredIndex == entryIndex;
-            var borderColor = new IntCorner(isHover ? 0x80808080 : 0xff808080);
-            var backColor = new IntCorner(isHover ? 0x80000000 : 0xff000000);
+            var borderColor = new IntCorner(isPicked ? 0xff808080 : 0x80808080);
+            var backColor = new IntCorner(isPicked ? 0xff000000 : 0x80000000);
 
             GL11.glDisable(GL11.GL_TEXTURE_2D);
             GL11.glEnable(GL11.GL_BLEND);
@@ -317,18 +340,6 @@ public class FilePickerWidget extends ScrollableWidget {
         ts.end();
 
         texMan.releaseTexture(texId);
-    }
-
-    public Entry getSelectedEntry() {
-        int index = this.getSelectedIndex();
-        if (index != -1) {
-            return this.getActiveList().get(index);
-        }
-        return null;
-    }
-
-    public int getSelectedIndex() {
-        return this.selectedIndex;
     }
 
     public int getHoveredIndex() {

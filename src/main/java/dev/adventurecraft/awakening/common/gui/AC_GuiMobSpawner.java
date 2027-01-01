@@ -36,13 +36,23 @@ public class AC_GuiMobSpawner extends Screen {
     int selectedID;
 
     FilePickerWidget scriptWidget;
-    int selectedScriptId;
 
     public AC_GuiMobSpawner(AC_TileEntityMobSpawner entity) {
         this.mobSpawner = entity;
 
         // create dummy picker to avoid null-checks
-        this.scriptWidget = new FilePickerWidget(this, IntRect.zero, 0);
+        this.scriptWidget = this.createScriptWidget(IntRect.zero);
+    }
+
+    private FilePickerWidget createScriptWidget(IntRect rect) {
+        return new FilePickerWidget(
+            this,
+            rect,
+            16,
+            path -> path.getFileName().toString(),
+            this::getScriptFile,
+            this::updateScriptFile
+        );
     }
 
     private static String getDropItemMsg(int itemId) {
@@ -193,13 +203,10 @@ public class AC_GuiMobSpawner extends Screen {
             int scriptY = 124;
             int scriptHeight = this.height - scriptY;
             // TODO: do not recreate widget
-            this.scriptWidget = new FilePickerWidget(
-                this,
-                new IntRect(this.width / 2, scriptY, this.width / 2, scriptHeight),
-                16
+            this.scriptWidget = this.createScriptWidget(
+                new IntRect(this.width / 2, scriptY, this.width / 2, scriptHeight)
             );
             this.scriptWidget.setLayoutBorder(new IntBorder(0, 0, 20, 0));
-            this.selectedScriptId = -1;
 
             this.reloadScriptList(((ExWorld) this.minecraft.level).getScriptHandler());
         }
@@ -278,7 +285,6 @@ public class AC_GuiMobSpawner extends Screen {
         else if (button.id == 65) {
             if (this.displayScreen == 3) {
                 this.updateScriptFile("");
-                this.resetNames();
             }
         }
         else if (button.id >= 120) {
@@ -349,15 +355,6 @@ public class AC_GuiMobSpawner extends Screen {
 
         if (this.displayScreen == 3) {
             this.scriptWidget.render(new IntPoint(mouseX, mouseY), tickTime);
-
-            int currentScriptId = this.scriptWidget.getSelectedIndex();
-            if (this.selectedScriptId != currentScriptId) {
-                this.selectedScriptId = currentScriptId;
-
-                var entry = this.scriptWidget.getSelectedEntry();
-                this.updateScriptFile(entry == null ? "" : entry.value().getFileName().toString());
-                this.resetNames();
-            }
         }
 
         super.render(mouseX, mouseY, tickTime);
@@ -405,6 +402,15 @@ public class AC_GuiMobSpawner extends Screen {
         }
     }
 
+    private String getScriptFile() {
+        return switch (this.selectedID) {
+            case 0 -> this.mobSpawner.onTriggerScriptFile;
+            case 1 -> this.mobSpawner.onDetriggerScriptFile;
+            case 2 -> this.mobSpawner.onUpdateScriptFile;
+            default -> "";
+        };
+    }
+
     private void updateScriptFile(String var1) {
         if (this.selectedID == 0) {
             this.mobSpawner.onTriggerScriptFile = var1;
@@ -415,6 +421,7 @@ public class AC_GuiMobSpawner extends Screen {
         else if (this.selectedID == 2) {
             this.mobSpawner.onUpdateScriptFile = var1;
         }
+        this.resetNames();
     }
 
     private static String formatDelay(int delay) {
