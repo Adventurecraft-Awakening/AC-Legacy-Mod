@@ -18,9 +18,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.locale.I18n;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.text.DateFormat;
 import java.util.*;
@@ -32,6 +34,26 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class FilePickerWidget extends ScrollableWidget {
+
+    private static final int BAR_HEIGHT = 20;
+    private static final int HEADER_HEIGHT = 12;
+    private static final int CELL_PADDING = 4;
+    private static final int ARROW_WIDTH = 8;
+    private static final int MIN_COLUMN_WIDTH = 20;
+    /** Columns are left out rather than making the names narrower than this, unless the user does. */
+    private static final int MIN_NAME_WIDTH = 100;
+
+    // Kept while the game runs, as screens make a new picker each time.
+    private static final Map<FileColumn, Integer> draggedWidths = new EnumMap<>(FileColumn.class);
+    private static FileColumn sortColumn = FileColumn.NAME;
+    private static boolean isDescending;
+
+    private final List<FileColumn> columns;
+    private List<FileColumn> shownColumns = List.of();
+    /** Of all but the names, which get the rest. */
+    private final Map<FileColumn, Integer> columnWidths = new EnumMap<>(FileColumn.class);
+    /** The column whose left side is dragged, or 0. */
+    private int draggedColumn;
 
     private final List<Entry> storageList = new ArrayList<>();
     private final List<Entry> displayList = new ArrayList<>();
@@ -56,6 +78,7 @@ public class FilePickerWidget extends ScrollableWidget {
     /**
      * The screen keeps what is picked, so that it can also change it without the picker.
      *
+     * @param columns     begins with the name. The last ones are left out if there is no space.
      * @param toValue     what the screen saves for a file, such as its name.
      * @param pickedValue the value whose file is highlighted.
      * @param onPick      gets the value of each clicked file, also if it is picked already.
@@ -64,6 +87,7 @@ public class FilePickerWidget extends ScrollableWidget {
         Screen parent,
         IntRect layoutRect,
         int entryHeight,
+        List<FileColumn> columns,
         Function<Path, String> toValue,
         Supplier<String> pickedValue,
         Consumer<String> onPick
@@ -72,9 +96,11 @@ public class FilePickerWidget extends ScrollableWidget {
 
         this.parent = parent;
         this.nextButtonX = layoutRect.x + 2;
+        this.columns = columns;
         this.toValue = toValue;
         this.pickedValue = pickedValue;
         this.onPick = onPick;
+        this.setLayoutBorder(new IntBorder(0, 0, BAR_HEIGHT + HEADER_HEIGHT, 0));
         this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect));
     }
@@ -137,32 +163,181 @@ public class FilePickerWidget extends ScrollableWidget {
         this.hoveredIndex = this.getEntryUnderPoint(mouseLocation.asFloat());
     }
 
+    /** Short lists start at the top, below the header. */
     @Override
-    protected void afterRender(Tesselator ts, IntPoint mouseLocation, float tickTime) {
-        super.afterRender(ts, mouseLocation, tickTime);
-
-        this.renderMatchCount();
+    protected double getMaxScroll(double totalHeight) {
+        return Math.max(super.getMaxScroll(totalHeight), 0);
     }
 
-    private void renderMatchCount() {
-        int activeSize = this.getActiveList().size();
-        String sizeText;
-        if (this.searchPattern == null) {
-            sizeText = activeSize + " files";
-        }
-        else {
-            int storageSize = this.getStorageList().size();
-            sizeText = "%d of %d match".formatted(activeSize, storageSize);
-        }
-        var boxRect = this.searchPatternBox.getBoxRect();
-        var boxPos = boxRect.botLeft();
+    private IntRect getHeaderRect() {
+        IntRect rect = this.getLayoutRect();
+        return new IntRect(rect.x, rect.y + BAR_HEIGHT, rect.w, HEADER_HEIGHT);
+    }
 
-        var exText = (ExTextRenderer) this.client.font;
-        int width = exText.measureText(sizeText, 0).width();
-        int x = boxRect.right() - 6 - width;
+    /** Chooses the columns that fit, and their widths. */
+    private void layoutColumns() {
+        int totalWidth = this.getContentRect().width();
+        var widths = new EnumMap<FileColumn, Integer>(FileColumn.class);
+        int nameWidth = totalWidth;
+        for (FileColumn column : this.columns) {
+            int width = this.client.font.width(column.getLabel()) + ARROW_WIDTH;
+            for (Entry entry : this.storageList) {
+                width = Math.max(width, this.client.font.width(entry.getText(column)));
+            }
+            widths.put(column, width + CELL_PADDING * 2);
+            nameWidth -= column == FileColumn.NAME ? 0 : widths.get(column);
+        }
 
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        exText.drawString(sizeText, x, boxPos.y + 6, 0xffffff, true);
+        int minNameWidth = Math.min(widths.remove(FileColumn.NAME), MIN_NAME_WIDTH);
+        int count = this.columns.size();
+        while (count > 2 && nameWidth < minNameWidth) {
+            count--;
+            nameWidth += widths.remove(this.columns.get(count));
+        }
+        this.shownColumns = this.columns.subList(0, count);
+
+        this.columnWidths.clear();
+        this.columnWidths.putAll(widths);
+        this.columnWidths.replaceAll(draggedWidths::getOrDefault);
+        if (this.getColumnWidth(0) < MIN_COLUMN_WIDTH) {
+            this.columnWidths.putAll(widths); // Dragged in a wider picker.
+        }
+    }
+
+    private int getColumnWidth(int index) {
+        if (index == 0) {
+            return this.getContentRect().width() - this.columnWidths.values().stream().mapToInt(w -> w).sum();
+        }
+        return this.columnWidths.get(this.shownColumns.get(index));
+    }
+
+    private int getColumnX(int index) {
+        int x = this.getContentRect().x;
+        for (int i = 0; i < index; i++) {
+            x += this.getColumnWidth(i);
+        }
+        return x;
+    }
+
+    /** Finds the column whose left side is at the point, or returns 0. */
+    private int findColumnSide(IntPoint point) {
+        if (this.isInHeader(point)) {
+            for (int i = 1; i < this.shownColumns.size(); i++) {
+                if (Math.abs(point.x - this.getColumnX(i)) <= 3) {
+                    return i;
+                }
+            }
+        }
+        return 0;
+    }
+
+    private boolean isInHeader(IntPoint point) {
+        IntRect rect = this.getHeaderRect();
+        return rect.containsX(point.x) && point.y >= rect.top() && point.y < rect.bot();
+    }
+
+    private int findColumn(int x) {
+        int index = this.shownColumns.size() - 1;
+        while (index > 0 && x < this.getColumnX(index)) {
+            index--;
+        }
+        return index;
+    }
+
+    /** Takes the space from the column on one side and gives it to the other. */
+    private void dragColumnSide(int index, int x) {
+        int left = this.getColumnX(index - 1);
+        int right = this.getColumnX(index) + this.getColumnWidth(index);
+        if (right - left < MIN_COLUMN_WIDTH * 2) {
+            return;
+        }
+        x = Math.clamp(x, left + MIN_COLUMN_WIDTH, right - MIN_COLUMN_WIDTH);
+        this.setColumnWidth(index, right - x);
+        if (index > 1) {
+            this.setColumnWidth(index - 1, x - left);
+        }
+    }
+
+    private void setColumnWidth(int index, int width) {
+        FileColumn column = this.shownColumns.get(index);
+        this.columnWidths.put(column, width);
+        draggedWidths.put(column, width);
+    }
+
+    /** The files may be sorted by a column that other screens have. */
+    private FileColumn getSortColumn() {
+        return this.shownColumns.contains(sortColumn) ? sortColumn : FileColumn.NAME;
+    }
+
+    private void sortBy(FileColumn column) {
+        isDescending = column == this.getSortColumn() && !isDescending;
+        sortColumn = column;
+        this.sortFiles();
+        this.setScroll(Point.zero, false);
+    }
+
+    private void sortFiles() {
+        FileColumn column = this.getSortColumn();
+        Comparator<Entry> byName = Comparator.comparing(
+            entry -> entry.getText(FileColumn.NAME), String.CASE_INSENSITIVE_ORDER);
+        Comparator<Entry> order = column == FileColumn.NAME
+            ? byName
+            : Comparator.comparingLong(entry -> entry.getOrder(column));
+        this.storageList.sort((isDescending ? order.reversed() : order).thenComparing(byName));
+        this.refresh();
+    }
+
+    private void renderHeader(IntPoint mousePoint) {
+        IntRect rect = this.getHeaderRect();
+        this.fill(rect.left(), rect.top(), rect.right(), rect.bot(), 0xff202020);
+
+        int activeSide = this.draggedColumn != 0 ? this.draggedColumn : this.findColumnSide(mousePoint);
+        boolean isHovered = activeSide == 0 && this.isInHeader(mousePoint);
+        for (int i = 0; i < this.shownColumns.size(); i++) {
+            FileColumn column = this.shownColumns.get(i);
+            int x = this.getColumnX(i);
+            int width = this.getColumnWidth(i);
+            if (isHovered && this.findColumn(mousePoint.x) == i) {
+                this.fill(x, rect.top(), x + width, rect.bot(), 0xff404040);
+            }
+            if (i > 0) {
+                this.fill(x, rect.top(), x + 1, rect.bot(), activeSide == i ? 0xffffffff : 0xff606060);
+            }
+
+            boolean isSorted = column == this.getSortColumn();
+            String label = i == 0 ? column.getLabel() + " §7(" + this.getCountText() + ")" : column.getLabel();
+            int space = width - CELL_PADDING * 2 - (isSorted ? ARROW_WIDTH : 0);
+            label = this.cutText(label, space);
+            int labelWidth = this.client.font.width(label);
+            int labelX = x + CELL_PADDING + (i == 0 ? 0 : space - labelWidth);
+            this.client.font.drawShadow(label, labelX, rect.y + 2, Rgba.WHITE);
+            if (isSorted) {
+                this.renderArrow(labelX + labelWidth + 5, rect.y + 4);
+            }
+        }
+    }
+
+    private void renderArrow(int centerX, int y) {
+        for (int row = 0; row < 3; row++) {
+            int half = isDescending ? 2 - row : row;
+            this.fill(centerX - half, y + row, centerX + half + 1, y + row + 1, 0xffffffff);
+        }
+    }
+
+    private String getCountText() {
+        int total = this.storageList.size();
+        return this.searchPattern == null ? "" + total : this.getActiveList().size() + "/" + total;
+    }
+
+    /** Cuts text that is wider than the space, without counting its style codes. */
+    private String cutText(String text, int maxWidth) {
+        var measurer = (ExTextRenderer) this.client.font;
+        if (measurer.measureText(text, 0).width() <= maxWidth) {
+            return text;
+        }
+        int space = Math.max(maxWidth - this.client.font.width("..."), 0);
+        int end = measurer.measureText(text, 0, text.length(), space, false).charCount();
+        return text.substring(0, end) + "...";
     }
 
     @Override
@@ -173,7 +348,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
         boolean isPicked = entry.savedValue().equals(this.pickedValue.get());
         if (isPicked || this.hoveredIndex == entryIndex) {
-            int width = exText.measureText(displayName, 0).width() + 6;
+            int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);
 
             var borderColor = new IntCorner(isPicked ? 0xff808080 : 0x80808080);
@@ -188,9 +363,16 @@ public class FilePickerWidget extends ScrollableWidget {
             GL11.glDisable(GL11.GL_BLEND);
         }
 
-        float x = (float) entryLocation.x + 3;
-        float y = (float) entryLocation.y + 3;
-        exText.drawString(displayName, x, y, Rgba.WHITE, true);
+        float y = (float) entryLocation.y + 4;
+        int nameWidth = this.getColumnWidth(0) - CELL_PADDING * 2;
+        exText.drawString(this.cutText(displayName, nameWidth), this.getColumnX(0) + CELL_PADDING, y, Rgba.WHITE, true);
+
+        for (int i = 1; i < this.shownColumns.size(); i++) {
+            int width = this.getColumnWidth(i);
+            String text = this.cutText(entry.getText(this.shownColumns.get(i)), width - CELL_PADDING * 2);
+            int textX = this.getColumnX(i) + width - CELL_PADDING - this.client.font.width(text);
+            exText.drawString(text, textX, y, 0xffb0b0b0, true);
+        }
     }
 
     public void charTyped(char codepoint, int key) {
@@ -199,6 +381,13 @@ public class FilePickerWidget extends ScrollableWidget {
 
     public void clicked(IntPoint mouseLocation, int buttonIndex) {
         this.searchPatternBox.clicked(mouseLocation, buttonIndex);
+
+        if (buttonIndex == 0 && this.isInHeader(mouseLocation)) {
+            this.draggedColumn = this.findColumnSide(mouseLocation);
+            if (this.draggedColumn == 0) {
+                this.sortBy(this.shownColumns.get(this.findColumn(mouseLocation.x)));
+            }
+        }
     }
 
     public @Override boolean buttonClicked(Button button) {
@@ -217,15 +406,14 @@ public class FilePickerWidget extends ScrollableWidget {
         return this.searchPatternBox.isActive();
     }
 
-    /** Shows these files instead, sorted by name. */
+    /** Shows these files instead. */
     public void setFiles(List<Path> files) {
         this.storageList.clear();
-        files.stream()
-            .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
-            .map(file -> new Entry(file, this.toValue.apply(file)))
-            .forEach(this.storageList::add);
-
-        this.refresh();
+        for (Path file : files) {
+            this.storageList.add(new Entry(file, this.toValue.apply(file), this.columns));
+        }
+        this.layoutColumns();
+        this.sortFiles();
     }
 
     public void refresh() {
@@ -291,8 +479,15 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     public @Override void render(IntPoint mouseLocation, float tickTime) {
+        if (!Mouse.isButtonDown(0)) {
+            this.draggedColumn = 0;
+        }
+        if (this.draggedColumn != 0) {
+            this.dragColumnSide(this.draggedColumn, mouseLocation.x);
+        }
         super.render(mouseLocation, tickTime);
 
+        this.renderHeader(mouseLocation);
         this.searchPatternBox.render();
 
         this.renderHoverTooltipUnderMouse(mouseLocation);
@@ -430,11 +625,35 @@ public class FilePickerWidget extends ScrollableWidget {
     public static class Entry {
         private final Path file;
         private final String savedValue;
+        private final Map<FileColumn, FileColumn.Cell> cells = new EnumMap<>(FileColumn.class);
         private String displayName;
 
-        public Entry(Path file, String savedValue) {
+        public Entry(Path file, String savedValue, List<FileColumn> columns) {
             this.file = file;
             this.savedValue = savedValue;
+            for (FileColumn column : columns) {
+                try {
+                    FileColumn.Cell cell = column.read(file);
+                    if (cell != null) {
+                        this.cells.put(column, cell);
+                    }
+                }
+                catch (IOException ex) {
+                    // The file can still be picked, its cell stays empty.
+                    ACMod.LOGGER.warn("Failed to read {} of \"{}\".", column, file, ex);
+                }
+            }
+        }
+
+        public String getText(FileColumn column) {
+            var cell = this.cells.get(column);
+            return cell == null ? "" : cell.text();
+        }
+
+        /** Files without a value come first. */
+        public long getOrder(FileColumn column) {
+            var cell = this.cells.get(column);
+            return cell == null ? Long.MIN_VALUE : cell.order();
         }
 
         public Path file() {

@@ -77,6 +77,7 @@ public class AC_GuiNPC extends FilePickerScreen {
 
             this.addFilePicker(
                 20,
+                FILE_COLUMNS,
                 this.getMapFiles("npc"),
                 path -> "/npc/" + getFileName(path),
                 this.npc::getTexture,

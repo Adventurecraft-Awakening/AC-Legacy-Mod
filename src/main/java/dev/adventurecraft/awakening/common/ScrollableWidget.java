@@ -130,11 +130,13 @@ public abstract class ScrollableWidget extends GuiComponent {
     }
 
     private Point clampTargetScroll(Point scroll, double totalHeight) {
+        return scroll.clamp(Point.zero, new Point(0, this.getMaxScroll(totalHeight)));
+    }
+
+    /** Negative if the content is shorter than the widget, which centers it. */
+    protected double getMaxScroll(double totalHeight) {
         double maxY = totalHeight - this.getBorderRect().height();
-        if (maxY < 0) {
-            maxY /= 2;
-        }
-        return scroll.clamp(Point.zero, new Point(0, maxY));
+        return maxY < 0 ? maxY / 2 : maxY;
     }
 
     private void clampTargetScroll(double totalHeight) {

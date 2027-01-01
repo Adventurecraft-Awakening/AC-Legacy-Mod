@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.util;
 import dev.adventurecraft.awakening.text.ByteSizeFormat;
 
 import java.nio.file.Path;
+import java.text.NumberFormat;
 
 public final class FileDisplayUtil {
 
@@ -33,6 +34,13 @@ public final class FileDisplayUtil {
 
     public static String colorizePath(Path path) {
         return colorizePath(path.toString(), path.getFileSystem().getSeparator());
+    }
+
+    /** With at most one digit after the point. */
+    public static String shortLength(long length) {
+        var format = NumberFormat.getInstance();
+        format.setMaximumFractionDigits(1);
+        return new ByteSizeFormat(format, 1000).format(length);
     }
 
     public static String readableLength(Number length) {

@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
-import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.util.FileUtil;
@@ -20,6 +19,8 @@ import java.util.function.Supplier;
 /** A screen that can have a {@link FilePickerWidget}, and passes its input on to it. */
 public abstract class FilePickerScreen extends Screen {
 
+    protected static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.NAME, FileColumn.SIZE, FileColumn.MODIFIED);
+
     private @Nullable FilePickerWidget filePicker;
 
     /** Removes the picker, as screens also call this to change pages. */
@@ -35,6 +36,7 @@ public abstract class FilePickerScreen extends Screen {
      */
     protected void addFilePicker(
         int y,
+        List<FileColumn> columns,
         List<Path> files,
         Function<Path, String> toValue,
         Supplier<String> pickedValue,
@@ -42,8 +44,7 @@ public abstract class FilePickerScreen extends Screen {
     ) {
         int x = this.width / 2;
         var rect = new IntRect(x, y, this.width - x, this.height - y);
-        this.filePicker = new FilePickerWidget(this, rect, 16, toValue, pickedValue, onPick);
-        this.filePicker.setLayoutBorder(new IntBorder(0, 0, 20, 0));
+        this.filePicker = new FilePickerWidget(this, rect, 16, columns, toValue, pickedValue, onPick);
         this.filePicker.setFiles(files);
     }
 
@@ -57,7 +58,7 @@ public abstract class FilePickerScreen extends Screen {
     }
 
     protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
-        this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
+        this.addFilePicker(y, FILE_COLUMNS, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
         this.addPickerButton(IconButton.RELOAD, "filePicker.reloadScripts", this::reloadScripts);
         this.addPickerButton(IconButton.CLEAR, "filePicker.clearScript", () -> onPick.accept(""));
     }
@@ -78,7 +79,7 @@ public abstract class FilePickerScreen extends Screen {
             .stream()
             .filter(path -> loaded.contains(toSound.apply(path)))
             .toList();
-        this.addFilePicker(y, files, toSound, pickedSound, onPick);
+        this.addFilePicker(y, FILE_COLUMNS, files, toSound, pickedSound, onPick);
     }
 
     private void reloadScripts() {
