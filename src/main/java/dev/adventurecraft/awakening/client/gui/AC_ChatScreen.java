@@ -35,6 +35,8 @@ public class AC_ChatScreen extends Screen {
     public static final int TOP_OFFSET = BOX_HEIGHT + ChatSuggestions.RESULT_HEIGHT + BAR_HEIGHT;
 
     private static final int HISTORY_LIMIT = 1000;
+    /** Vanilla servers disconnect players who send a longer message. */
+    private static final int SERVER_MAX_LENGTH = 100;
 
     /** The folders in chat_history for saves, for maps edited without a save, and for servers. */
     private static final String SAVE_HISTORY_DIR = "saves";
@@ -117,6 +119,9 @@ public class AC_ChatScreen extends Screen {
                     return super.isAllowed(ch) || ch == '`' && AC_ChatScreen.this.suggestions.isInCode();
                 }
             };
+            if (this.player instanceof MultiplayerLocalPlayer) {
+                this.messageBox.setMaxLength(SERVER_MAX_LENGTH);
+            }
             this.messageBox.setActive(true);
             this.suggestions = new ChatSuggestions(this.player, this.messageBox);
 

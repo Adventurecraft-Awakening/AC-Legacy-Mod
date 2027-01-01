@@ -98,8 +98,8 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
   would bring them back.
 - **Sound:** 212,764 generated expressions had no wrong result.
 - **Ruled out by the User, but open again** (2027-01-01): letting Rhino run the typed expression instead of
-  `SafeEvaluator`, about -40 lines. It would allow some syntax only, `Debugger.getFrame` would refuse frames of scripts, and a mixin into eight function classes
-  other calls. It shows results for 111,052 instead of 69,700 of those expressions, 14 of them wrong (identity hashes).
+  `SafeEvaluator`, about -40 lines. It would allow some syntax only, `Debugger.getFrame` would refuse frames of scripts, and
+  a mixin into eight function classes other calls. It shows results for 111,052 instead of 69,700 of those expressions, 14 of them wrong (identity hashes).
   But what the guard forgets runs, instead of showing nothing, and the hook is on every call of every script (not timed).
 
 ## Reading the line
@@ -205,6 +205,7 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
   only get their color once it runs.
   - **Not on servers** (User, 2027-01-01): vanilla disconnects players who send a char that `font.txt` lacks ("Illegal characters
     in chat"). There a `§` can't be typed in chat, and is dropped from pasted or recalled text when it is sent.
+    For the same reason, the box stops at 100 chars there, as vanilla's does.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.
@@ -213,8 +214,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 - **Copy a result as JSON with a click** (User, 2026-12-31): see [chat-snbt-copy.md](chat-snbt-copy.md).
 - **One walk over the tree** for `SafeEvaluator.valueOf` and `ScopeInspector.resolveType`, which know the same nodes.
-  `resolve` evaluates the inner ones again at each level. The User wants it in 0.7.0 (2027-01-01), unless Rhino replaces
-  `SafeEvaluator`.
+  `resolve` evaluates the inner ones again at each level. The User wants to try Rhino instead of
+  `SafeEvaluator` after 0.7.0 (2027-01-01), which would leave nothing to merge.
 - Reuse one `LayoutFormatter` for the line in the box: building its `TextLayout` is about 1.5 kB per typed letter.
 - Add `ConditionalExpression` to `MixinChainNode`.
 - After a mistake, the rest of the statement has few colors, such as the 2 in `1 # 2`, as Rhino skips it.
