@@ -151,33 +151,20 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         }
         else if (this.displayScreen == 3) {
             this.selectedID = 0;
-            int subWidth = this.width / 2 - 5;
-            this.setOnTrigger = new Button(
-                61,
-                4,
-                84,
-                subWidth,
-                20,
-                "OnSpawn (selected): " + this.mobSpawner.onTriggerScriptFile
-            );
-            this.setOnDetrigger = new Button(
-                62,
-                this.width / 2 - 1,
-                84,
-                subWidth,
-                20,
-                "OnDeath: " + this.mobSpawner.onDetriggerScriptFile
-            );
-            this.setOnUpdate = new Button(63, 4, 104, subWidth, 20, "OnUpdate: " + this.mobSpawner.onUpdateScriptFile);
+            int buttonWidth = Math.min(this.width / 2 - 8, 200);
+            this.setOnTrigger = new Button(61, 4, 84, buttonWidth, 20, "");
+            this.setOnDetrigger = new Button(62, 4, 106, buttonWidth, 20, "");
+            this.setOnUpdate = new Button(63, 4, 128, buttonWidth, 20, "");
+            this.resetNames();
             buttons.add(this.setOnTrigger);
             buttons.add(this.setOnDetrigger);
             buttons.add(this.setOnUpdate);
 
-            buttons.add(new Button(64, this.width / 2 - 1, 104, subWidth, 20, "Reload Scripts"));
-            buttons.add(new Button(65, 4, 124, (this.width - 12) / 3, 18, "None"));
+            buttons.add(new Button(64, 4, 150, buttonWidth, 20, "Reload Scripts"));
+            buttons.add(new Button(65, 4, 172, buttonWidth, 20, "None"));
 
             // TODO: do not recreate widget
-            this.addScriptPicker(124, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(84, this::getScriptFile, this::updateScriptFile);
         }
     }
 
