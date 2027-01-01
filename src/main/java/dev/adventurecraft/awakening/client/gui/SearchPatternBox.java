@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.TooltipButton;
 import dev.adventurecraft.awakening.client.gui.components.WrappedText;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.gui.components.ExButton;
@@ -20,11 +21,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
-import net.minecraft.locale.I18n;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -36,7 +35,6 @@ public class SearchPatternBox {
     private final Button matchCaseButton;
     private final Button matchWordsButton;
     private final Button useRegexButton;
-    private final Map<Button, String> tooltipKeys;
 
     private boolean matchCase;
     private boolean matchWords;
@@ -52,14 +50,9 @@ public class SearchPatternBox {
         this.font = ((ExScreen) parent).getFont();
         this.messageArea = messageArea;
 
-        this.matchCaseButton = new Button(10001, 0, 0, "");
-        this.matchWordsButton = new Button(10002, 0, 0, "");
-        this.useRegexButton = new Button(10003, 0, 0, "");
-        this.tooltipKeys = Map.of(
-            this.matchCaseButton, "filePicker.matchCase",
-            this.matchWordsButton, "filePicker.matchWords",
-            this.useRegexButton, "filePicker.useRegex"
-        );
+        this.matchCaseButton = new TooltipButton(10001, 0, 0, 0, 0, "", "filePicker.matchCase");
+        this.matchWordsButton = new TooltipButton(10002, 0, 0, 0, 0, "", "filePicker.matchWords");
+        this.useRegexButton = new TooltipButton(10003, 0, 0, 0, 0, "", "filePicker.useRegex");
         this.setRect(layoutRect);
 
         var buttonList = (List<Button>) parent.buttons;
@@ -107,11 +100,6 @@ public class SearchPatternBox {
             return true;
         }
         return false;
-    }
-
-    public @Nullable String getTooltip(Button button) {
-        String key = this.tooltipKeys.get(button);
-        return key == null ? null : I18n.getInstance().get(key);
     }
 
     private boolean handleButtonClick(Button button) {

@@ -1,7 +1,9 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
+import dev.adventurecraft.awakening.client.gui.components.TooltipButton;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
+import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.util.FileUtil;
@@ -155,8 +157,18 @@ public abstract class ListScreen extends Screen {
             list.render(new IntPoint(mouseX, mouseY), tickTime);
         }
         super.render(mouseX, mouseY, tickTime);
-        for (ListWidget<?> list : this.lists) {
-            list.renderButtonTooltip(new IntPoint(mouseX, mouseY));
+        this.renderButtonTooltip(mouseX, mouseY);
+    }
+
+    private void renderButtonTooltip(int mouseX, int mouseY) {
+        for (Button button : (List<Button>) this.buttons) {
+            if (button instanceof TooltipButton withTooltip && button.isMouseOver(this.minecraft, mouseX, mouseY)) {
+                int width = this.font.width(withTooltip.tooltip) + 8;
+                int x = Math.min(mouseX + 8, this.width - width);
+                int y = mouseY + 12;
+                this.fill(x, y, x + width, y + 14, 0xe0000000);
+                this.font.drawShadow(withTooltip.tooltip, x + 4, y + 3, Rgba.WHITE);
+            }
         }
     }
 }

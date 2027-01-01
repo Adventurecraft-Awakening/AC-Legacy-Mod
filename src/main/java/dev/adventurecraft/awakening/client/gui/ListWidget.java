@@ -10,7 +10,6 @@ import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
-import net.minecraft.locale.I18n;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
@@ -50,8 +49,6 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final Map<T, String> matchedNames = new IdentityHashMap<>();
 
     private final Screen parent;
-    private final Map<Button, Runnable> buttons = new HashMap<>();
-    private final Map<Button, String> tooltips = new HashMap<>();
     private int nextButtonX;
 
     private final SearchPatternBox searchPatternBox;
@@ -109,9 +106,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
      */
     public void addButton(int icon, String tooltipKey, Runnable onClick) {
         IntRect box = this.searchPatternBox.getBoxRect();
-        var button = new IconButton(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, 18, icon);
-        this.buttons.put(button, onClick);
-        this.tooltips.put(button, I18n.getInstance().get(tooltipKey));
+        var button = new IconButton(10010, this.nextButtonX, box.y - 1, 18, icon, tooltipKey, onClick);
         ((List<Button>) this.parent.buttons).add(button);
 
         this.nextButtonX += button.width + 2;
@@ -382,9 +377,8 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         if (this.searchPatternBox.buttonClicked(button)) {
             return true;
         }
-        Runnable onClick = this.buttons.get(button);
-        if (onClick != null) {
-            onClick.run();
+        if (button instanceof IconButton iconButton) {
+            iconButton.click();
             return true;
         }
         return super.buttonClicked(button);
@@ -474,20 +468,6 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.searchPatternBox.render();
 
         this.renderHoverTooltipUnderMouse(mouseLocation);
-    }
-
-    /** The screen draws the buttons, so this has to come after them. */
-    public void renderButtonTooltip(IntPoint mousePoint) {
-        for (Button button : (List<Button>) this.parent.buttons) {
-            String text = this.tooltips.getOrDefault(button, this.searchPatternBox.getTooltip(button));
-            if (text != null && button.isMouseOver(this.client, mousePoint.x, mousePoint.y)) {
-                int width = this.client.font.width(text) + 8;
-                int x = Math.min(mousePoint.x + 8, this.getLayoutRect().right() - width);
-                int y = mousePoint.y + 12;
-                this.fill(x, y, x + width, y + 14, 0xe0000000);
-                this.client.font.drawShadow(text, x + 4, y + 3, Rgba.WHITE);
-            }
-        }
     }
 
     private void renderHoverTooltipUnderMouse(IntPoint mousePoint) {
