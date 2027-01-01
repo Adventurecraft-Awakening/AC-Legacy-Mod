@@ -1,11 +1,16 @@
 package dev.adventurecraft.awakening.mixin.client.model;
 
+import dev.adventurecraft.awakening.client.gl.GLDevice;
+import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
+import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.Vertex;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,6 +45,8 @@ public abstract class MixinCuboid implements ExCuboid {
     public float zRot;
 
     @Shadow
+    private boolean compiled;
+    @Shadow
     public boolean mirror;
     @Shadow
     public boolean visible;
@@ -50,6 +57,27 @@ public abstract class MixinCuboid implements ExCuboid {
     private int tWidth;
     @Unique
     private int tHeight;
+    @Unique
+    private ChunkMesh mesh;
+
+    @Unique
+    private static GLDevice device() {
+        return ((ExMinecraft) Minecraft.instance).getGlDevice();
+    }
+
+    @SuppressWarnings("OverwriteAuthorRequired")
+    @Overwrite
+    private void compile(float scale) {
+        this.mesh = ChunkMesh.fromFaces(device(), this.polygons, scale);
+        this.compiled = true;
+    }
+
+    @Redirect(
+        method = {"render(F)V", "renderRollable"},
+        at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glCallList(I)V", remap = false))
+    private void drawMesh(int list) {
+        this.mesh.drawSingle(device());
+    }
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void init(int j, int par2, CallbackInfo ci) {

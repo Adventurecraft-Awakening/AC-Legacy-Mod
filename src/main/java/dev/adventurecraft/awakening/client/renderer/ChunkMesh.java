@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.client.renderer;
 
 import dev.adventurecraft.awakening.client.gl.*;
 import dev.adventurecraft.awakening.client.rendering.MemoryTesselator;
+import net.minecraft.client.model.Polygon;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
@@ -11,6 +12,9 @@ public final class ChunkMesh {
 
     public static final int MAX_RENDER_LAYERS = 2;
     public static final int MAX_TEXTURES = 4;
+
+    /** For the faces of a model. The tesselator doesn't fill a block to its end. */
+    private static final BlockAllocator FACE_BLOCKS = new PoolingBlockAllocator(MemoryTesselator.BYTE_STRIDE * 5, 6);
 
     public final GLBuffer vertexBuffer;
     public final @Nullable GLBuffer indexBuffer;
@@ -63,6 +67,22 @@ public final class ChunkMesh {
         GL11.glDrawElements(GL11.GL_TRIANGLES, Math.toIntExact(indexCount), this.indexType.symbol, 0);
     }
 
+    /** Draws only this mesh, in the current color. */
+    public void drawSingle(GLDevice device) {
+        GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
+        GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+        GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY);
+
+        this.draw(device);
+
+        device.unbind(GLBufferTarget.ARRAY_BUFFER);
+        device.unbind(GLBufferTarget.ELEMENT_BUFFER);
+
+        GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
+        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+        GL11.glDisableClientState(GL11.GL_NORMAL_ARRAY);
+    }
+
     public void delete(GLDevice device) {
         device.delete(this.vertexBuffer);
         if (this.indexBuffer != null) {
@@ -77,6 +97,22 @@ public final class ChunkMesh {
         //var indexBuffer = makeIndexBuffer(device, mesh, indexType);
 
         return new ChunkMesh(vertexBuffer, null /*indexBuffer*/, indexType, textureId);
+    }
+
+    public static ChunkMesh fromFaces(GLDevice device, Polygon[] faces, float scale) {
+        var tesselator = MemoryTesselator.create();
+        tesselator.setAllocator(FACE_BLOCKS);
+        try (var mesh = new MemoryMesh(FACE_BLOCKS)) {
+            for (Polygon face : faces) {
+                face.render(tesselator, scale);
+                // Each face begins anew, which drops what is still in there.
+                mesh.vertexBlocks.addAll(tesselator.takeMesh().vertexBlocks);
+            }
+            return fromMemory(device, mesh, 0);
+        }
+        finally {
+            device.unbind(GLBufferTarget.ARRAY_BUFFER);
+        }
     }
 
     private static GLBuffer makeVertexBuffer(GLDevice device, MemoryMesh mesh) {
