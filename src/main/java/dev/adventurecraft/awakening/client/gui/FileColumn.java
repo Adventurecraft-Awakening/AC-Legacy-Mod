@@ -1,11 +1,15 @@
 package dev.adventurecraft.awakening.client.gui;
 
+import dev.adventurecraft.awakening.image.ImageLoader;
+import dev.adventurecraft.awakening.layout.Size;
 import dev.adventurecraft.awakening.util.FileDisplayUtil;
+import dev.adventurecraft.awakening.util.OggUtil;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -15,6 +19,28 @@ public enum FileColumn {
         @Override
         public Cell read(Path path) {
             return new Cell(path.getFileName().toString(), 0);
+        }
+    },
+    /** Of sounds and music. */
+    LENGTH("Length") {
+        @Override
+        public @Nullable Cell read(Path path) throws IOException {
+            Duration length = OggUtil.readLength(path);
+            if (length == null) {
+                return null;
+            }
+            String text = length.toMinutes() == 0
+                ? "%.1f s".formatted(length.toMillis() / 1000.0)
+                : "%d:%02d".formatted(length.toMinutes(), length.toSecondsPart());
+            return new Cell(text, length.toMillis());
+        }
+    },
+    /** Of images. */
+    PIXELS("Pixels") {
+        @Override
+        public Cell read(Path path) throws IOException {
+            Size size = ImageLoader.loadSize(path.toFile());
+            return new Cell(size.w + "x" + size.h, (long) size.w * size.h);
         }
     },
     SIZE("Size") {

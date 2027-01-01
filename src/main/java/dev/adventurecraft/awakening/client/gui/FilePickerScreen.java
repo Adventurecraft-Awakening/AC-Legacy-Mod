@@ -19,7 +19,12 @@ import java.util.function.Supplier;
 /** A screen that can have a {@link FilePickerWidget}, and passes its input on to it. */
 public abstract class FilePickerScreen extends Screen {
 
-    protected static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.NAME, FileColumn.SIZE, FileColumn.MODIFIED);
+    protected static final List<FileColumn> FILE_COLUMNS = List.of(
+        FileColumn.NAME, FileColumn.SIZE, FileColumn.MODIFIED);
+    protected static final List<FileColumn> IMAGE_COLUMNS = List.of(
+        FileColumn.NAME, FileColumn.PIXELS, FileColumn.SIZE, FileColumn.MODIFIED);
+    private static final List<FileColumn> SOUND_COLUMNS = List.of(
+        FileColumn.NAME, FileColumn.LENGTH, FileColumn.SIZE, FileColumn.MODIFIED);
 
     private @Nullable FilePickerWidget filePicker;
 
@@ -79,7 +84,7 @@ public abstract class FilePickerScreen extends Screen {
             .stream()
             .filter(path -> loaded.contains(toSound.apply(path)))
             .toList();
-        this.addFilePicker(y, FILE_COLUMNS, files, toSound, pickedSound, onPick);
+        this.addFilePicker(y, SOUND_COLUMNS, files, toSound, pickedSound, onPick);
     }
 
     private void reloadScripts() {

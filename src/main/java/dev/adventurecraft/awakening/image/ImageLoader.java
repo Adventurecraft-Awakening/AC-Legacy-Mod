@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.image;
 
+import dev.adventurecraft.awakening.layout.Size;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.stb.STBIIOCallbacks;
 import org.lwjgl.stb.STBIReadCallback;
@@ -142,6 +143,28 @@ public class ImageLoader {
         throws IOException {
         try (var stream = new FileInputStream(file)) {
             return load(stream.getChannel(), options);
+        }
+    }
+
+    /** Reads only the header of an image. */
+    public static Size loadSize(File file) throws IOException {
+        try (var stream = new FileInputStream(file); var stack = MemoryStack.stackPush()) {
+            var context = new ChannelContext(stream.getChannel());
+            var width = stack.mallocInt(1);
+            var height = stack.mallocInt(1);
+            var user = JNINativeInterface.NewGlobalRef(context);
+            try {
+                boolean isImage = STBImage.stbi_info_from_callbacks(CALLBACKS, user, width, height, stack.mallocInt(1));
+                if (context.ioe != null) {
+                    throw context.ioe;
+                }
+                if (!isImage) {
+                    throw new IOException("Failed to read image: " + STBImage.stbi_failure_reason());
+                }
+                return new Size(width.get(0), height.get(0));
+            } finally {
+                JNINativeInterface.DeleteGlobalRef(user);
+            }
         }
     }
 
