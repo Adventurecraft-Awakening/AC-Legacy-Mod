@@ -109,13 +109,13 @@ public class FilePickerWidget extends ScrollableWidget {
 
     @Override
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
+        Entry entry = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.onPick.accept(this.toValue.apply(this.getActiveList().get(entryIndex).value()));
+            this.onPick.accept(entry.savedValue());
         }
         else if (buttonIndex == 1) {
-            Path path = this.getActiveList().get(entryIndex).value();
             try {
-                DesktopUtil.browseFileDirectory(path);
+                DesktopUtil.browseFileDirectory(entry.file());
             }
             catch (Exception ex) {
                 ACMod.LOGGER.warn("Failed to browse file dir: ", ex);
@@ -169,7 +169,7 @@ public class FilePickerWidget extends ScrollableWidget {
         Entry entry = this.getActiveList().get(entryIndex);
         String displayName = entry.getDisplayName();
 
-        boolean isPicked = this.toValue.apply(entry.value()).equals(this.pickedValue.get());
+        boolean isPicked = entry.savedValue().equals(this.pickedValue.get());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = exText.measureText(displayName, 0).width() + 6;
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);
@@ -220,7 +220,7 @@ public class FilePickerWidget extends ScrollableWidget {
         this.storageList.clear();
         files.stream()
             .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
-            .map(Entry::new)
+            .map(file -> new Entry(file, this.toValue.apply(file)))
             .forEach(this.storageList::add);
 
         this.refresh();
@@ -253,7 +253,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
         // TODO: colorize path before match styling?
 
-        final String fileName = entry.value().getFileName().toString();
+        final String fileName = entry.file().getFileName().toString();
         matcher.reset(fileName);
 
         int last = 0;
@@ -334,7 +334,7 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     public void renderHoverTooltip(int entryIndex, IntPoint mousePoint) {
-        Path path = this.getActiveList().get(entryIndex).value();
+        Path path = this.getActiveList().get(entryIndex).file();
         File file = path.toFile();
 
         List<String> lines = new ArrayList<>();
@@ -426,20 +426,27 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     public static class Entry {
-        private final Path value;
+        private final Path file;
+        private final String savedValue;
         private String displayName;
 
-        public Entry(Path value) {
-            this.value = value;
+        public Entry(Path file, String savedValue) {
+            this.file = file;
+            this.savedValue = savedValue;
         }
 
-        public Path value() {
-            return value;
+        public Path file() {
+            return this.file;
+        }
+
+        /** What the screen saves when this entry is picked. */
+        public String savedValue() {
+            return this.savedValue;
         }
 
         public String getDisplayName() {
             if (this.displayName == null) {
-                this.displayName = FileDisplayUtil.colorizePath(this.value.getFileName());
+                this.displayName = FileDisplayUtil.colorizePath(this.file.getFileName());
             }
             return this.displayName;
         }
