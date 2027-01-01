@@ -158,7 +158,10 @@ public class AC_ChatScreen extends Screen {
         if (!this.minecraft.isCommand(text)) {
             if (this.suggestions.isOnVanillaServer()) {
                 // Pasted, or from the history.
-                text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "");
+                text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "").trim();
+                if (text.isEmpty()) {
+                    return;
+                }
             }
             this.minecraft.player.chat(text);
         }

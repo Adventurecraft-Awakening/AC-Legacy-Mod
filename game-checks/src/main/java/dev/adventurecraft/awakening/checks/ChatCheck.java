@@ -422,9 +422,14 @@ public final class ChatCheck {
             key('§', Keyboard.KEY_NONE); key('`', Keyboard.KEY_NONE); expect(box().equals("a"), "no § or backtick in a message to a server", box());
             ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§cb");
             mc.player = remote;
-            try { call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]); }
+            try {
+                call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
+                expect("acb".equals(sent[0]), "a pasted § isn't sent to a server", sent[0]);
+                sent[0] = null; ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("§");
+                call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
+                expect(sent[0] == null, "a message of only § isn't sent to a server", sent[0]);
+            }
             finally { mc.player = local; set(CS, suggestions(), "player", local); }
-            expect("acb".equals(sent[0]), "a pasted § isn't sent to a server", sent[0]);
         });
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
