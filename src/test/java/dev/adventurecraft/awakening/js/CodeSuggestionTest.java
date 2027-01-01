@@ -274,6 +274,7 @@ class CodeSuggestionTest {
         assertEquals("1 " + item, this.signatures("new Item(5, |"));
         assertEquals("class(int itemID) (+2)", this.describe("Ite|"));
         assertEquals("quantity", this.names("Item(5).quan|").getFirst());
+        assertEquals(List.of("itemID", "getItemID", "setItemID"), this.names("Item(5).item|")); // Not "item" itself.
 
         var overloads = this.describe(this.suggest("Ite|").getFirst().member()).overloads();
         assertEquals(

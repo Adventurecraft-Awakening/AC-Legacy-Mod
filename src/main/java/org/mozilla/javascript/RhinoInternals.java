@@ -1,8 +1,10 @@
 package org.mozilla.javascript;
 
 import dev.adventurecraft.awakening.mixin.js.AccessJavaMembers;
+import dev.adventurecraft.awakening.script.Script.CustomContextFactory;
 import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.ast.ObjectProperty;
+import org.mozilla.javascript.lc.member.NativeJavaField;
 
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
@@ -44,6 +46,12 @@ public final class RhinoInternals {
 
     private static Map<String, Object> getMembers(NativeJavaObject object) {
         return ((AccessJavaMembers) (Object) object.members).getMembers();
+    }
+
+    /** Whether a member of a Java object is a field whose type scripts can't have, so that reading it always fails. */
+    public static boolean isForbiddenField(NativeJavaObject object, String name) {
+        return getMembers(object).get(name) instanceof NativeJavaField field &&
+            !CustomContextFactory.isVisibleToScripts(field.type().asClass());
     }
 
     /** The method that Rhino runs to read a property of a Java object, or null if there is none. */

@@ -234,7 +234,9 @@ public final class ScopeInspector {
             }
             for (Object id : getAllIds(link)) {
                 if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
-                    if (!(link instanceof NativeJavaObject && HIDDEN_JAVA_MEMBERS.contains(name))) {
+                    boolean isHidden = link instanceof NativeJavaObject java &&
+                        (HIDDEN_JAVA_MEMBERS.contains(name) || RhinoInternals.isForbiddenField(java, name));
+                    if (!isHidden) {
                         members.add(new Member(name, distance, object, receiver.isExample));
                     }
                 }
