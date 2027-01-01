@@ -16,6 +16,7 @@ import dev.adventurecraft.awakening.util.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.locale.I18n;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
@@ -88,13 +89,14 @@ public class FilePickerWidget extends ScrollableWidget {
     /**
      * Adds a button to the left side of the bar above the files. The search box gets smaller if it has to.
      *
-     * @param icon one of the constants in {@link IconButton}.
+     * @param icon       one of the constants in {@link IconButton}.
+     * @param tooltipKey of the text in the lang file.
      */
-    public void addButton(int icon, String tooltip, Runnable onClick) {
+    public void addButton(int icon, String tooltipKey, Runnable onClick) {
         IntRect box = this.searchPatternBox.getBoxRect();
         var button = new IconButton(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, 18, icon);
         this.buttons.put(button, onClick);
-        this.tooltips.put(button, tooltip);
+        this.tooltips.put(button, I18n.getInstance().get(tooltipKey));
         ((List<Button>) this.parent.buttons).add(button);
 
         this.nextButtonX += button.width + 2;

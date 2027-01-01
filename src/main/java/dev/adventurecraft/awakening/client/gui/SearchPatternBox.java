@@ -10,9 +10,11 @@ import dev.adventurecraft.awakening.layout.IntRect;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.I18n;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -23,6 +25,7 @@ public class SearchPatternBox {
     private final Button matchCaseButton;
     private final Button matchWordsButton;
     private final Button useRegexButton;
+    private final Map<Button, String> tooltipKeys;
 
     private boolean matchCase;
     private boolean matchWords;
@@ -39,6 +42,11 @@ public class SearchPatternBox {
         this.matchCaseButton = new Button(10001, 0, 0, "");
         this.matchWordsButton = new Button(10002, 0, 0, "");
         this.useRegexButton = new Button(10003, 0, 0, "");
+        this.tooltipKeys = Map.of(
+            this.matchCaseButton, "filePicker.matchCase",
+            this.matchWordsButton, "filePicker.matchWords",
+            this.useRegexButton, "filePicker.useRegex"
+        );
         this.setRect(layoutRect);
 
         var buttonList = (List<Button>) parent.buttons;
@@ -89,13 +97,8 @@ public class SearchPatternBox {
     }
 
     public @Nullable String getTooltip(Button button) {
-        if (button == this.matchCaseButton) {
-            return "Match case";
-        }
-        if (button == this.matchWordsButton) {
-            return "Match whole words";
-        }
-        return button == this.useRegexButton ? "Use Java RegExp" : null;
+        String key = this.tooltipKeys.get(button);
+        return key == null ? null : I18n.getInstance().get(key);
     }
 
     private boolean handleButtonClick(Button button) {

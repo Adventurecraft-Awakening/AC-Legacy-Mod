@@ -43,7 +43,7 @@ public class AC_GuiMessage extends FilePickerScreen {
             () -> this.msg.sound,
             this::setSound
         );
-        this.addPickerButton(IconButton.CLEAR, "Clear sound", () -> this.setSound(""));
+        this.addPickerButton(IconButton.CLEAR, "filePicker.clearSound", () -> this.setSound(""));
     }
 
     @Override

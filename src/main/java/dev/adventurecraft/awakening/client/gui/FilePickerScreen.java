@@ -52,14 +52,14 @@ public abstract class FilePickerScreen extends Screen {
      *
      * @see FilePickerWidget#addButton
      */
-    protected void addPickerButton(int icon, String tooltip, Runnable onClick) {
-        this.filePicker.addButton(icon, tooltip, onClick);
+    protected void addPickerButton(int icon, String tooltipKey, Runnable onClick) {
+        this.filePicker.addButton(icon, tooltipKey, onClick);
     }
 
     protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
         this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
-        this.addPickerButton(IconButton.RELOAD, "Reload scripts", this::reloadScripts);
-        this.addPickerButton(IconButton.CLEAR, "Clear script", () -> onPick.accept(""));
+        this.addPickerButton(IconButton.RELOAD, "filePicker.reloadScripts", this::reloadScripts);
+        this.addPickerButton(IconButton.CLEAR, "filePicker.clearScript", () -> onPick.accept(""));
     }
 
     /**
