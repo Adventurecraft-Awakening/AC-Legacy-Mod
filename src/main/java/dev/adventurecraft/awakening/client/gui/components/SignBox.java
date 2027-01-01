@@ -8,6 +8,9 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.lwjgl.input.Keyboard;
 
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
 /** Edits all lines of a sign as one text. SignRenderer draws it, on the sign. */
 @Environment(EnvType.CLIENT)
 public class SignBox extends AC_EditBox {
@@ -18,10 +21,18 @@ public class SignBox extends AC_EditBox {
     /** @param messages the lines of the sign, which get each change */
     public SignBox(String[] messages, boolean isOnServer) {
         // Without the empty lines at the end, which would leave no room for new ones.
-        super(IntRect.zero, String.join("\n", messages).replaceAll("\n+$", ""));
+        super(IntRect.zero, joinLines(messages));
         this.messages = messages;
         this.isOnServer = isOnServer;
         this.setActive(true);
+    }
+
+    /** Text from elsewhere, such as an editor of saves, can have line breaks inside of a line. */
+    private static String joinLines(String[] messages) {
+        return Arrays.stream(messages)
+            .map(message -> message.replace('\n', ' '))
+            .collect(Collectors.joining("\n"))
+            .replaceAll("\n+$", "");
     }
 
     protected @Override void onValueChanged() {
@@ -42,20 +53,21 @@ public class SignBox extends AC_EditBox {
         return super.isAllowed(ch) && !(this.isOnServer && ch == ChatFormat.CODE_PREFIX);
     }
 
-    /** Text from elsewhere, such as scripts, can be too long. It can be edited as long as it doesn't get longer. */
+    /** Text from elsewhere, such as scripts, can be too long. Edits may shorten it, but not add to what is too much. */
     protected @Override boolean accepts(CharSequence newValue) {
         String[] lines = newValue.toString().split("\n", -1);
-        String[] oldLines = this.getValue().split("\n", -1);
-        return lines.length <= Math.max(this.messages.length, oldLines.length)
-            && this.longest(lines) <= Math.max(TextInput.MAX_SIGN_LINE, this.longest(oldLines));
+        return lines.length <= this.messages.length
+            && this.excess(lines) <= this.excess(this.getValue().split("\n", -1));
     }
 
-    private int longest(String[] lines) {
-        int longest = 0;
+    /** How many chars the lines have past their limit. */
+    private int excess(String[] lines) {
+        int excess = 0;
         for (String line : lines) {
-            longest = Math.max(longest, this.isOnServer ? line.length() : TextInput.lengthWithoutCodes(line));
+            int length = this.isOnServer ? line.length() : TextInput.lengthWithoutCodes(line);
+            excess += Math.max(0, length - TextInput.MAX_SIGN_LINE);
         }
-        return longest;
+        return excess;
     }
 
     /** Leaves out chars that can't be typed, the rest of a line once it is full, and lines past the last. */

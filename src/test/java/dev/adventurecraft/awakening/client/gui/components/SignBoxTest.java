@@ -45,4 +45,16 @@ class SignBoxTest {
         new SignBox(lines, true).append("§a0123456789abcdef");
         assertEquals("a0123456789abcd", lines[0]);
     }
+
+    /** Such as from scripts or an editor of saves. */
+    @Test
+    void oddLinesCanOnlyGetShorter() {
+        String[] lines = { "0123456789abcdefgh", "a\nb", "", "" };
+        var box = new SignBox(lines, false);
+        box.append("0123456789abcdef");
+        assertArrayEquals(new String[] { "0123456789abcdefgh", "a b0123456789ab", "", "" }, lines);
+        box.replace(0, 1, "");
+        box.replace(0, 0, "xy");
+        assertArrayEquals(new String[] { "123456789abcdefgh", "a b0123456789ab", "", "" }, lines);
+    }
 }
