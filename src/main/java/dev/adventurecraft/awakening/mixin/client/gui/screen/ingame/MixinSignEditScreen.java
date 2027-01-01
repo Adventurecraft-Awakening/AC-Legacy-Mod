@@ -1,56 +1,59 @@
 package dev.adventurecraft.awakening.mixin.client.gui.screen.ingame;
 
-import dev.adventurecraft.awakening.common.ClipboardHandler;
-import dev.adventurecraft.awakening.text.TextInput;
+import dev.adventurecraft.awakening.client.gui.components.SignBox;
+import dev.adventurecraft.awakening.extension.client.gui.screen.ExSignEditScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
-import org.lwjgl.input.Keyboard;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(SignEditScreen.class)
-public abstract class MixinSignEditScreen extends Screen {
-
-    /** As in vanilla's keyPressed; SignTileEntity.load cuts longer lines. */
-    @Unique private static final int MAX_LINE_LENGTH = 15;
+public abstract class MixinSignEditScreen extends Screen implements ExSignEditScreen {
 
     @Shadow private SignTileEntity sign;
     @Shadow private int line;
 
+    @Unique private SignBox signBox;
+
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void createBox(SignTileEntity sign, CallbackInfo ci) {
+        this.signBox = new SignBox(sign.messages, sign.level.isClientSide);
+    }
+
+    public @Override SignBox ac$getSignBox() {
+        return this.signBox;
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void tickBox(CallbackInfo ci) {
+        this.signBox.tick();
+    }
+
     /**
-     * Keeps the line selected in every frame, and SignRenderer blinks only its markers. Vanilla selects it in half
-     * of the frames, and puts back -1 after drawing the sign.
+     * Selects the line in every frame, which tells SignRenderer to draw the box. Vanilla selects it in half of the
+     * frames, and puts back -1 after drawing the sign.
      */
     @Inject(method = "render", at = @At("HEAD"))
     private void selectLine(int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        this.line = this.signBox.caretLine();
         this.sign.selectedLine = this.line;
     }
 
-    @Redirect(
-        method = "keyPressed",
-        at = @At(
-            value = "INVOKE",
-            target = "Ljava/lang/String;indexOf(I)I"))
-    private int allowFormatCodes(String allowedChars, int ch) {
-        return TextInput.isAllowed((char) ch) ? 0 : -1;
+    @SuppressWarnings("OverwriteAuthorRequired")
+    @Overwrite
+    public void keyPressed(char eventCharacter, int eventKey) {
+        this.signBox.charTyped(eventCharacter, eventKey);
     }
 
-    @Inject(
-        method = "keyPressed",
-        at = @At("HEAD"),
-        cancellable = true)
-    private void paste(char eventCharacter, int eventKey, CallbackInfo ci) {
-        boolean ctrlDown = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
-        boolean metaDown = Keyboard.isKeyDown(Keyboard.KEY_LMETA) || Keyboard.isKeyDown(Keyboard.KEY_RMETA);
-        if (eventKey == Keyboard.KEY_V && (ctrlDown || metaDown)) {
-            this.line = TextInput.paste(this.sign.messages, this.line, MAX_LINE_LENGTH, ClipboardHandler.getClipboard());
-            ci.cancel();
-        }
+    /** Vanilla only does this for "Done", so the text would be lost after leaving in another way. */
+    @Inject(method = "removed", at = @At("TAIL"))
+    private void saveSign(CallbackInfo ci) {
+        this.sign.setChanged();
     }
 }

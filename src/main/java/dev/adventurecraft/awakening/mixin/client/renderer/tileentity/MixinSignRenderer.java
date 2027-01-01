@@ -2,10 +2,16 @@ package dev.adventurecraft.awakening.mixin.client.renderer.tileentity;
 
 import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.client.gui.TextInputArea;
+import dev.adventurecraft.awakening.client.gui.EditSelection;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.SignBox;
+import dev.adventurecraft.awakening.common.TextRendererState;
+import dev.adventurecraft.awakening.extension.client.gui.screen.ExSignEditScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.text.TextLayout;
+import dev.adventurecraft.awakening.util.DrawUtil;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.SignModel;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.tileentity.SignRenderer;
@@ -66,42 +72,75 @@ public abstract class MixinSignRenderer extends TileEntityRenderer {
         GL11.glDepthMask(false);
 
         var state = ((ExTextRenderer) this.getFont()).createState();
-        state.setColor(Rgba.BLACK);
-        state.begin(Tesselator.instance);
-        boolean isEdited = signTileEntity.selectedLine != -1; // Only SignEditScreen selects a line.
-        Rect selectedArea = null;
-        int selectedCaretX = 0;
-        for (int i = 0; i < messages.length; ++i) {
-            int ty = i * 10 - messages.length * 5;
-            if (!isEdited) {
-                state.resetFormat(); // as in vanilla, a color ends with its line
-                state.drawText(messages[i], -state.measureText(messages[i]).width() / 2, ty);
-                continue;
-            }
-
-            TextLayout line = AC_EditBox.colorCodes(messages[i]);
-            int width = state.measure(line);
-            int tx = -width / 2;
-            state.drawText(line, tx, ty, Rgba.BLACK);
-            if (i == signTileEntity.selectedLine) {
-                int markerWidth = state.measureText("> ").width();
-                if (System.currentTimeMillis() / 300 % 2 == 0) { // 6 ticks, as in vanilla
-                    state.setColor(Rgba.BLACK);
-                    state.resetFormat();
-                    state.drawText("> ", tx - markerWidth, ty);
-                    state.drawText(" <", tx + width, ty);
-                }
-                // Tell the IME where the line is on screen.
-                selectedArea = new Rect(tx - markerWidth, ty, width + markerWidth * 2, 8);
-                selectedCaretX = tx + width;
-            }
+        // Only SignEditScreen selects a line, and only while it draws its sign.
+        if (signTileEntity.selectedLine != -1 && Minecraft.instance.screen instanceof ExSignEditScreen screen) {
+            drawEdited(state, messages, screen.ac$getSignBox());
         }
-        state.end();
-        if (selectedArea != null) {
-            TextInputArea.report(selectedArea, selectedCaretX);
+        else {
+            state.setColor(Rgba.BLACK);
+            state.begin(Tesselator.instance);
+            for (int i = 0; i < messages.length; ++i) {
+                state.resetFormat(); // as in vanilla, a color ends with its line
+                state.drawText(messages[i], -state.measureText(messages[i]).width() / 2, getLineY(messages, i));
+            }
+            state.end();
         }
         GL11.glDepthMask(true);
         GL11.glPopMatrix();
+    }
+
+    @Unique
+    private static int getLineY(String[] messages, int line) {
+        return line * 10 - messages.length * 5;
+    }
+
+    /** Draws the text with its codes, the selection, and the caret. */
+    @Unique
+    private static void drawEdited(TextRendererState state, String[] messages, SignBox box) {
+        Tesselator ts = Tesselator.instance;
+        int caretLine = box.caretLine();
+        EditSelection selection = box.getSelectionOrFull();
+
+        DrawUtil.beginFill(ts);
+        int lineStart = 0;
+        for (int i = 0; i < messages.length; ++i) {
+            String message = messages[i];
+            int x = -state.measureLiteral(message, 0, message.length()) / 2;
+            int y = getLineY(messages, i);
+            int from = Math.clamp(selection.absStart() - lineStart, 0, message.length());
+            int to = Math.clamp(selection.absEnd() - lineStart, 0, message.length());
+            if (from < to) {
+                int left = x + state.measureLiteral(message, 0, from);
+                int right = left + state.measureLiteral(message, from, to);
+                DrawUtil.fillRect(ts, Rect.fromEdges(left - 1, y - 1, right, y + 9), Rgba.fromRgba8(0, 0, 0xff, 0xa0));
+            }
+            if (i == caretLine && box.getTickCount() / 6 % 2 == 0) {
+                int caretX = x + state.measureLiteral(message, 0, box.caretColumn());
+                DrawUtil.fillRect(ts, Rect.fromEdges(caretX - 1, y - 1, caretX, y + 9), Rgba.BLACK);
+            }
+            lineStart += message.length() + 1;
+        }
+        DrawUtil.endFill(ts);
+
+        state.begin(ts);
+        for (int i = 0; i < messages.length; ++i) {
+            TextLayout line = AC_EditBox.colorCodes(messages[i]);
+            int width = state.measure(line);
+            state.drawText(line, -width / 2, getLineY(messages, i), Rgba.BLACK);
+        }
+        String message = messages[caretLine];
+        int width = state.measureLiteral(message, 0, message.length());
+        int x = -width / 2;
+        int y = getLineY(messages, caretLine);
+        int markerWidth = state.measureText("> ").width();
+        state.setColor(Rgba.BLACK);
+        state.resetFormat();
+        state.drawText("> ", x - markerWidth, y);
+        state.drawText(" <", x + width, y);
+        state.end();
+
+        // Tell the IME where the line is on screen.
+        TextInputArea.report(new Rect(x, y, width, 8), x + state.measureLiteral(message, 0, box.caretColumn()));
     }
 
     @Unique
