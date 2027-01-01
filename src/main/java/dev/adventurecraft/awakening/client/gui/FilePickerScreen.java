@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.client.gui;
 
+import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
@@ -46,15 +47,19 @@ public abstract class FilePickerScreen extends Screen {
         this.filePicker.setFiles(files);
     }
 
-    /** Adds a button to the picker that was added last. */
-    protected void addPickerButton(String label, @Nullable String tooltip, Runnable onClick) {
-        this.filePicker.addButton(label, tooltip, onClick);
+    /**
+     * Adds a button to the picker that was added last.
+     *
+     * @see FilePickerWidget#addButton
+     */
+    protected void addPickerButton(int icon, String tooltip, Runnable onClick) {
+        this.filePicker.addButton(icon, tooltip, onClick);
     }
 
     protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
         this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
-        this.addPickerButton("↑↓", "Reload scripts", this::reloadScripts);
-        this.addPickerButton("None", null, () -> onPick.accept(""));
+        this.addPickerButton(IconButton.RELOAD, "Reload scripts", this::reloadScripts);
+        this.addPickerButton(IconButton.CLEAR, "Clear script", () -> onPick.accept(""));
     }
 
     /**

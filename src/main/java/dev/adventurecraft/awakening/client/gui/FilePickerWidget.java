@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
@@ -15,7 +16,6 @@ import dev.adventurecraft.awakening.util.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
-import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
@@ -85,18 +85,19 @@ public class FilePickerWidget extends ScrollableWidget {
         return new IntRect(x, layoutRect.y + 2, width, 16);
     }
 
-    /** Adds a button to the left side of the bar above the files. The search box gets smaller if it has to. */
-    public void addButton(String label, @Nullable String tooltip, Runnable onClick) {
+    /**
+     * Adds a button to the left side of the bar above the files. The search box gets smaller if it has to.
+     *
+     * @param icon one of the constants in {@link IconButton}.
+     */
+    public void addButton(int icon, String tooltip, Runnable onClick) {
         IntRect box = this.searchPatternBox.getBoxRect();
-        int width = this.client.font.width(label) + 8;
-        var button = new Button(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, width, 18, label);
+        var button = new IconButton(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, 18, icon);
         this.buttons.put(button, onClick);
-        if (tooltip != null) {
-            this.tooltips.put(button, tooltip);
-        }
+        this.tooltips.put(button, tooltip);
         ((List<Button>) this.parent.buttons).add(button);
 
-        this.nextButtonX += width + 2;
+        this.nextButtonX += button.width + 2;
         int boxLeft = Math.max(box.x, this.nextButtonX + SearchPatternBox.getButtonsWidth(box.h) + 2);
         this.searchPatternBox.setRect(IntRect.fromEdges(boxLeft, box.top(), box.right(), box.bot()));
     }

@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMessage;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -42,7 +43,7 @@ public class AC_GuiMessage extends FilePickerScreen {
             () -> this.msg.sound,
             this::setSound
         );
-        this.addPickerButton("None", null, () -> this.setSound(""));
+        this.addPickerButton(IconButton.CLEAR, "Clear sound", () -> this.setSound(""));
     }
 
     @Override
