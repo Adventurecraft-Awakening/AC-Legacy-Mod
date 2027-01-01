@@ -32,7 +32,7 @@ public class SearchPatternBox {
 
     private final AC_EditBox textBox; // TODO: use AC_ValueBox<Pattern>
     private final Font font;
-    private final int messageLeft;
+    private final IntRect messageArea;
     private final Button matchCaseButton;
     private final Button matchWordsButton;
     private final Button useRegexButton;
@@ -46,11 +46,11 @@ public class SearchPatternBox {
     private @Nullable Pattern pattern;
     private @Nullable CodeTree.Mistake mistake;
 
-    /** @param messageLeft how far messages below the box may reach to the left, before they wrap */
-    public SearchPatternBox(Screen parent, IntRect layoutRect, int messageLeft) {
+    /** @param messageArea whose width messages below the box fill */
+    public SearchPatternBox(Screen parent, IntRect layoutRect, IntRect messageArea) {
         this.textBox = new AC_EditBox(layoutRect, "");
         this.font = ((ExScreen) parent).getFont();
-        this.messageLeft = messageLeft;
+        this.messageArea = messageArea;
 
         this.matchCaseButton = new Button(10001, 0, 0, "");
         this.matchWordsButton = new Button(10002, 0, 0, "");
@@ -226,23 +226,21 @@ public class SearchPatternBox {
         this.textBox.underline(
             this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
 
-        var rect = this.textBox.getRect();
+        IntRect area = this.messageArea;
         var state = ((ExTextRenderer) this.font).createState();
         var text = new WrappedText(
-            List.of(), List.of(AC_EditBox.colorCodes(mistake.message())), state,
-            rect.right() - 8 - this.messageLeft, 0);
-        int x = rect.right() - 4 - text.width();
-        int y = rect.y + rect.h + 4;
+            List.of("Regex:"), List.of(AC_EditBox.colorCodes(mistake.message())), state, area.width() - 8, 0);
+        int y = this.textBox.getRect().bot() + 4;
 
         // Over the header of the columns.
         var ts = Tesselator.instance;
-        var back = IntRect.fromEdges(x - 4, y - 2, rect.right(), y + text.height());
+        var back = IntRect.fromEdges(area.left(), y - 2, area.right(), y + text.height());
         DrawUtil.beginFill(ts);
         DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
         DrawUtil.endFill(ts);
 
         state.begin(ts);
-        text.draw(state, x, y, 0, text.height(), CodeColors.ERROR);
+        text.draw(state, area.left() + 4, y, 0, text.height(), CodeColors.ERROR);
         state.end();
     }
 
