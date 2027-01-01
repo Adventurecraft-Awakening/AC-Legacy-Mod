@@ -1,7 +1,7 @@
 package dev.adventurecraft.awakening.script;
 
+import dev.adventurecraft.awakening.client.renderer.ModelFaces;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
-import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
@@ -14,13 +14,14 @@ import org.lwjgl.util.vector.Matrix4f;
 import org.lwjgl.util.vector.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 
 public abstract class ScriptModelBase implements ScriptColor {
 
     protected final ArrayList<ModelPart> boxes = new ArrayList<>();
-    /** For {@link ScriptModelBatch#addFaces}, or null if boxes were added since. */
-    private float[] faces;
+    /** Of all boxes, or null if some were added since. */
+    private ModelFaces faces;
 
     public ScriptEntity attachedTo;
     public ScriptModelBase modelAttachment;
@@ -135,31 +136,13 @@ public abstract class ScriptModelBase implements ScriptColor {
         }
 
         if (this.faces == null) {
-            this.faces = this.collectFaces();
+            Polygon[] polygons = this.boxes.stream()
+                .flatMap(cuboid -> Arrays.stream(((ExCuboid) cuboid).getFaces()))
+                .toArray(Polygon[]::new);
+            this.faces = new ModelFaces(polygons, 1.0F / 16.0F);
         }
         batch.setStyle(this.texture, this.getColor());
         batch.addFaces(this.faces, Matrix4f.mul(transform, localMat, localMat));
-    }
-
-    private float[] collectFaces() {
-        var result = new float[this.boxes.size() * 6 * ScriptModelBatch.FACE_SIZE];
-        int i = 0;
-        for (ModelPart cuboid : this.boxes) {
-            for (Polygon face : ((ExCuboid) cuboid).getFaces()) {
-                for (var vertex : face.vertices) {
-                    result[i++] = (float) vertex.pos.x / 16.0F;
-                    result[i++] = (float) vertex.pos.y / 16.0F;
-                    result[i++] = (float) vertex.pos.z / 16.0F;
-                    result[i++] = vertex.u;
-                    result[i++] = vertex.v;
-                }
-                var normal = ExTexturedQuad.getNormal(face);
-                result[i++] = (float) normal.x;
-                result[i++] = (float) normal.y;
-                result[i++] = (float) normal.z;
-            }
-        }
-        return result;
     }
 
     protected void update() {

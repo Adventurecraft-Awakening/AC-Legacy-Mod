@@ -1,14 +1,13 @@
 package dev.adventurecraft.awakening.mixin.client.model;
 
-import dev.adventurecraft.awakening.client.gl.GLDevice;
-import dev.adventurecraft.awakening.client.renderer.ModelMesh;
-import dev.adventurecraft.awakening.extension.client.ExMinecraft;
+import dev.adventurecraft.awakening.client.renderer.ModelFaces;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.Vertex;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.Tesselator;
+import org.lwjgl.util.vector.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
@@ -58,25 +57,48 @@ public abstract class MixinCuboid implements ExCuboid {
     @Unique
     private int tHeight;
     @Unique
-    private ModelMesh mesh;
-
-    @Unique
-    private GLDevice device() {
-        return ((ExMinecraft) Minecraft.instance).getGlDevice();
-    }
+    private ModelFaces faces;
 
     @SuppressWarnings("OverwriteAuthorRequired")
     @Overwrite
     private void compile(float scale) {
-        this.mesh = new ModelMesh(this.device(), this.polygons, scale);
+        this.faces = new ModelFaces(this.polygons, scale);
         this.compiled = true;
     }
 
-    @Redirect(
-        method = {"render(F)V", "renderRollable"},
-        at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glCallList(I)V", remap = false))
-    private void drawMesh(int list) {
-        this.mesh.draw(this.device());
+    @SuppressWarnings("OverwriteAuthorRequired")
+    @Overwrite
+    public void render(float scale) {
+        if (!this.neverRender && this.visible) {
+            var matrix = new Matrix4f().translate(this.x * scale, this.y * scale, this.z * scale);
+            this.draw(scale, matrix.rotateZ(this.zRot).rotateY(this.yRot).rotateX(this.xRot));
+        }
+    }
+
+    @SuppressWarnings("OverwriteAuthorRequired")
+    @Overwrite
+    public void renderRollable(float scale) {
+        if (!this.neverRender && this.visible) {
+            var matrix = new Matrix4f().translate(this.x * scale, this.y * scale, this.z * scale);
+            this.draw(scale, matrix.rotateY(this.yRot).rotateX(this.xRot).rotateZ(this.zRot));
+        }
+    }
+
+    /** Adds this part to the draw of its model, if that has begun one. */
+    @Unique
+    private void draw(float scale, Matrix4f matrix) {
+        if (!this.compiled) {
+            this.compile(scale);
+        }
+        Tesselator tesselator = Tesselator.instance;
+        boolean isAlone = !tesselator.tesselating;
+        if (isAlone) {
+            tesselator.begin();
+        }
+        this.faces.addTo(tesselator, matrix);
+        if (isAlone) {
+            tesselator.end();
+        }
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))
