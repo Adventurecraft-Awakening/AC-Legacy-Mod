@@ -421,6 +421,10 @@ public abstract class ScrollableWidget extends GuiComponent {
         this.layoutBorder = value;
     }
 
+    public int getScrollbarWidth() {
+        return this.scrollbarWidth;
+    }
+
     public Point getScroll() {
         return this.scroll;
     }

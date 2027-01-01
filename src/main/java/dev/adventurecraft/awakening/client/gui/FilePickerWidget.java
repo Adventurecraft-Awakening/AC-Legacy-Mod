@@ -66,6 +66,7 @@ public class FilePickerWidget extends ScrollableWidget {
         this.toValue = toValue;
         this.pickedValue = pickedValue;
         this.onPick = onPick;
+        this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect));
     }
 
