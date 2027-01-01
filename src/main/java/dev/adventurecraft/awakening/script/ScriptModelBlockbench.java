@@ -108,12 +108,6 @@ public class ScriptModelBlockbench extends ScriptModelBase {
         // X and Z go the other way in Blockbench.
         ((ExCuboid) cuboid).addBoxInverted(-toX, fromY, -toZ, toX - fromX, toY - fromY, toZ - fromZ, inflate);
         this.boxes.add(cuboid);
-
-        // The average center of the cubes. The zero point of a bone is often at the floor, and turns into it.
-        float share = 1F / this.boxes.size(), half = 0.5F * this.pixelSize;
-        this.lightPoint.x += (-(fromX + toX) * half - this.lightPoint.x) * share;
-        this.lightPoint.y += ((fromY + toY) * half - this.lightPoint.y) * share;
-        this.lightPoint.z += (-(fromZ + toZ) * half - this.lightPoint.z) * share;
     }
 
     public void scaleTo(float x, float y, float z) {

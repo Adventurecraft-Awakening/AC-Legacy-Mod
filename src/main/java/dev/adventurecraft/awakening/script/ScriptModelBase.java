@@ -41,8 +41,6 @@ public abstract class ScriptModelBase implements ScriptColor {
     public int colorMode = 0;
     private ScriptVec4 color = new ScriptVec4(1.0);
     private int cachedBrightnessKey = -1;
-    /** Where the model is lit, before its transform. */
-    protected final Vector3f lightPoint = new Vector3f();
 
     protected int textureWidth = 64;
     protected int textureHeight = 32;
@@ -108,9 +106,10 @@ public abstract class ScriptModelBase implements ScriptColor {
                 break;
             default:
                 // Default lightning values
-                var vr = Matrix4f.transform(localMat, this.lightPoint.x, this.lightPoint.y, this.lightPoint.z, new Vector3f());
+                var vr = Matrix4f.transform(localMat, 0f, 0f, 0f, new Vector3f());
                 int vX = (int) Math.floor(vr.x);
-                int vY = (int) Math.floor(vr.y);
+                // Slightly higher, as the zero point of a bone is often at the floor, and turns into it.
+                int vY = (int) Math.floor(vr.y + 0.25F);
                 int vZ = (int) Math.floor(vr.z);
 
                 int key = ((ExWorld) world).getLightUpdateHash(vX, vY, vZ);

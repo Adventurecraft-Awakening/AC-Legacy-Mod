@@ -2,11 +2,8 @@ package dev.adventurecraft.awakening.script;
 
 import net.minecraft.client.model.Polygon;
 import net.minecraft.client.model.geom.ModelPart;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lwjgl.util.vector.Matrix4f;
-import org.lwjgl.util.vector.Vector3f;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -68,25 +65,5 @@ class ScriptModelBlockbenchTest {
             }
         }
         assertEquals(Map.of(), expected);
-    }
-
-    @Test
-    void boneIsLitAtItsCubes() {
-        var root = new ScriptModel();
-        root.setPosition(0, 64, 0);
-        root.setRotation(90, 0, 0);
-        var arm = new ScriptModelBlockbench();
-        root.add(arm);
-        arm.setPivot(5, 22, 0);
-        arm.setRotation(0, 0, 90); // It now points to the side, at the height of the pivot.
-        arm.addCube(4, 18, -2, 6, 22, 4, 0, 0, 0, false);
-        arm.addCube(4, 6, -2, 6, 10, 4, 0, 0, 0, false);
-
-        var matrix = new Matrix4f();
-        arm.transform(1, matrix);
-        var point = Matrix4f.transform(matrix, arm.lightPoint.x, arm.lightPoint.y, arm.lightPoint.z, new Vector3f());
-        // The center of the cubes is 8 pixels below the pivot and at a Z of 1. Blockbench has X and Z the other way, so
-        // the arm puts it at (-(5 + 8), 22, -1), which the root turns around Y.
-        assertArrayEquals(new float[] {-1 / 16F, 64 + 22 / 16F, 13 / 16F}, new float[] {point.x, point.y, point.z}, 1e-4F);
     }
 }

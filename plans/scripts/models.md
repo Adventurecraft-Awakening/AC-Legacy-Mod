@@ -49,11 +49,14 @@ their `modelAttachment`, which `root.add(part)` sets. Then `root.moveTo` and `ro
   fraction gets another layout there.
 - **Light:** by default, a model has the light at its zero point, which is a corner of the box with `addBox`. For a bone that is the
   origin of the whole model, usually exactly at the floor: an arm with its pivot at (5, 22, 0) read the block below
-  from a roll of 5 degrees on. So models with `addCube` have it at the average center of their cubes.
-  - Seen in the game: with the zero point, the arm is at 5% brightness from a roll of 5 to 25 degrees; now it stays at 100%.
-  - The others keep theirs, as parts of old maps would get brighter or darker.
-  - Their position was rounded to the nearest block at first, and is rounded down since 0.6.0. Guess: a model attached to
-    something that stands lower than a full block, such as on soul sand, reads that block. Vanilla's mobs use 66% of their height.
+  from a roll of 5 degrees on, and had 5% brightness in the game. So all models read the light a quarter of a block higher (User, 2027-01-01).
+  - Measured with turned bones on a full block and on soul sand: that is enough for pivots like those of a player, and for (8, 16). A
+    bone with its pivot at (16, 16) still reaches the ground in 45 of 481 rotations, instead of 141. Not enough on a slab, but the
+    game lights slabs from the blocks around them.
+  - It also applies to models of old maps: those in the top quarter of a block now have the light of the block above.
+  - **Ruled out (User): storing a point for each model,** the average center of its cubes. The pivot would also do, but needs a flag
+    for models with `addCube`, so that the others keep their light.
+  - The position was rounded to the nearest block at first, and is rounded down since 0.6.0. Vanilla's mobs use 66% of their height.
 - **Groups of Blockbench only work with `addCube`.** A parent with `addBox` moves its children by the size of its box.
 
 ## Animations of Blockbench
