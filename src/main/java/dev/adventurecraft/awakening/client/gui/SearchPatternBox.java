@@ -180,7 +180,7 @@ public class SearchPatternBox {
         try {
             Pattern typed = Pattern.compile(pattern, flags);
             // Only now, so that a mistake is where it was typed.
-            return this.matchWords ? Pattern.compile("\\b" + pattern + "\\b", flags) : typed;
+            return this.matchWords ? Pattern.compile("\\b(?:" + pattern + ")\\b", flags) : typed;
         }
         catch (PatternSyntaxException ex) {
             this.mistake = findMistake(ex);
