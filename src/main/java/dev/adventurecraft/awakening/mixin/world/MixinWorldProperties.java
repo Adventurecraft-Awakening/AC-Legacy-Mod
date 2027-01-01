@@ -119,7 +119,7 @@ public abstract class MixinWorldProperties implements ExWorldProperties {
         this.originallyFromAC = exTag.findBool("originallyFromAC").orElseGet(() -> tag.hasKey("TemperatureOffset"));
 
         this.hudEnabled = exTag.findBool("hudEnabled").orElse(true);
-        this.difficulty = exTag.findInt("difficulty").orElse(null);
+        this.difficulty = exTag.findInt("difficulty").map(i -> Math.clamp(i, 0, 3)).orElse(null);
         this.difficultyLock = exTag.findBool("difficultyLock").orElse(false);
 
         this.gameRules.useOldValues();
