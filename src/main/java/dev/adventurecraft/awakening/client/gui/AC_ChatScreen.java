@@ -107,7 +107,12 @@ public class AC_ChatScreen extends Screen {
 
         var rect = new IntRect(0, this.height - TOP_OFFSET, this.width, BOX_HEIGHT).shrink(border);
         if (this.messageBox == null) {
-            this.messageBox = new AC_EditBox(rect, "");
+            this.messageBox = new AC_EditBox(rect, "") {
+                protected @Override boolean isAllowed(char ch) {
+                    // Vanilla's font.txt lacks the backtick, so a server may refuse messages with it. Code stays here.
+                    return super.isAllowed(ch) || ch == '`' && AC_ChatScreen.this.suggestions.isInCode();
+                }
+            };
             this.messageBox.setActive(true);
             this.suggestions = new ChatSuggestions(this.player, this.messageBox);
 

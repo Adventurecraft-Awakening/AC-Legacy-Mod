@@ -84,8 +84,6 @@ final class ChatSuggestions {
     private @Nullable CodeTree tree;
     /** Where the code starts in the text that was colored last, or -1 if it has none. */
     private int codeStart = -1;
-    /** What is wrong in that code, or null if nothing is. */
-    private @Nullable TextLayout mistake;
 
     private final CallHint hint = new CallHint();
     private int offset;
@@ -159,6 +157,12 @@ final class ChatSuggestions {
         return isCode ? ServerCommandSource.COMMAND_PROMPT.length() + end.startPos : -1;
     }
 
+    /** Whether what is typed next is code. */
+    boolean isInCode() {
+        int start = this.findCode(this.box.getValue());
+        return start >= 0 && this.box.getSelectionOrFull().absStart() >= start;
+    }
+
     private ScopeInspector createInspector() {
         var script = ((ExWorld) this.player.level).getScript();
         return new ScopeInspector(script.getContext(), script.runScope);
@@ -172,7 +176,6 @@ final class ChatSuggestions {
     private TextLayout highlight(String text) {
         int start = this.findCode(text);
         this.codeStart = start;
-        this.mistake = null;
         if (start < 0) {
             return AC_EditBox.colorCodes(text);
         }
@@ -180,10 +183,6 @@ final class ChatSuggestions {
         var out = new LayoutFormatter(StyleSchema.DRAWN);
         out.write(text.substring(0, start));
         CodeTree code = this.parseCode(text.substring(start));
-        if (!code.mistakes().isEmpty()) {
-            // The others are often only there because of the first.
-            this.mistake = layout(Node.text(code.mistakes().getFirst().message()));
-        }
         try {
             CodeHighlighter.highlight(code, this.createInspector()::isFromGame, out);
         }
@@ -200,6 +199,21 @@ final class ChatSuggestions {
             this.tree = CodeTree.parse(code).checkRegExps(context);
         }
         return this.tree;
+    }
+
+    /** Finds the mistake at the cursor, or else the first, as the others are often only there because of it. */
+    private @Nullable CodeTree.Mistake findMistake() {
+        if (this.codeStart < 0 || this.tree.mistakes().isEmpty()) {
+            return null;
+        }
+        int cursor = this.box.getSelectionOrFull().end() - this.codeStart;
+        for (CodeTree.Mistake mistake : this.tree.mistakes()) {
+            // Not right after it, where the caret is while typing.
+            if (mistake.start() <= cursor && cursor < mistake.end()) {
+                return mistake;
+            }
+        }
+        return this.tree.mistakes().getFirst();
     }
 
     /** Looks for suggestions at the cursor. The current ones stay until there is an answer. */
@@ -448,15 +462,16 @@ final class ChatSuggestions {
             this.updateResult();
         }
         int maxWidth = screenWidth - this.box.getValueRenderPoint().x - 4;
-        if (this.mistake != null) {
+        CodeTree.Mistake mistake = this.findMistake();
+        if (mistake != null) {
             this.renderLines(font, this.tree.mistakes());
         }
         int rowBottom = this.box.getRect().bot() + 1 + ROW_HEIGHT;
         if (this.result != null) {
             this.renderRow(font, this.result, rowBottom, maxWidth, SuggestionPopup.DETAIL_COLOR);
         }
-        else if (this.mistake != null) { // Code with a mistake has no result.
-            this.renderRow(font, this.mistake, rowBottom, maxWidth, CodeColors.ERROR);
+        else if (mistake != null) { // Code with a mistake has no result.
+            this.renderRow(font, layout(Node.text(mistake.message())), rowBottom, maxWidth, CodeColors.ERROR);
         }
 
         int bottom = this.box.getRect().top() - 2;

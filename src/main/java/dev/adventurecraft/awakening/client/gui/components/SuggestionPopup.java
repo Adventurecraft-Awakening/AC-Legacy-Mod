@@ -39,7 +39,7 @@ public final class SuggestionPopup {
     public static final int NAME_COLOR = Rgba.fromRgb8(0xe0, 0xe0, 0xe0);
     /** The color of text that has no color of its own, in the details and in the result below the box. */
     public static final int DETAIL_COLOR = Rgba.fromRgb8(0xa8, 0xa8, 0xa8);
-    public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 200);
+    public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 224);
 
     private static final TextLayout ELLIPSIS = TextLayout.of(Node.text("..."), StyleSchema.DRAWN);
 
@@ -183,9 +183,8 @@ public final class SuggestionPopup {
             detailWidth = Math.max(detailWidth, state.measure(row.detail) + state.measure(row.count));
         }
         nameWidth = Math.min(nameWidth, maxWidth);
-        // So that one long detail doesn't make the list as wide as the screen. The panel has the rest of it.
-        int maxDetailWidth = Math.min(maxWidth - nameWidth - GAP, screenWidth * 2 / 5);
-        detailWidth = Math.clamp(detailWidth, 0, Math.max(0, maxDetailWidth));
+        // The panel has the rest of those that are too long for the screen.
+        detailWidth = Math.clamp(detailWidth, 0, Math.max(0, maxWidth - nameWidth - GAP));
         int width = detailWidth == 0 ? nameWidth : nameWidth + GAP + detailWidth;
         x = Math.max(PADDING * 2, Math.min(x, screenWidth - PADDING * 2 - width - barWidth));
 

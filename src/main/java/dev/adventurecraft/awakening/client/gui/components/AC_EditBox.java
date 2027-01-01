@@ -75,6 +75,11 @@ public class AC_EditBox extends GuiComponent {
         this.setActive(false);
     }
 
+    /** Whether the char can be typed at the caret. */
+    protected boolean isAllowed(char ch) {
+        return TextInput.isAllowed(ch);
+    }
+
     public CharSequence getValueSpan() {
         return this.value;
     }
@@ -219,7 +224,7 @@ public class AC_EditBox extends GuiComponent {
                 this.setSelection(new EditSelection(0, this.value.length()));
             }
         }
-        else if (TextInput.isAllowed(codePoint)) {
+        else if (this.isAllowed(codePoint)) {
             this.append(codePoint);
         }
     }

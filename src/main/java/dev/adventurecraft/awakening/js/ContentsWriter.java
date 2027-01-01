@@ -17,7 +17,7 @@ final class ContentsWriter {
 
     private static final int MAX_STRING_LENGTH = 40;
 
-    /** How many objects deep a result is shown. Also ends the walk through an object that contains itself. */
+    /** How many objects deep a result is shown. */
     private static final int MAX_RESULT_DEPTH = 4;
     /** How many items of one object or array are shown, as in the SNBT of vanilla. */
     private static final int MAX_RESULT_ITEMS = 128;
@@ -27,6 +27,8 @@ final class ContentsWriter {
     private static final int DARK = CodeColors.COMMENT;
     /** Stands for the items that are left out. */
     private static final String FOLDED = "<...>";
+    /** Stands for an object inside itself. */
+    private static final String CIRCULAR = "[Circular]";
 
     /** Not safe to share between threads, but values are only written on the one that runs the scripts. */
     private static final DecimalFormat SCIENTIFIC = createScientificFormat();
@@ -34,10 +36,11 @@ final class ContentsWriter {
     private final ScopeInspector inspector;
     private final LayoutFormatter out;
     private final boolean isPreview;
+    /** The objects around the current value and itself, by their depth. */
+    private final Object[] path = new Object[MAX_RESULT_DEPTH + 1];
 
     /**
-     * @param isPreview whether it is shown while typing: no {@code toString} of a script may run then, and the numbers
-     *     in objects and arrays are rounded
+     * @param isPreview whether it is shown while typing: no {@code toString} of a script may run then
      */
     ContentsWriter(ScopeInspector inspector, LayoutFormatter out, boolean isPreview) {
         this.inspector = inspector;
@@ -63,6 +66,17 @@ final class ContentsWriter {
     }
 
     void write(@Nullable Object value, int depth) {
+        this.path[depth] = value instanceof Wrapper wrapper ? wrapper.unwrap() : value;
+        for (int i = 0; i < depth; i++) {
+            if (this.path[i] == this.path[depth]) {
+                CodeColors.write(this.out, CIRCULAR, DARK);
+                return;
+            }
+        }
+        this.writeContents(value, depth);
+    }
+
+    private void writeContents(@Nullable Object value, int depth) {
         Object array = value instanceof NativeJavaArray wrapper ? wrapper.unwrap() : null;
         if (value == Scriptable.NOT_FOUND) {
             CodeColors.write(this.out, "getter", DARK);
@@ -99,6 +113,10 @@ final class ContentsWriter {
         }
         else if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent data &&
             depth < MAX_RESULT_DEPTH) {
+            if (depth == 0) {
+                ScopeInspector.writeType(this.out, TypeLabel.of(data.getClass()));
+                this.out.write(" ");
+            }
             this.out.write("{");
             int i = 0;
             for (var field : ScopePersistent.fieldsOf(data).entrySet()) {
@@ -108,13 +126,10 @@ final class ContentsWriter {
                 this.writeName(field.getKey());
                 this.write(Context.javaToJS(field.getValue(), this.inspector.scope), depth + 1);
             }
-            this.out.write("} ");
-            ScopeInspector.writeType(this.out, TypeLabel.of(data.getClass()));
-            // Two vectors can look the same without being the same object.
-            CodeColors.write(this.out, "@" + Integer.toHexString(System.identityHashCode(data)), DARK);
+            this.out.write("}");
         }
-        else if (this.isPreview && depth > 0 && value instanceof Double number) {
-            CodeColors.write(this.out, shorten(number), CodeColors.NUMBER);
+        else if (depth > 0 && (value instanceof Double || value instanceof Float)) { // One on its own is exact.
+            CodeColors.write(this.out, shorten(((Number) value).doubleValue()), CodeColors.NUMBER);
         }
         else {
             String type = !this.isPreview && value instanceof ScriptableObject object ? object.getClassName() : "";
@@ -163,12 +178,12 @@ final class ContentsWriter {
             case Boolean bool -> CodeColors.write(out, bool.toString(), CodeColors.KEYWORD);
             case NativeArray array -> writeCount(out, "[", array.getLength(), " items]");
             case NativeObject object -> writeCount(out, "{", object.getIds().length, " keys}");
+            case ScriptableObject object when ScopeInspector.isNamespace(object) ->
+                writeCount(out, "{", object.getAllIds().length, " members}");
             case Scriptable object -> {
-                out.write("{");
                 // A proxy that was revoked fails to give its class.
                 String name = RhinoInternals.isProxy(object) ? "Proxy" : object.getClassName();
                 ScopeInspector.writeType(out, TypeLabel.ofScript(name));
-                out.write("}");
             }
             case Object array when array.getClass().isArray() -> {
                 ScopeInspector.writeType(out, TypeLabel.of(array.getClass().getComponentType()));

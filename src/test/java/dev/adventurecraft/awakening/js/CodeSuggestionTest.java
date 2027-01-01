@@ -18,7 +18,6 @@ import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
-import org.mozilla.javascript.Wrapper;
 import org.mozilla.javascript.ast.Name;
 
 import java.util.List;
@@ -108,7 +107,7 @@ class CodeSuggestionTest {
         "wo|", "x = wo|", "typeof wo|", "f(1, wo|)", "`x${wo|}`", "{ wo|", "wo|rld.spawn",
         // After the head of a statement, and after a block.
         "{ if (f()) wo|", "for (;;) wo|", "with (obj) wo|", "for (let x of wo|", "if (true) {} wo|",
-        "function g() {} wo|", "if (true) /* a */ wo|", "++wo|"
+        "function g() {} wo|", "if (true) /* a */ wo|", "++wo|", "{a: 1, b: wo|", "{a: 1, b: [wo|]}", "{a: 1, wo|}"
     })
     void suggestsNamesAnywhere(String text) {
         assertEquals("world", this.names(text).getFirst());
@@ -117,7 +116,9 @@ class CodeSuggestionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "x = world.sp|", "world?.sp|", "world . sp|", "(world).sp|", "world.sp|awn('a')", "if (world.sp|) {}",
-        "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|"
+        "function g(a = world.sp|) {}", "function a() { world.sp|", "world./* a */sp|",
+        "{a: 1, b: world.sp|", "{a: 1, b: f(world.sp|)}", "{ f(); world.sp|", "{ hits = world.sp|", "{ hits / world.sp|",
+        "{f(a = world.sp|", "{f: function(a = world.sp|) {}}"
     })
     void suggestsMembersAnywhere(String text) {
         assertEquals(List.of("spawn"), this.names(text));
@@ -133,7 +134,8 @@ class CodeSuggestionTest {
         "switch (a) wo|", "function g() wo|", "/a/g|", "1 # 2|",
         // Members of what isn't known, or what only running code would tell.
         ".wo|", "nothing.|", "undefined.|", "missing.|", "f().|", "obj.trap.|", "proxy.|", "child.|", "world.file.|",
-        "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|"
+        "world.broken.|", "world..|", "world.spawn('Pig'). .|", "world.spawn('Pig'). .x.|",
+        "function g(world) { world.|", "world => world.|"
     })
     void suggestsNothing(String text) {
         assertEquals(List.of(), this.names(text));
@@ -147,6 +149,7 @@ class CodeSuggestionTest {
         assertEquals("subtract", this.names("world.spawn('Pig').position.subt|").getFirst());
         assertEquals("toFixed", this.names("world.spawn('Pig').getHealth().toF|").getFirst());
         assertEquals("substring", this.names("world.getPlayer().getName().subst|").getFirst());
+        assertEquals("health", this.names("world.getTarget().hea|").getFirst()); // It is null now.
     }
 
     @Test
@@ -167,6 +170,14 @@ class CodeSuggestionTest {
         assertEquals("amount", this.names("function g(amount) { amo| }").getFirst());
         assertEquals("abc", this.names("var abc = 1; ab|").getFirst());
         assertFalse(this.names("foo./* a */barbaz; barb|").contains("barbaz"));
+    }
+
+    @Test
+    void readsAnObjectAtTheStartAsOne() {
+        assertEquals("abc", this.names("{abc: 1, b: 2}.a|").getFirst());
+        assertEquals(List.of(), this.names("{abc: 1, b: ab|"));
+        assertEquals("1 [(first, second)]", this.signatures("{a: 1, b: f(1, |"));
+        assertEquals("1 [(first, second)]", this.signatures("{g(a = f(1, |"));
     }
 
     @Test
@@ -214,7 +225,8 @@ class CodeSuggestionTest {
         assertEquals("", this.describe("obj.tra|"));
         assertEquals("{1 keys}", this.describe("obj.bet|"));
         assertEquals("{4 keys}", this.describe("ob|"));
-        assertEquals("{Math}", this.describe("Mat|"));
+        Object count = this.run(this.global, "Object.getOwnPropertyNames(Math).length");
+        assertEquals("{" + Context.toString(count) + " members}", this.describe("Mat|"));
         // Without an instance, the type.
         assertEquals("int", this.describe("world.spawn('Pig').healt|"));
         assertEquals("ƒ(): int", this.describe("world.spawn('Pig').getHealt|"));
@@ -262,6 +274,7 @@ class CodeSuggestionTest {
         assertEquals("1 " + item, this.signatures("new Item(5, |"));
         assertEquals("class(int itemID) (+2)", this.describe("Ite|"));
         assertEquals("quantity", this.names("Item(5).quan|").getFirst());
+        assertEquals(List.of("itemID", "getItemID", "setItemID"), this.names("Item(5).item|")); // Not "item" itself.
 
         var overloads = this.describe(this.suggest("Ite|").getFirst().member()).overloads();
         assertEquals(
@@ -275,7 +288,7 @@ class CodeSuggestionTest {
             assertEquals("length", this.names(text).getFirst(), text);
             assertEquals("", this.describe(text), text);
         }
-        assertEquals("", this.describe("world.getPlayer().getName().empt|"));
+        assertEquals("", this.describe("world.spawn('Pig').getName().empt|"));
         assertEquals("2", this.describe("arr.lengt|"));
         assertEquals("", this.describe("new Uint8Array(4).lengt|"));
         assertEquals(List.of(), this.names("new Uint8Array(4).length.|"));
@@ -322,9 +335,10 @@ class CodeSuggestionTest {
         "/(a+)+$/.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!')", "Math.random()",
         // Would change something.
         "f()", "hits = 5", "hits++", "delete obj.alpha", "arr.push(3)", "world.spawn('Pig')", "world.width = 3",
+        "world.getBlockID(1, 2, 3)", "world.setTitle('a')",
         "new Date()", "[1].map(f)", "f.call()",
         // Would run code of the script.
-        "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
+        "({__proto__: proxy})", "({__proto__: child}).x", "obj.trap", "proxy.x", "proxy + 1", "child.x", "`${f()}`", "({a: f()})", "({...proxy})", "({[f()]: 1})",
         "({get a() { return f(); }}).a"
     })
     void previewsNothing(String code) {
@@ -403,7 +417,7 @@ class CodeSuggestionTest {
             var error = new Error('bad'), date = new Date(0);
             error.toString = date.toString = sly;
             """);
-        assertEquals("[{Error}, {Date}]", this.preview("[error, date]"));
+        assertEquals("[Error, Date]", this.preview("[error, date]"));
     }
 
     @Test
@@ -453,10 +467,14 @@ class CodeSuggestionTest {
         "[1, 'a', true, null, , undefined] | [1, \"a\", true, null, undefined, undefined]",
         "({a: 1, 'b c': {d: [2]}, 3: 'say \"hi\"'}) | {3: \"say \\\"hi\\\"\", a: 1, \"b c\": {d: [2]}}",
         "obj | {alpha: 1, beta: {gamma: 2}, trap: getter, \"not a name\": 1}",
-        "[proxy] | [{Proxy}]",
-        "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [{Proxy}]",
+        "[proxy] | [Proxy]",
+        "[new Map()] | [Map]",
+        "var r = Proxy.revocable({}, {}); r.revoke(); [r.proxy] | [Proxy]",
         "child | {}",
-        "var a = {}; a.a = a | {a: {a: {a: {a: {1 keys}}}}}",
+        "var a = {}; a.a = a | {a: [Circular]}",
+        "var a = {}; a.b = [a, 1]; a | {b: [[Circular], 1]}",
+        "var a = {b: 1}; [a, a] | [{b: 1}, {b: 1}]",
+        "[world.pace] | [0.123]",
         "[[[[[1]]]]] | [[[[[1 items]]]]]",
         "[f] | [ƒ(first, second)]",
         "/a+/g | /a+/g",
@@ -471,10 +489,9 @@ class CodeSuggestionTest {
     @Test
     void showsTheFieldsOfVectors() {
         this.run(this.chat, "var at = world.player.position; at.y = 2.5;");
-        var at = ((Wrapper) this.run(this.chat, "at")).unwrap();
-        String shown = "{x: 1, y: 2.5, z: 3} Vec3@" + Integer.toHexString(System.identityHashCode(at));
-        assertEquals(shown, this.result("at").text());
-        assertEquals("[" + shown + "]", this.result("[at]").text());
+        String fields = "{x: 1, y: 2.5, z: 3}";
+        assertEquals("Vec3 " + fields, this.result("at").text());
+        assertEquals("[" + fields + "]", this.result("[at]").text());
         assertEquals(this.result("at").toString(), this.coloredPreview("at").toString());
     }
 
@@ -482,8 +499,25 @@ class CodeSuggestionTest {
     void roundsNumbersInSuggestedVectors() {
         this.run(this.chat, "var at = world.player.position; at.x = 16.37616437800554; at.y = -0.0784;");
         String shown = this.describe("a|");
-        assertTrue(shown.startsWith("{x: 16.376, y: -0.078, z: 3} Vec3@"), shown);
-        assertTrue(this.result("at").text().startsWith("{x: 16.37616437800554, y: -0.0784, z: 3}"));
+        assertEquals("Vec3 {x: 16.376, y: -0.078, z: 3}", shown);
+        assertEquals("16.37616437800554", this.result("at.x").text());
+    }
+
+    @Test
+    void showsObjectsWithAProxyAsPrototype() {
+        this.run(this.global, """
+            var odd = new Map();
+            Object.setPrototypeOf(odd, new Proxy({}, {getPrototypeOf() { hits++; return Object.prototype; }}));
+            hits = 0;
+            """);
+        assertEquals("[Map]", this.preview("[odd]"));
+        assertEquals("Map", this.describe("od|"));
+    }
+
+    @Test
+    void previewsGettersOfTheApi() {
+        assertEquals("20", this.preview("world.getPlayer().getHealth()"));
+        assertEquals("2", this.preview("world.getPlayer().getPosition().x * 2"));
     }
 
     @Test

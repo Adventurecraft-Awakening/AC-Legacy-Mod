@@ -234,7 +234,9 @@ public final class ScopeInspector {
             }
             for (Object id : getAllIds(link)) {
                 if (id instanceof String name && isIdentifier(name) && seen.add(name)) {
-                    if (!(link instanceof NativeJavaObject && HIDDEN_JAVA_MEMBERS.contains(name))) {
+                    boolean isHidden = link instanceof NativeJavaObject java &&
+                        (HIDDEN_JAVA_MEMBERS.contains(name) || RhinoInternals.isForbiddenField(java, name));
+                    if (!isHidden) {
                         members.add(new Member(name, distance, object, receiver.isExample));
                     }
                 }
@@ -258,6 +260,24 @@ public final class ScopeInspector {
     /** Whether the name is an object or class that the game gives to scripts. */
     public boolean isFromGame(String name) {
         return this.read(ScriptableObject.getTopLevelScope(this.scope), name) instanceof NativeJavaObject;
+    }
+
+    /** Whether an object only holds functions and constants, such as Math, and isn't made by a constructor. */
+    static boolean isNamespace(Object value) {
+        return value instanceof ScriptableObject object && !(value instanceof NativeObject) &&
+            !(value instanceof Function) && !RhinoInternals.isProxy(value) &&
+            // Only Object.prototype has no prototype itself.
+            object.getPrototype() instanceof Scriptable prototype && !RhinoInternals.isProxy(prototype) &&
+            prototype.getPrototype() == null;
+    }
+
+    /** Whether the object or one that it inherits from is a proxy. */
+    static boolean inheritsProxy(Scriptable object) {
+        Scriptable link = object;
+        while (link != null && !RhinoInternals.isProxy(link)) {
+            link = link.getPrototype();
+        }
+        return link != null;
     }
 
     /** An object with the members of what is known. If only the type is known, there is no instance behind it. */
@@ -351,7 +371,12 @@ public final class ScopeInspector {
 
     private @Nullable Known resolve(AstNode node) {
         Object value = this.evaluator.evaluate(node);
-        return value == Scriptable.NOT_FOUND ? this.resolveType(node) : Known.ofValue(value);
+        if (value != Scriptable.NOT_FOUND && value != null) {
+            return Known.ofValue(value);
+        }
+        // A getter that gives null now may give an object later.
+        Known type = this.resolveType(node);
+        return type == null && value == null ? Known.ofValue(null) : type;
     }
 
     /** For an expression whose value isn't known. */
@@ -391,7 +416,7 @@ public final class ScopeInspector {
         if (object == null || name.isEmpty()) {
             return null; // The name is empty where it is missing, as in "a. .b".
         }
-        if (target.type == null || !(object instanceof NativeJavaObject)) {
+        if (target.type == null || !(object instanceof NativeJavaObject java)) {
             return Known.of(this.read(object, name), target.isExample);
         }
 
@@ -400,13 +425,9 @@ public final class ScopeInspector {
         if (function != null) {
             return Known.ofValue(function);
         }
-        String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-        for (String getter : List.of("get" + suffix, "is" + suffix)) {
-            for (Executable overload : RhinoInternals.getOverloads(findMethod(target.type, object, getter))) {
-                if (overload instanceof Method method && method.getParameterCount() == 0) {
-                    return Known.ofType(method.getReturnType());
-                }
-            }
+        Method getter = RhinoInternals.findGetter(java, name);
+        if (getter != null) {
+            return Known.ofType(getter.getReturnType());
         }
         for (var field : target.type.getFields()) {
             if (field.getName().equals(name)) {

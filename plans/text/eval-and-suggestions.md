@@ -37,6 +37,8 @@ Code, for a line in the chat box:
   nothing and show old colors. The thread isn't a must (2026-12-30), but removing it (-106 lines) was ruled out. Rhino has
   no async of its own to replace it: 1.9.1 lacks `async` and `await`, and callbacks of promises run on the thread of the
   `Context`.
+- **The backtick can only be typed in the code of `/eval`** (2026-12-31), as vanilla's `font.txt` lacks it, so a server may
+  refuse messages with it. Servers have no `/eval`. Pasting isn't checked, for any char.
 - **"(+1)"** for more overloads, without the word.
 - **Colors of types,** in [TypeLabel](../../src/main/java/dev/adventurecraft/awakening/js/TypeLabel.java): classes
   #78DC64, interfaces #E4E158, closures #C396FF, primitives of Java and JavaScript #60D0C0, and `void` like `undefined`.
@@ -69,9 +71,15 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
 
 ## Results of /eval
 
-- **Vectors** (the User's design, 2026-12-29): `{x: 1, y: 2.5, z: 3} Vec3@1a2b3c`, for every `ScopePersistent`. The hash
-  of `player.position` changes with each look, as the getter makes a new Vec3. There is no `toString`, so `'' + vec` is
-  still the class name and hash.
+- **Vectors** (the User's design, 2026-12-29): `Vec3 {x: 1, y: 2.5, z: 3}`, for every `ScopePersistent`. The type was last
+  until the User saw it cut off (2026-12-31); Chromium has it first, too. Inside an object or array only the fields are
+  shown (User).
+  - Ruled out (User): a hash after the type, to tell equal vectors apart. It was wide, and that of `player.position` changed
+    with each look, as the getter makes a new Vec3. `===` tells whether two are the same.
+  - There is no `toString`, so `'' + vec` is still the class name and hash.
+- **Numbers inside objects and arrays are rounded** to 3 decimals, as in the live result, since all digits were too verbose
+  (User). A number on its own is exact, so `/eval player.position.x` shows all digits.
+- **An object inside itself** shows as `[Circular]` (User). One that is only there twice is written twice.
 - **Long ones** show 128 items per array or object, then `<...>`, and start no item after 2000 chars. All brackets are
   closed.
 - A result in chat is a `TextLayout`, so it stays as it was when the code ran.
@@ -81,7 +89,10 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
 
 - Operators and functions only get plain values, or they could run a `valueOf` or `toString` of a script. `undefined`
   isn't shown. The row is kept free also while chat is closed, so that the messages don't jump.
-- **Left out on purpose:** functions of scripts, methods of the script API, regular expressions (matching changes
+- **Getters of the script API also run when called** (User, 2026-12-31), as `player.getPosition()` is the method that
+  `player.position` runs. A getter is what Rhino holds as one in a `BeanProperty`, so the methods themselves are compared.
+  Ruled out (User: hacky): finding the property by the name of the method, or a name check of our own.
+- **Left out on purpose:** functions of scripts, other methods of the script API, regular expressions (matching changes
   `RegExp.$1` and `lastIndex`), BigInt, `repeat`, `padStart`, `padEnd` and `replaceAll` (huge results), and `split`,
   `replace` and the `slice` of arrays, which look up functions that a script can replace. Computing those three in Java
   would bring them back.
@@ -123,13 +134,14 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
     even in an editor with several lines, and no suggestion is known to change.
 - **`MixinChainNode`** (the User keeps it, 2026-12-31): Rhino climbs to the root for the position of a node. Operators and
   calls keep theirs, so long chains are fast. Long `a ? b : c` chains aren't: 122 ms for 5,000.
-- **`MixinFunctionNode`** visits default values of parameters. Destructured ones, as in `f({a} = b)`, are left out.
+- **`MixinFunctionNode`** visits default values of parameters, and gives them a parent, without which their position is wrong in
+  an object at the start of the line. Destructured ones, as in `f({a} = b)`, are left out.
 - **`MixinJavaMembers`** drops properties such as `world.blockID`, which could be neither read nor written.
 
 ## Mistakes
 
-- All have a red line, but only the first a message, as the rest mostly follow from it. Errors at the end of the text are
-  left out, as that code is only unfinished.
+- All have a red line. The message is for the one at the cursor, or else for the first, as the rest mostly follow from it.
+  Errors at the end of the text are left out, as that code is only unfinished.
 - No script of the local map has a false one. In random code, only the old XML syntax (`@a`, `a..b`, `a::b`) is marked
   though it compiles.
 - Regular expressions are compiled for each typed letter, about 1 µs for 95 chars. `MixinNativeRegExp` keeps the piece
@@ -169,18 +181,18 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 ## Left to do
 
+- **Copy a result as JSON with a click** (User, 2026-12-31): see [chat-snbt-copy.md](chat-snbt-copy.md).
 - **One walk over the tree** for `SafeEvaluator.valueOf` and `ScopeInspector.resolveType`, which know the same nodes.
   `resolve` evaluates the inner ones again at each level. Offered to the User, not answered.
 - **Suffixes for the items of byte and long arrays** in chat, `[L; 1L, 2L]`, as vanilla has? Two lines, only looks. Not
   answered.
-- Show the message of the mistake at the cursor instead of always the first one.
 - Reuse one `LayoutFormatter` for the line in the box: building its `TextLayout` is about 1.5 kB per typed letter.
 - Add `ConditionalExpression` to `MixinChainNode`.
 - After a mistake, the rest of the statement has few colors, such as the 2 in `1 # 2`, as Rhino skips it.
 - The live result only updates when the text changes, so one like the world time goes stale.
 - A click while new suggestions are on the way does nothing, so it has to be repeated.
 - `§0` is black on black in text boxes.
-- The backtick can't be typed in chat, as it isn't in font.txt. So there are no template strings.
+- Template strings have no live result, as `SafeEvaluator` doesn't know them.
 
 **Left on purpose:** a getter in place of the global `Array` runs for `[1, 2]`, as only odd maps get there. Rhino prints
 traces to stderr for some nonsense (`Kit.codeBug`). `resolveCall` doesn't assume the first overload (User, 2026-12-31).
