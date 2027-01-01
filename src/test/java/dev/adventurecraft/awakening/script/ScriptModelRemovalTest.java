@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.script;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
 
@@ -15,6 +16,7 @@ class ScriptModelRemovalTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // It hung on models that are attached in a circle.
     void removeAllTakesWhatIsAttached() {
         var other = new ScriptModel();
         var root = new ScriptModel();
@@ -22,6 +24,7 @@ class ScriptModelRemovalTest {
         var boneInBone = new ScriptModelBlockbench();
         root.add(bone);
         boneInBone.modelAttachment = bone;
+        other.add(other);
 
         bone.removeFromRendering();
         assertEquals(List.of(other, root, boneInBone), ScriptModelBase.activeModels);

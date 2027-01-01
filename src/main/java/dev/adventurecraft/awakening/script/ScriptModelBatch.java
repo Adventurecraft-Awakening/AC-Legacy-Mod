@@ -26,7 +26,10 @@ final class ScriptModelBatch {
             // The one of the model before it stays bound.
             texture = this.style.texture;
         }
-        float alpha = Math.min((float) color.getA(), 1.0F);
+        float alpha = (float) color.getA();
+        if (!(alpha < 1.0F)) {
+            alpha = 1.0F; // Also if it isn't a number.
+        }
         var style = new Style(texture, (float) color.getR(), (float) color.getG(), (float) color.getB(), alpha);
         if (style.equals(this.style)) {
             return;

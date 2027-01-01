@@ -14,6 +14,7 @@ import org.lwjgl.util.vector.Matrix4f;
 import org.lwjgl.util.vector.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public abstract class ScriptModelBase implements ScriptColor {
 
@@ -178,8 +179,9 @@ public abstract class ScriptModelBase implements ScriptColor {
     /** Removes this model, and all that are attached to it or to each other. */
     public void removeAll() {
         for (ScriptModelBase model : activeModels.toArray(new ScriptModelBase[0])) {
+            var seen = new HashSet<ScriptModelBase>(); // Scripts can attach models in a circle.
             ScriptModelBase parent = model;
-            while (parent != null && parent != this) {
+            while (parent != null && parent != this && seen.add(parent)) {
                 // As in transform, an entity wins.
                 parent = parent.attachedTo == null ? parent.modelAttachment : null;
             }
