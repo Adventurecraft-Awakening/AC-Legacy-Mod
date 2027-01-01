@@ -23,10 +23,7 @@ import dev.adventurecraft.awakening.text.LineBreaker;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Option;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.OptionButton;
-import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
@@ -36,7 +33,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -49,25 +45,25 @@ import java.util.function.IntSupplier;
 import java.util.stream.IntStream;
 
 /**
- * Checks chat in the running game: its keys, {@code /eval} and the suggestions. Also signs and the difficulty. Logs
- * "chatcheck:" lines, takes screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
+ * Checks chat in the running game: its keys, {@code /eval} and the suggestions. Logs "chatcheck:" lines, takes
+ * screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
  */
 public final class ChatCheck {
-    private static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
+    static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
     private static final List<IntPredicate> steps = new ArrayList<>();
-    private static Minecraft mc;
+    static Minecraft mc;
     private static int index, frames, ticks, fails, passes, count;
 
     private static void log(String s, Object... a) { ACMod.LOGGER.info("chatcheck: " + s.formatted(a)); }
-    private static void expect(boolean ok, String what, Object seen) {
+    static void expect(boolean ok, String what, Object seen) {
         if (ok) passes++; else fails++;
         log("%s %s | saw: %s", ok ? "PASS" : "FAIL", what, seen);
     }
-    private static void once(Runnable r) { steps.add(i -> { r.run(); return true; }); }
+    static void once(Runnable r) { steps.add(i -> { r.run(); return true; }); }
     /** Waits until the last change is on the screen. */
-    private static void drawn() { steps.add(i -> i >= 1); }
+    static void drawn() { steps.add(i -> i >= 1); }
     /** Only for what the game itself does in ticks, since they are much slower than frames. */
-    private static void waitTicks(int n) { steps.add(i -> ticks >= n); }
+    static void waitTicks(int n) { steps.add(i -> ticks >= n); }
     /** Waits until the suggestions and the result for the text are there and drawn. */
     private static void settle() {
         drawn(); // Drawing is what asks for the result.
@@ -122,7 +118,7 @@ public final class ChatCheck {
     private static void key(char c, int key) {
         call(Screen.class, mc.screen, "keyPressed", new Class<?>[] {char.class, int.class}, c, key);
     }
-    private static void press(int id) {
+    static void press(int id) {
         for (Object o : mc.screen.buttons) {
             if (o instanceof Button b && b.id == id) {
                 call(Screen.class, mc.screen, "buttonClicked", new Class<?>[] {Button.class}, b);
@@ -162,7 +158,7 @@ public final class ChatCheck {
         });
     }
     private static void enter() { once(() -> key('\r', Keyboard.KEY_RETURN)); }
-    private static void send(String line) { openChat(); type(line); enter(); }
+    static void send(String line) { openChat(); type(line); enter(); }
     /** Of the last two messages. */
     private static void messageBefore(String what, String part, String last) {
         message("the result after " + what, last);
@@ -171,7 +167,7 @@ public final class ChatCheck {
             expect(text.contains(part), what + ": message has \"" + part + "\"", text);
         });
     }
-    private static void message(String what, String part) {
+    static void message(String what, String part) {
         // It may come a few ticks later.
         steps.add(i -> {
             boolean isThere = lastMessage().contains(part);
@@ -183,12 +179,12 @@ public final class ChatCheck {
 
     // Menus.
 
-    private static void title() { steps.add(i -> mc.level == null && mc.screen instanceof TitleScreen && i > 10); }
-    private static void inWorld(String save) {
+    static void title() { steps.add(i -> mc.level == null && mc.screen instanceof TitleScreen && i > 10); }
+    static void inWorld(String save) {
         steps.add(i -> mc.level != null && mc.player != null && i > 10);
         once(() -> log("== in %s, save folder %s", save, ((ExWorld) mc.level).getSaveDir()));
     }
-    private static void quit() { once(() -> { mc.setLevel(null); mc.setScreen(new TitleScreen()); }); }
+    static void quit() { once(() -> { mc.setLevel(null); mc.setScreen(new TitleScreen()); }); }
     private static void pickMap() {
         steps.add(i -> mc.screen instanceof AC_GuiMapSelect && i > 4);
         once(() -> {
@@ -256,7 +252,7 @@ public final class ChatCheck {
     private static void more(String text) { once(() -> keys(text)); }
     private static void keys(String text) { for (char c : text.toCharArray()) key(c, Keyboard.KEY_NONE); }
     /** Of the last drawn frame, so what was changed since needs {@link #drawn} first. It is saved in the background. */
-    private static void shot(String what) {
+    static void shot(String what) {
         once(() -> ScreenshotSaver.grab(Minecraft.getWorkingDirectory().toPath(), mc.width, mc.height)
             .whenComplete((path, ex) -> log("shot of %s: %s %s", what, path, ex)));
     }
@@ -447,39 +443,8 @@ public final class ChatCheck {
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
         openChat(); put("world."); tap(Keyboard.KEY_ESCAPE); once(() -> expect(mc.screen == null, "once for plain text", mc.screen));
         signs();
-        difficulty();
+        DifficultyCheck.addSteps();
         quit(); title();
-    }
-    private static Button difficultyButton() {
-        mc.setScreen(new OptionsScreen(null, mc.options));
-        for (Object o : mc.screen.buttons) {
-            if (o instanceof OptionButton b && b.getOption() == Option.DIFFICULTY) return b;
-        }
-        throw new IllegalStateException("no button for the difficulty");
-    }
-    /** Long enough for the tooltip. */
-    private static void hoverDifficulty() {
-        once(() -> Mouse.setCursorPosition(mc.width / 2 - 100, mc.height - 275)); waitTicks(20); drawn();
-    }
-    private static void difficultyIs(int level, int options, String what) {
-        waitTicks(2); // Each tick sets the one of the level.
-        once(() -> expect(mc.level.difficulty == level && mc.options.difficulty == options, what, mc.level.difficulty + ", options: " + mc.options.difficulty));
-    }
-    private static void difficulty() {
-        once(() -> mc.options.difficulty = 1); difficultyIs(1, 1, "a save without a difficulty follows the options");
-        send("/eval world.difficultyLock = true"); once(() -> mc.options.difficulty = 2); difficultyIs(1, 2, "a lock keeps the difficulty");
-        send("/eval world.difficultyLock = false"); once(() -> mc.options.difficulty = 1);
-        once(() -> { var button = difficultyButton(); press(button.id); expect(button.message.endsWith("Normal"), "the button shows the new difficulty", button.message); });
-        difficultyIs(2, 1, "the button changes only the save");
-        send("/eval world.difficulty = 3"); difficultyIs(3, 1, "a script changes only the save");
-        send("/eval world.difficulty = 4"); message("a wrong difficulty", "must be from 0 to 3"); difficultyIs(3, 1, "a wrong difficulty changes nothing");
-        send("/eval world.difficultyLock = true");
-        once(() -> { var button = difficultyButton(); press(button.id); expect(!button.active && button.message.endsWith("Hard"), "a script locks the button", button.message); });
-        drawn(); hoverDifficulty(); shot("locked difficulty"); difficultyIs(3, 1, "the locked button changes nothing");
-        quit(); title();
-        once(() -> { var button = difficultyButton(); expect(button.active && button.message.endsWith("Easy"), "the title screen has the one of the options", button.message); }); hoverDifficulty(); shot("difficulty in the title screen"); once(() -> mc.setScreen(new TitleScreen()));
-        once(() -> mc.selectLevel(SAVE, SAVE, 0)); inWorld("the same save");
-        difficultyIs(3, 1, "the difficulty is saved"); once(() -> expect(!difficultyButton().active, "the lock is saved", ""));
     }
     private static void signs() {
         var sign = new SignTileEntity[1];
