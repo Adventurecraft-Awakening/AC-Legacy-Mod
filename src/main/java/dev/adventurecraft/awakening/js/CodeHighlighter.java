@@ -6,7 +6,7 @@ import org.mozilla.javascript.RhinoInternals;
 import org.mozilla.javascript.ast.*;
 
 import java.util.ArrayDeque;
-import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,24 +26,26 @@ public final class CodeHighlighter implements NodeVisitor {
 
     private final CodeTree tree;
     private final String source;
-    private final Predicate<String> isFromGame;
+    private final ToIntFunction<Name> nameColors;
     private final Formatter out;
     /** The comments that aren't written yet. */
     private final ArrayDeque<Comment> comments;
     /** Where the text ends that is written. */
     private int written;
 
-    private CodeHighlighter(CodeTree tree, Predicate<String> isFromGame, Formatter out) {
+    private CodeHighlighter(CodeTree tree, ToIntFunction<Name> nameColors, Formatter out) {
         this.tree = tree;
         this.source = tree.source();
-        this.isFromGame = isFromGame;
+        this.nameColors = nameColors;
         this.out = out;
         this.comments = new ArrayDeque<>(tree.comments());
     }
 
-    /** @param isFromGame whether a name is one that the game gives to scripts */
-    public static void highlight(CodeTree tree, Predicate<String> isFromGame, Formatter out) {
-        var highlighter = new CodeHighlighter(tree, isFromGame, out);
+    /**
+     * @param nameColors the color for what a name stands for, which can be a member, or 0 if that isn't known
+     */
+    public static void highlight(CodeTree tree, ToIntFunction<Name> nameColors, Formatter out) {
+        var highlighter = new CodeHighlighter(tree, nameColors, out);
         tree.root().visit(highlighter);
         highlighter.writeBetween(tree.openText());
         if (tree.source().startsWith("/", tree.openText())) {
@@ -89,15 +91,15 @@ public final class CodeHighlighter implements NodeVisitor {
     }
 
     private int colorOf(Name name, int end) {
+        int color = this.nameColors.applyAsInt(name);
+        if (color != 0) {
+            return color;
+        }
         int next = end;
         while (next < this.source.length() && Character.isWhitespace(this.source.charAt(next))) {
             next++;
         }
-        if (this.source.startsWith("(", next)) {
-            return CodeColors.FUNCTION;
-        }
-        boolean isMember = name.getParent() instanceof PropertyGet get && get.getProperty() == name;
-        return !isMember && this.isFromGame.test(name.getIdentifier()) ? CodeColors.GAME : 0;
+        return this.source.startsWith("(", next) ? CodeColors.FUNCTION : 0;
     }
 
     private void writeRegExp(int to) {

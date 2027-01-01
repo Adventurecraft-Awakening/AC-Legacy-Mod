@@ -6,6 +6,8 @@ import dev.adventurecraft.awakening.script.SampleApi;
 import dev.adventurecraft.awakening.script.Script;
 import dev.adventurecraft.awakening.script.ScriptItem;
 import dev.adventurecraft.awakening.script.ScriptVec3;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,9 +20,12 @@ import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.NativeJavaClass;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
+import org.mozilla.javascript.ast.ExpressionStatement;
 import org.mozilla.javascript.ast.Name;
+import org.mozilla.javascript.ast.PropertyGet;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -525,6 +530,40 @@ class CodeSuggestionTest {
         this.run(this.chat, "var numbers = [1 / 3, {a: 2 / 3}, 0.01, 0.0014, -0.000123, 4e-20, 0, 1e300, 0 / 0];");
         assertEquals("[0.333, {a: 0.667}, 0.01, 1.4e-3, -1.23e-4, 4e-20, 0, 1e+300, NaN]", this.preview("numbers"));
         assertEquals("0.3333333333333333", this.preview("1 / 3"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "obj.trap.inTrap", "proxy.x", "child.x.y", "f(1).alpha", "f().beta.gamma", "world.spawn('Pig').position.x",
+        "arr[f()].x", "world.broken.x", "nope.x", "(f(), obj).alpha", "`${f()}`.length"
+    })
+    void coloringRunsNothing(String code) {
+        var inspector = new ScopeInspector(this.cx, this.chat);
+        CodeHighlighter.highlight(CodeTree.parse(code), inspector::colorOf, new LayoutFormatter(StyleSchema.DRAWN));
+    }
+
+    @Test
+    void colorsPackagesOfJava() {
+        // As with the option that allows Java in scripts.
+        var inspector = new ScopeInspector(this.cx, this.cx.initStandardObjects(null, false));
+        for (String code : List.of("java.l", "java.lang.String", "Packages.foo", "net.minecraft.script.ScriptVec3")) {
+            var out = new LayoutFormatter(StyleSchema.DRAWN);
+            CodeHighlighter.highlight(CodeTree.parse(code), inspector::colorOf, out);
+            assertEquals(code, out.build().text());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "world.player | FUNCTION", "world.title | FUNCTION", "world.spawn('Pig').health | FUNCTION", "world.width | PROPERTY",
+        "obj.trap | FUNCTION", "obj.alpha | PROPERTY", "obj.nope | NONE", "Math.PI | CONSTANT", "Math.abs | FUNCTION",
+        "'a'.length | PROPERTY"
+    })
+    void colorsMembersByHowTheyAreStored(String code, String expected) {
+        var colors = Map.of(
+            "FUNCTION", CodeColors.FUNCTION, "PROPERTY", CodeColors.PROPERTY, "CONSTANT", CodeColors.CONSTANT, "NONE", 0);
+        var get = (PropertyGet) ((ExpressionStatement) CodeTree.parse(code).root().getFirstChild()).getExpression();
+        assertEquals(colors.get(expected), new ScopeInspector(this.cx, this.chat).colorOf(get.getProperty()));
     }
 
     @Test

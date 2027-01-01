@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
@@ -34,6 +35,8 @@ public class AC_ChatScreen extends Screen {
     public static final int TOP_OFFSET = BOX_HEIGHT + ChatSuggestions.RESULT_HEIGHT + BAR_HEIGHT;
 
     private static final int HISTORY_LIMIT = 1000;
+    /** Vanilla servers disconnect players who send a longer message. */
+    private static final int SERVER_MAX_LENGTH = 100;
 
     /** The folders in chat_history for saves, for maps edited without a save, and for servers. */
     private static final String SAVE_HISTORY_DIR = "saves";
@@ -109,12 +112,17 @@ public class AC_ChatScreen extends Screen {
         if (this.messageBox == null) {
             this.messageBox = new AC_EditBox(rect, "") {
                 protected @Override boolean isAllowed(char ch) {
-                    // Vanilla's font.txt lacks the backtick, so a server may refuse messages with it. Code stays here.
-                    return super.isAllowed(ch) || ch == '`' && AC_ChatScreen.this.suggestions.isInCode();
+                    if (ch == ChatFormat.CODE_PREFIX || ch == '`') {
+                        return !AC_ChatScreen.this.suggestions.isOnVanillaServer();
+                    }
+                    return super.isAllowed(ch);
                 }
             };
             this.messageBox.setActive(true);
             this.suggestions = new ChatSuggestions(this.player, this.messageBox);
+            if (this.suggestions.isOnVanillaServer()) {
+                this.messageBox.setMaxLength(SERVER_MAX_LENGTH);
+            }
 
             this.messageBox.setBoxBackColor(Rgba.withAlpha(this.messageBox.getBoxBackColor(), 100));
             this.messageBox.setBoxBorderColor(Rgba.withAlpha(this.messageBox.getBoxBorderColor(), 100));
@@ -148,6 +156,13 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (!this.minecraft.isCommand(text)) {
+            if (this.suggestions.isOnVanillaServer()) {
+                // Pasted, or from the history.
+                text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "").trim();
+                if (text.isEmpty()) {
+                    return;
+                }
+            }
             this.minecraft.player.chat(text);
         }
     }

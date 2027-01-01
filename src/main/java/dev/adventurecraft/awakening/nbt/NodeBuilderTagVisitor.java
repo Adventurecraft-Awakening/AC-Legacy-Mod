@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.dom.*;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.nbt.ExCompoundTag;
 import dev.adventurecraft.awakening.extension.nbt.ExListTag;
+import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.text.SnbtEscape;
 import dev.adventurecraft.awakening.text.TextBuffer;
 import dev.adventurecraft.awakening.util.TagUtil;
@@ -20,9 +21,9 @@ public class NodeBuilderTagVisitor extends BuilderTagVisitor {
     private static final int MAX_DEPTH = 64;
     private static final int MAX_LENGTH = 128;
 
-    private static final StyleRule HIGHLIGHT_KEY = ChatFormat.AQUA.toStyle();
-    private static final StyleRule HIGHLIGHT_STRING = ChatFormat.GREEN.toStyle();
-    private static final StyleRule HIGHLIGHT_NUMBER = ChatFormat.GOLD.toStyle();
+    private static final StyleRule HIGHLIGHT_KEY = StyleRule.of(Style.COLOR, CodeColors.PROPERTY);
+    private static final StyleRule HIGHLIGHT_STRING = StyleRule.of(Style.COLOR, CodeColors.STRING);
+    private static final StyleRule HIGHLIGHT_NUMBER = StyleRule.of(Style.COLOR, CodeColors.NUMBER);
     private static final StyleRule HIGHLIGHT_NUMBER_TYPE = ChatFormat.RED.toStyle();
 
     private static final Node ITEM_SPACE = Node.text(SnbtGrammar.ITEM_SPACE);

@@ -60,8 +60,8 @@ final class ContentsWriter {
         return false;
     }
 
-    private void writeName(String name) {
-        CodeColors.write(this.out, cut(name), CodeColors.PROPERTY);
+    private void writeName(String name, int color) {
+        CodeColors.write(this.out, cut(name), color);
         this.out.write(": ");
     }
 
@@ -103,11 +103,15 @@ final class ContentsWriter {
             this.out.write("{");
             for (int i = 0; i < ids.length && this.startItem(i); i++) {
                 String name = ids[i].toString();
-                this.writeName(ScopeInspector.isIdentifier(name) || ids[i] instanceof Integer ? name : quote(name));
-                Object item = ids[i] instanceof Integer index
-                    ? this.inspector.read(object, index)
-                    : this.inspector.read(object, name);
-                this.write(item, depth + 1);
+                if (ids[i] instanceof Integer index) {
+                    this.writeName(name, CodeColors.PROPERTY);
+                    this.write(this.inspector.read(object, index), depth + 1);
+                }
+                else {
+                    int color = ScopeInspector.colorOfMember(object, name);
+                    this.writeName(ScopeInspector.isIdentifier(name) ? name : quote(name), color);
+                    this.write(this.inspector.read(object, name), depth + 1);
+                }
             }
             this.out.write("}");
         }
@@ -123,7 +127,7 @@ final class ContentsWriter {
                 if (!this.startItem(i++)) {
                     break;
                 }
-                this.writeName(field.getKey());
+                this.writeName(field.getKey(), CodeColors.PROPERTY);
                 this.write(Context.javaToJS(field.getValue(), this.inspector.scope), depth + 1);
             }
             this.out.write("}");

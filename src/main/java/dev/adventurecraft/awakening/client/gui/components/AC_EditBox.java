@@ -130,7 +130,7 @@ public class AC_EditBox extends GuiComponent {
     }
 
     public void append(char value) {
-        if (this.value.length() < this.maxLength) {
+        if (this.getFreeLength() > 0) {
             this.value.insert(this.turnSelectionIntoInsert(1), value);
             this.onValueChanged();
         }
@@ -401,8 +401,10 @@ public class AC_EditBox extends GuiComponent {
         return this.value.length();
     }
 
+    /** How many chars can be typed, which would replace the selection. */
     public int getFreeLength() {
-        return this.getMaxLength() - this.getLength();
+        int selected = this.selection == null ? 0 : this.selection.length();
+        return this.getMaxLength() - this.getLength() + selected;
     }
 
     public IntRect getRect() {

@@ -258,8 +258,75 @@ public final class ScopeInspector {
     }
 
     /** Whether the name is an object or class that the game gives to scripts. */
-    public boolean isFromGame(String name) {
+    private boolean isFromGame(String name) {
         return this.read(ScriptableObject.getTopLevelScope(this.scope), name) instanceof NativeJavaObject;
+    }
+
+    /**
+     * The color for what a name in a script stands for, or 0 if that isn't known, or if it is a variable of a script.
+     */
+    public int colorOf(Name name) {
+        String identifier = name.getIdentifier();
+        if (name.getParent() instanceof PropertyGet get && get.getProperty() == name) {
+            Known target = this.resolve(get.getTarget());
+            Scriptable object = target == null ? null : this.toObject(target);
+            if (object == null) {
+                return 0;
+            }
+            int color = colorOfMember(object, identifier);
+            // Only a value can tell whether it is a function.
+            boolean mayBeFunction = color != 0 && color != CodeColors.FUNCTION;
+            Known member = mayBeFunction ? this.resolveProperty(target, identifier) : null;
+            int valueColor = member == null ? 0 : this.colorOf(identifier, member.value, false);
+            return valueColor == 0 ? color : valueColor;
+        }
+        Object value = this.evaluator.evaluate(name);
+        // Not if a variable of the chat hides it.
+        boolean isGlobal = this.read(ScriptableObject.getTopLevelScope(this.scope), identifier) == value;
+        return this.colorOf(identifier, value, isGlobal);
+    }
+
+    /** The color of a member by how it is stored, or 0 if there is none with the name. Runs nothing. */
+    static int colorOfMember(Scriptable object, String name) {
+        Scriptable holder = findHolder(object, name);
+        if (holder == null || RhinoInternals.isProxy(holder)) {
+            return 0;
+        }
+        if (holder instanceof NativeJavaObject java) {
+            return RhinoInternals.isJavaProperty(java, name) ? CodeColors.FUNCTION : CodeColors.PROPERTY;
+        }
+        if (hasGetter(holder, name, 0) || hasSetter(holder, name)) {
+            return CodeColors.FUNCTION;
+        }
+        int constant = ScriptableObject.READONLY | ScriptableObject.PERMANENT;
+        // A Java package claims to have every name, and fails to give the attributes of any.
+        boolean isConstant = holder instanceof ScriptableObject owner && !(owner instanceof NativeJavaPackage) &&
+            (owner.getAttributes(name) & constant) == constant &&
+            !owner.getClassName().equals("String"); // The length of a text.
+        return isConstant ? CodeColors.CONSTANT : CodeColors.PROPERTY;
+    }
+
+    private int colorOf(String name, @Nullable Object value, boolean isGlobal) {
+        TypeLabel type = findConstructedType(value, name);
+        if (!type.isEmpty() && type.name().equals(name)) {
+            return type.color();
+        }
+        if (isGlobal && value instanceof NativeJavaObject) {
+            return CodeColors.GAME;
+        }
+        if (value instanceof Function) {
+            return CodeColors.FUNCTION;
+        }
+        if (!isGlobal || !this.isBuiltIn(name)) {
+            return 0;
+        }
+        // Like their values, which are shown next to them in the list.
+        return switch (value) {
+            case Number _ -> CodeColors.NUMBER; // NaN and Infinity.
+            case Object nothing when Undefined.isUndefined(nothing) -> CodeColors.KEYWORD;
+            case Object object when isNamespace(object) -> CodeColors.INTERFACE;
+            case null, default -> 0;
+        };
     }
 
     /** Whether an object only holds functions and constants, such as Math, and isn't made by a constructor. */
@@ -278,6 +345,13 @@ public final class ScopeInspector {
             link = link.getPrototype();
         }
         return link != null;
+    }
+
+    /** Whether a global name is from JavaScript itself. */
+    private boolean isBuiltIn(String name) {
+        // Those of JavaScript aren't enumerable, unlike the variables of scripts.
+        return ScriptableObject.getTopLevelScope(this.scope) instanceof ScriptableObject global &&
+            global.has(name, global) && (global.getAttributes(name) & ScriptableObject.DONTENUM) != 0;
     }
 
     /** An object with the members of what is known. If only the type is known, there is no instance behind it. */
@@ -367,6 +441,11 @@ public final class ScopeInspector {
             return getter != null && !Undefined.isUndefined(getter);
         }
         return false;
+    }
+
+    private static boolean hasSetter(Scriptable owner, String name) {
+        return owner instanceof ScriptableObject object &&
+            object.getGetterOrSetter(name, 0, object, true) instanceof Callable;
     }
 
     private @Nullable Known resolve(AstNode node) {
@@ -593,22 +672,23 @@ public final class ScopeInspector {
                 return describeFunction(method, member.name, CodeColors.FUNCTION);
             }
             Known property = this.resolveProperty(Known.ofType(type), member.name);
-            if (property == null || property.type == null) {
-                return Description.NONE;
+            if (property != null && property.type != null) {
+                writeType(detail, TypeLabel.of(property.type));
             }
-            writeType(detail, TypeLabel.of(property.type));
-            return new Description(0, detail.build());
+            return new Description(colorOfMember(owner, member.name), detail.build());
         }
 
+        boolean isGlobal = owner == ScriptableObject.getTopLevelScope(this.scope);
+        int memberColor = isGlobal || owner == this.scope ? 0 : colorOfMember(owner, member.name);
         Object value = this.read(owner, member.name);
         if (value == Scriptable.NOT_FOUND || member.isExample && !(value instanceof Function)) {
-            return Description.NONE;
+            return new Description(memberColor, detail.build());
         }
-        // As in the text that is typed. Only types have another color here, see describeFunction.
-        boolean isGlobal = owner == ScriptableObject.getTopLevelScope(this.scope);
-        boolean isFromGame = isGlobal && value instanceof NativeJavaObject;
+        // As in the text that is typed.
+        int color = this.colorOf(member.name, value, isGlobal);
+        color = color == 0 ? memberColor : color;
         if (value instanceof Function) {
-            return describeFunction(value, member.name, isFromGame ? CodeColors.GAME : CodeColors.FUNCTION);
+            return describeFunction(value, member.name, color);
         }
         if (value instanceof Wrapper wrapper && wrapper.unwrap() instanceof ScopePersistent) {
             new ContentsWriter(this, detail, true).write(value, 0); // Vectors are short enough to show their fields.
@@ -616,10 +696,10 @@ public final class ScopeInspector {
         else {
             ContentsWriter.writeValue(detail, value);
         }
-        return new Description(isFromGame ? CodeColors.GAME : 0, detail.build());
+        return new Description(color, detail.build());
     }
 
-    /** @param color of the name, unless it is that of a type */
+    /** @param color of the name */
     private static Description describeFunction(Object function, String name, int color) {
         TypeLabel type = findConstructedType(function, name);
         boolean isTypeName = type.name().equals(name); // Then it is already in the list.
@@ -633,7 +713,7 @@ public final class ScopeInspector {
             signature.write(out);
             overloads.add(out.build());
         }
-        return new Description(isTypeName ? type.color() : color, detail.build(), overloads);
+        return new Description(color, detail.build(), overloads);
     }
 
     /**
@@ -645,7 +725,7 @@ public final class ScopeInspector {
     public TextLayout describeResult(@Nullable Object value) {
         var out = newLayout();
         if (value instanceof BaseFunction) {
-            CodeHighlighter.highlight(CodeTree.parse(Context.toString(value).trim()), this::isFromGame, out);
+            CodeHighlighter.highlight(CodeTree.parse(Context.toString(value).trim()), this::colorOf, out);
         }
         else if ((value instanceof Wrapper wrapper ? wrapper.unwrap() : value) instanceof CharSequence string) {
             // As it is, so that lines stay lines.

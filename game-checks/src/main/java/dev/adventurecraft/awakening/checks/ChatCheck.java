@@ -25,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.lwjgl.input.Keyboard;
 
@@ -32,6 +33,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
 import java.util.stream.IntStream;
@@ -97,6 +99,10 @@ public final class ChatCheck {
 
     private static Object get(Class<?> c, Object o, String name) {
         try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); }
+        catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+    }
+    private static void set(Class<?> c, Object o, String name, Object value) {
+        try { var f = c.getDeclaredField(name); f.setAccessible(true); f.set(o, value); }
         catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
     }
     private static Object call(Class<?> c, Object o, String name, Class<?>[] types, Object... args) {
@@ -273,6 +279,7 @@ public final class ChatCheck {
         once(() -> expect(opens ? mc.screen instanceof AC_ChatScreen && box().isEmpty() : mc.screen == null, what + (opens ? " opens chat" : " does nothing"), mc.screen));
     }
 
+    @SuppressWarnings("unchecked")
     private static void addSteps() {
         newSave(SAVE);
         send("/eval 1 + 2"); message("/eval", "(JS) 3");
@@ -338,7 +345,7 @@ public final class ChatCheck {
         more(","); settle(); once(() -> expect(hint() != null, "the next argument shows it again", hint()));
         put("/eval 'a'.at("); once(() -> expect("String.at(a0)".equals(hint()), "hint of a built-in", hint())); shot("built-in hint");
         pick("/eval `a`.len", "length"); shot("template string");
-        put("a"); more("`"); boxIs("a", "no backtick in a message");
+        put("a`b`"); boxIs("a`b`", "backticks in a message");
         // The result while typing.
         result("/eval 2 * 2", "4"); shot("result");
         result("/eval 'a'.at(1)", null); result("/eval mine.deep = 5", null); result("2 * 2", null);
@@ -349,6 +356,7 @@ public final class ChatCheck {
         once(() -> select(20, 20)); shownMistake("the cursor in the regexp", "Invalid quantifier *"); drawn(); shot("mistake at the cursor");
         put("/eval {a: 1, b: mine}."); once(() -> expect(picked().equals("a"), "an object at the start has members", picked()));
         mistake("/eval {a: 1, b: 2 3}", "missing } after property list");
+        put("/eval {a: Math.PI, b: world.spawnEntity, c: new Vec3(1), d: player.position.x, e: nope.x}"); shot("colors of names");
         put("/eval mine.de"); tap(Keyboard.KEY_TAB); once(() -> expect("1".equals(shownResult()), "Tab updates the result", box()));
         put("/eval [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].join(' and so on and on and on ')"); shot("long result");
         put("/eval world.getBlockID(1, 2, 3) + mine.deep"); once(() -> select(6, 20)); drawn(); shot("selection");
@@ -389,6 +397,40 @@ public final class ChatCheck {
             expect(bounds.top() >= 0 && mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 2) && (Integer) get(popup().getClass(), popup(), "scroll") == 0, "the wheel over the panel leaves the list", bounds);
         }); drawn(); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") == 2, "the wheel scrolls the panel", get(popup().getClass(), popup(), "panelScroll")));
         once(() -> { Object panel = get(popup().getClass(), popup(), "panel"); var bounds = (IntRect) get(panel.getClass(), panel, "bounds"); mouse("scroll", new IntPoint(bounds.x + 5, bounds.y + 5), 1000); }); drawn(); shot("end of many overloads"); once(() -> expect((Integer) get(popup().getClass(), popup(), "panelScroll") < 40, "not past the end", get(popup().getClass(), popup(), "panelScroll")));
+        for (String line : List.of("/health 20", "/fly true", "/undostack clear", "/help eval", "/data get entity @s Pos[1]", "/health many", "/nope 1", "/")) {
+            put(line); shot("colors of " + line); once(() -> {
+                String seen = ((TextLayout) call(CS, suggestions(), "highlight", new Class<?>[] {String.class}, line)).text();
+                expect(seen.equals(line), "\"" + line + "\" has all of its text", seen);
+            });
+        }
+        put("/undostack "); once(() -> { // The rows are only described when they are drawn.
+            popup().open((List<? extends Suggestion>) get(popup().getClass(), popup(), "items"), (Function<? super Suggestion, SuggestionPopup.Row>) get(popup().getClass(), popup(), "describer"));
+            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("/");
+        }); drawn(); once(() -> expect(listed() > 0, "the old list is drawn for a shorter text", listed()));
+        put("/say a§cred§rb"); once(() -> expect(colors("/say a§cred§rb") == 3, "codes in commands have their color", colors("/say a§cred§rb"))); shot("codes in a command");
+        for (String line : List.of("a", "/say a", "/eval 'a")) {
+            pick(line + "§", "§0"); once(() -> expect(listed() == 17, "all codes are listed", listed())); shot("list of codes");
+            tap(Keyboard.KEY_TAB); boxIs(line + "§0", "Tab types the code"); tap(Keyboard.KEY_TAB); boxIs(line + "§1", "Tab takes the next code");
+            more("b"); settle(); once(() -> expect(listed() == 0, "the list closes after the code", listed()));
+        }
+        put("/eval world.rayTraceBlocks('§"); once(() -> expect(hint() != null && picked().equals("§0"), "the hint stays with the codes", hint()));
+        // As on a server, which disconnects players who send a §.
+        put("a"); once(() -> {
+            var local = mc.player; var sent = new String[1];
+            var remote = new MultiplayerLocalPlayer(mc, mc.level, mc.user, null) { public @Override void chat(String text) { sent[0] = text; } };
+            set(CS, suggestions(), "player", remote);
+            key('§', Keyboard.KEY_NONE); key('`', Keyboard.KEY_NONE); expect(box().equals("a"), "no § or backtick in a message to a server", box());
+            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§cb");
+            mc.player = remote;
+            try {
+                call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
+                expect("acb".equals(sent[0]), "a pasted § isn't sent to a server", sent[0]);
+                sent[0] = null; ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("§");
+                call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
+                expect(sent[0] == null, "a message of only § isn't sent to a server", sent[0]);
+            }
+            finally { mc.player = local; set(CS, suggestions(), "player", local); }
+        });
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });

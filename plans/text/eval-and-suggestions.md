@@ -37,8 +37,8 @@ Code, for a line in the chat box:
   nothing and show old colors. The thread isn't a must (2026-12-30), but removing it (-106 lines) was ruled out. Rhino has
   no async of its own to replace it: 1.9.1 lacks `async` and `await`, and callbacks of promises run on the thread of the
   `Context`.
-- **The backtick can only be typed in the code of `/eval`** (2026-12-31), as vanilla's `font.txt` lacks it, so a server may
-  refuse messages with it. Servers have no `/eval`. Pasting isn't checked, for any char.
+- **The backtick can be typed anywhere, except on servers** (User, 2027-01-01), as vanilla's `font.txt` lacks it. Servers have no
+  `/eval` that needs it. Pasting isn't checked for it.
 - **"(+1)"** for more overloads, without the word.
 - **Colors of types,** in [TypeLabel](../../src/main/java/dev/adventurecraft/awakening/js/TypeLabel.java): classes
   #78DC64, interfaces #E4E158, closures #C396FF, primitives of Java and JavaScript #60D0C0, and `void` like `undefined`.
@@ -97,9 +97,9 @@ Made like Monaco, the editor of VS Code (User, 2026-12-31), read in the source o
   `replace` and the `slice` of arrays, which look up functions that a script can replace. Computing those three in Java
   would bring them back.
 - **Sound:** 212,764 generated expressions had no wrong result.
-- **Ruled out by the User:** letting Rhino run the typed expression instead of `SafeEvaluator`, about -40 lines. It would
-  allow some syntax only, `Debugger.getFrame` would refuse frames of scripts, and a mixin into eight function classes
-  other calls. It shows results for 111,052 instead of 69,700 of those expressions, 14 of them wrong (identity hashes).
+- **Ruled out by the User, but open again** (2027-01-01): letting Rhino run the typed expression instead of
+  `SafeEvaluator`, about -40 lines. It would allow some syntax only, `Debugger.getFrame` would refuse frames of scripts, and
+  a mixin into eight function classes other calls. It shows results for 111,052 instead of 69,700 of those expressions, 14 of them wrong (identity hashes).
   But what the guard forgets runs, instead of showing nothing, and the hook is on every call of every script (not timed).
 
 ## Reading the line
@@ -162,19 +162,53 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 - **Kept, though nothing uses them now** (User): null style values and `NumberNode.ofUnbox`.
 - **`AC_EditBox.render`** must set the color and shadow again before the caret, as `drawText` leaves those of the last span.
 
-## Next: colors for more of the line
+## Colors
 
-- **Color names by what they stand for** (User, 2026-12-31), not only by syntax. In `{a:Math.PI,b:1}` the `1` is orange, but
-  the keys, `Math` and `PI` have no color.
-  - `CodeHighlighter` colors keywords, literals, comments and called functions by syntax. The only thing it asks about a
-    name is whether it is from the game (`isFromGame`). `ScopeInspector` can already tell more, as it does for the list:
-    game object, class, function, property, or unknown.
-  - Small first step: keys and built-ins.
-  - Ideas, not decided: replace that yes/no question by one for the kind of a name, also for members (`Math.PI`); keys in
-    `CodeColors.PROPERTY`, as in results; built-ins such as `Math` in the yellow of the game or a color of their own.
-  - It runs on the main thread for each typed letter, so measure it with members looked up.
-- **Colors for commands** (proposed, a PR of its own): `/eval` itself and commands such as `/health 20` are white.
-  Brigadier's parse result has the range of each argument, and `ChatSuggestions.findCode` already parses the command.
+- **Names are colored by what they stand for** (User, 2026-12-31), not only by syntax.
+  - **Keys of objects** have `CodeColors.PROPERTY`, as in results. An object at the start of the line is parsed as one, as
+    `/eval` reads it, or its keys would be labels of a block to Rhino. A block that is finished stays a block, and `{a = 1` is
+    never an object, as Rhino has no node for it. If the line isn't finished, or wrong as both,
+    `CodeTree` takes the one whose first mistake comes later. So `{a: 1, b: 2) }` is marked at the `)`, not at a `:`.
+  - **`ScopeInspector.colorOf`** looks up all other names, also members, with what the list uses. So types have the colors
+    of `TypeLabel` in both, and `Vec3` is green in the text now, not yellow. It runs no more than the list and the live
+    result do: getters of the script API, but no functions or getters of scripts.
+  - **Plain on purpose:** unknown names, so that they don't look like mistakes, and variables of scripts. A name that isn't
+    known but is called still has the color of functions, by syntax.
+  - **Built-in names have the color of their value** (User): `NaN` that of numbers, `undefined` that of keywords. Those that
+    aren't constructors, such as `Math` and `JSON`, have the yellow of interfaces, as in some IDEs. Ruled out: the yellow of
+    the game's objects, as it stands for what the game gives to scripts.
+  - **Members by how they are stored** (User): those with a getter or setter have the blue of functions, also when only a
+    script could tell their value. Constants, such as `Math.PI`, are pink, #FFB8CA from the User's editor. So nearly all
+    properties of the script API are blue, and fields and keys have `CodeColors.PROPERTY`.
+  - **The game's objects are a light yellow** (User), to tell them from the yellow of interfaces.
+  - **Strings are orange, properties a pale aqua** (User). #55FFFF was too vibrant, #C4ECF6 too white. Numbers had the
+    orange before and are pale green now, a first pick. The text of NBT uses the same constants (User), and only its suffixes stay red.
+  - **`Math` and the like show `{43 members}`** in the list (User), as `{Math}` only repeated the name. Other objects show
+    their type without braces, like those of Java: `Map` for a `new Map()`.
+  - **Local names of functions** are known from the tree: a parameter `world` isn't the `world` of the game. This also
+    fixed the list, which had the members of the wrong one.
+  - **Cost** per typed letter, parsing included, measured with a stand-in for the script API
+    (2027-01-01): 2.5 µs instead of 1.7 without looking up names for a line of 59 chars with 2 members, 2.9 instead of 1.4
+    for one of mostly members, and 3.0 instead of 2.2 for an object. Each member is worked out from the start of its chain
+    again, so long chains cost the most.
+  - The names in the list have the same colors as in the text (User), also commands and their arguments.
+- **Commands are colored by their parts:** `ChatSuggestions.writeCommand` goes over the nodes of Brigadier's parse result,
+  the same one that tells where code starts.
+  - The words of a command, such as `/undostack clear`, have `CodeColors.COMMAND`, the blue of functions, as both are
+    called. The slash belongs to the first one.
+  - Arguments have the color of their value, as in code: numbers green, `true` purple, text orange. Others, such as the
+    path of `/data`, look like properties. Not taken: a color for each position, as in vanilla, since a color would
+    then mean something else than in `/eval`. All are first picks, not decided by the User.
+  - What Brigadier can't read stays plain, such as the `many` in `/health many`. Vanilla makes it red.
+- **`§` codes** have their color in messages and commands, and are suggested after a `§` (User, 2027-01-01), also in code. The list has
+  the 16 colors and `§r`. Bold and the like are left out, as text can't set them: any other code means white. In code, they
+  only get their color once it runs.
+  - **Not on servers** (User, 2027-01-01): vanilla disconnects players who send a char that `font.txt` lacks ("Illegal characters
+    in chat"). There a `§` can't be typed in chat, and is dropped from pasted or recalled text when it is sent.
+    For the same reason, the box stops at 100 chars there, as vanilla's does.
+  - **To do: tell vanilla servers and servers with AdventureCraft apart** (User, 2027-01-01). These limits are for vanilla servers,
+    which matter little; one with the mod could take all chars and longer messages. `ChatSuggestions.isOnVanillaServer` is the
+    place for it, and counts every server as vanilla for now.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.
@@ -183,9 +217,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 
 - **Copy a result as JSON with a click** (User, 2026-12-31): see [chat-snbt-copy.md](chat-snbt-copy.md).
 - **One walk over the tree** for `SafeEvaluator.valueOf` and `ScopeInspector.resolveType`, which know the same nodes.
-  `resolve` evaluates the inner ones again at each level. Offered to the User, not answered.
-- **Suffixes for the items of byte and long arrays** in chat, `[L; 1L, 2L]`, as vanilla has? Two lines, only looks. Not
-  answered.
+  `resolve` evaluates the inner ones again at each level. The User wants to try Rhino instead of
+  `SafeEvaluator` after 0.7.0 (2027-01-01), which would leave nothing to merge.
 - Reuse one `LayoutFormatter` for the line in the box: building its `TextLayout` is about 1.5 kB per typed letter.
 - Add `ConditionalExpression` to `MixinChainNode`.
 - After a mistake, the rest of the statement has few colors, such as the 2 in `1 # 2`, as Rhino skips it.
@@ -194,5 +227,6 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 - `§0` is black on black in text boxes.
 - Template strings have no live result, as `SafeEvaluator` doesn't know them.
 
-**Left on purpose:** a getter in place of the global `Array` runs for `[1, 2]`, as only odd maps get there. Rhino prints
+**Left on purpose:** no suffixes for the items of byte and long arrays, `[L; 1L, 2L]` (User, 2027-01-01).
+A getter in place of the global `Array` runs for `[1, 2]`, as only odd maps get there. Rhino prints
 traces to stderr for some nonsense (`Kit.codeBug`). `resolveCall` doesn't assume the first overload (User, 2026-12-31).
