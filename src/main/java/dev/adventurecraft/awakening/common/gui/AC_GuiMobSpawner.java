@@ -1,29 +1,20 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
-import dev.adventurecraft.awakening.common.AC_JScriptHandler;
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.common.GuiSlider2;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.item.AC_Items;
-import dev.adventurecraft.awakening.layout.IntBorder;
-import dev.adventurecraft.awakening.layout.IntPoint;
-import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.Item;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
-public class AC_GuiMobSpawner extends Screen {
+public class AC_GuiMobSpawner extends FilePickerScreen {
 
     private AC_TileEntityMobSpawner mobSpawner;
     private static ArrayList<String> entityTypes = new ArrayList<>();
@@ -35,24 +26,8 @@ public class AC_GuiMobSpawner extends Screen {
     Button setOnUpdate;
     int selectedID;
 
-    FilePickerWidget scriptWidget;
-
     public AC_GuiMobSpawner(AC_TileEntityMobSpawner entity) {
         this.mobSpawner = entity;
-
-        // create dummy picker to avoid null-checks
-        this.scriptWidget = this.createScriptWidget(IntRect.zero);
-    }
-
-    private FilePickerWidget createScriptWidget(IntRect rect) {
-        return new FilePickerWidget(
-            this,
-            rect,
-            16,
-            path -> path.getFileName().toString(),
-            this::getScriptFile,
-            this::updateScriptFile
-        );
     }
 
     private static String getDropItemMsg(int itemId) {
@@ -98,6 +73,7 @@ public class AC_GuiMobSpawner extends Screen {
 
     @Override
     public void init() {
+        super.init();
         var buttons = (List<Button>) this.buttons;
         buttons.clear();
 
@@ -200,21 +176,14 @@ public class AC_GuiMobSpawner extends Screen {
             buttons.add(new Button(64, this.width / 2 - 1, 104, subWidth, 20, "Reload Scripts"));
             buttons.add(new Button(65, 4, 124, (this.width - 12) / 3, 18, "None"));
 
-            int scriptY = 124;
-            int scriptHeight = this.height - scriptY;
             // TODO: do not recreate widget
-            this.scriptWidget = this.createScriptWidget(
-                new IntRect(this.width / 2, scriptY, this.width / 2, scriptHeight)
-            );
-            this.scriptWidget.setLayoutBorder(new IntBorder(0, 0, 20, 0));
-
-            this.reloadScriptList(((ExWorld) this.minecraft.level).getScriptHandler());
+            this.addScriptPicker(this.width / 2, 124, this::getScriptFile, this::updateScriptFile);
         }
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.scriptWidget.buttonClicked(button)) {
+        if (this.clickPickerButton(button)) {
             return;
         }
 
@@ -276,9 +245,7 @@ public class AC_GuiMobSpawner extends Screen {
         }
         else if (button.id == 64) {
             if (this.displayScreen == 3) {
-                var scriptHandler = ((ExWorld) this.mobSpawner.level).getScriptHandler();
-                scriptHandler.loadScripts();
-                this.reloadScriptList(scriptHandler);
+                this.reloadScripts();
                 this.resetNames();
             }
         }
@@ -309,31 +276,6 @@ public class AC_GuiMobSpawner extends Screen {
     }
 
     @Override
-    public void mouseEvent() {
-        super.mouseEvent();
-
-        if (this.displayScreen == 3) {
-            this.scriptWidget.onMouseEvent();
-        }
-    }
-
-    protected @Override void keyPressed(char codepoint, int key) {
-        super.keyPressed(codepoint, key);
-
-        this.scriptWidget.charTyped(codepoint, key);
-    }
-
-    protected @Override void mouseClicked(int mouseX, int mouseY, int button) {
-        super.mouseClicked(mouseX, mouseY, button);
-
-        this.scriptWidget.clicked(new IntPoint(mouseX, mouseY), button);
-    }
-
-    public @Override void tick() {
-        this.scriptWidget.tick();
-    }
-
-    @Override
     public void render(int mouseX, int mouseY, float tickTime) {
         this.fill(0, 0, this.width, this.height, Integer.MIN_VALUE);
         int color = 14737632;
@@ -353,10 +295,6 @@ public class AC_GuiMobSpawner extends Screen {
         this.mobSpawner.respawnDelay = (int) (this.respawnSlider.sliderValue * 12000.0F + 0.5F);
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
 
-        if (this.displayScreen == 3) {
-            this.scriptWidget.render(new IntPoint(mouseX, mouseY), tickTime);
-        }
-
         super.render(mouseX, mouseY, tickTime);
     }
 
@@ -374,16 +312,6 @@ public class AC_GuiMobSpawner extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    private void reloadScriptList(AC_JScriptHandler scriptHandler) {
-        List<FilePickerWidget.Entry> list = this.scriptWidget.getStorageList();
-        list.clear();
-
-        Path[] files = scriptHandler.getFiles();
-        Arrays.stream(files).map(FilePickerWidget.Entry::new).collect(Collectors.toCollection(() -> list));
-
-        this.scriptWidget.refresh();
     }
 
     private void resetNames() {

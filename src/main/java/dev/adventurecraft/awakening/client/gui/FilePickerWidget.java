@@ -181,6 +181,21 @@ public class FilePickerWidget extends ScrollableWidget {
         return super.buttonClicked(button);
     }
 
+    public boolean isSearching() {
+        return this.searchPatternBox.isActive();
+    }
+
+    /** Shows these files instead, sorted by name. */
+    public void setFiles(List<Path> files) {
+        this.storageList.clear();
+        files.stream()
+            .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
+            .map(Entry::new)
+            .forEach(this.storageList::add);
+
+        this.refresh();
+    }
+
     public void refresh() {
         for (Entry entry : this.displayList) {
             entry.setDisplayName(null);

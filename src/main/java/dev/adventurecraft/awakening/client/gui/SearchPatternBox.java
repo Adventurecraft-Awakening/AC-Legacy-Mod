@@ -190,6 +190,10 @@ public class SearchPatternBox {
         font.drawString(text, x, y, 0x8f, true);
     }
 
+    public boolean isActive() {
+        return this.textBox.isActive();
+    }
+
     public IntRect getBoxRect() {
         return this.textBox.getRect();
     }

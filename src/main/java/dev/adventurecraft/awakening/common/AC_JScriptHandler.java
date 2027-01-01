@@ -8,6 +8,7 @@ import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.util.ExProgressListener;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.js.EcmaErrorNode;
+import dev.adventurecraft.awakening.util.FileUtil;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ProgressListener;
@@ -17,14 +18,11 @@ import org.mozilla.javascript.*;
 
 import java.io.File;
 import java.io.FileReader;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
-import java.util.stream.Stream;
 
 public class AC_JScriptHandler {
 
@@ -40,20 +38,12 @@ public class AC_JScriptHandler {
         this.scriptList = new ArrayList<>();
     }
 
-    public Path[] getFiles() {
-        if (this.scriptDir.exists()) {
-            try (Stream<Path> stream = Files.walk(this.scriptDir.toPath(), 1)) {
-                return stream.filter(Files::isRegularFile).toArray(Path[]::new);
-            }
-            catch (IOException ex) {
-                ACMod.LOGGER.warn("Failed to load scripts.", ex);
-            }
-        }
-        return new Path[] {};
+    public List<Path> getFiles() {
+        return FileUtil.listFiles(this.scriptDir);
     }
 
     public String[] getFileNames() {
-        return Arrays.stream(this.getFiles()).map(path -> path.getFileName().toString()).toArray(String[]::new);
+        return this.getFiles().stream().map(path -> path.getFileName().toString()).toArray(String[]::new);
     }
 
     public void loadScripts(ProgressListener progressListener) {
@@ -65,8 +55,8 @@ public class AC_JScriptHandler {
             progressListener.progressStart("Loading scripts");
         }
 
-        Path[] filePaths = this.getFiles();
-        if (filePaths.length == 0) {
+        List<Path> filePaths = this.getFiles();
+        if (filePaths.isEmpty()) {
             return;
         }
 
