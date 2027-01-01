@@ -38,5 +38,8 @@ public interface ExTextureManager {
 
     void replaceTexture(String keyName, String replacementName);
 
+    /** How much of the tiles for 3D grass is always empty at the top, from 0 to 1. */
+    float getGrassTop();
+
     void revertTextures();
 }
