@@ -21,6 +21,9 @@ public final class OggUtil {
     /** Reads how long an Ogg Vorbis file plays from its first and last page, or returns null for other files. */
     public static @Nullable Duration readLength(Path path) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            if (file.length() == 0) {
+                return null; // JOrbis makes no buffer for 0 bytes.
+            }
             var page = new Page();
             if (readPages(file, 0, 4096).pageout(page) != 1) {
                 return null;
