@@ -29,7 +29,7 @@ public final class ModelMesh {
                     data.putFloat((float) vertex.pos.y * scale);
                     data.putFloat((float) vertex.pos.z * scale);
                     data.putFloat(vertex.u).putFloat(vertex.v);
-                    data.putInt(0); // The color isn't used.
+                    data.putInt(0xFFFFFFFF); // White. draw uses the current color instead.
                     data.putInt(packedNormal);
                 }
             }
