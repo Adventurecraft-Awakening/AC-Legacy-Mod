@@ -186,7 +186,8 @@ public abstract class MixinGameRenderer implements ExGameRenderer {
         )
     )
     private float reducePerspectiveFarPlane(float value) {
-        return 1.8F;
+        // At least 160 blocks for the sky: the sun is 100 away, and the glow around a low one reaches up to 127.
+        return Math.max(1.8F, 160.0F / this.renderDistance);
     }
 
     @Inject(
