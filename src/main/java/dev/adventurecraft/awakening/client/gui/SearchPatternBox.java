@@ -5,11 +5,14 @@ import dev.adventurecraft.awakening.extension.client.gui.components.ExButton;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.locale.I18n;
 
 import javax.annotation.Nullable;
@@ -205,7 +208,15 @@ public class SearchPatternBox {
         int textWidth = font.measureText(text, 0).width();
         int x = rect.x + rect.w - textWidth - 4;
         int y = rect.y + rect.h + 4;
-        font.drawString(text, x, y, 0x8f, true);
+
+        // Over the header of the columns.
+        var ts = Tesselator.instance;
+        var back = IntRect.fromEdges(x - 4, y - 2, rect.right(), y + 10);
+        DrawUtil.beginFill(ts);
+        DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
+        DrawUtil.endFill(ts);
+
+        font.drawString(text, x, y, CodeColors.ERROR, true);
     }
 
     public boolean isActive() {
