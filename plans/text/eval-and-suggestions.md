@@ -37,8 +37,8 @@ Code, for a line in the chat box:
   nothing and show old colors. The thread isn't a must (2026-12-30), but removing it (-106 lines) was ruled out. Rhino has
   no async of its own to replace it: 1.9.1 lacks `async` and `await`, and callbacks of promises run on the thread of the
   `Context`.
-- **The backtick can only be typed in the code of `/eval`** (2026-12-31), as vanilla's `font.txt` lacks it, so a server may
-  refuse messages with it. Servers have no `/eval`. Pasting isn't checked, for any char.
+- **The backtick can be typed anywhere, except on servers** (User, 2027-01-01), as vanilla's `font.txt` lacks it. Servers have no
+  `/eval` that needs it. Pasting isn't checked for it.
 - **"(+1)"** for more overloads, without the word.
 - **Colors of types,** in [TypeLabel](../../src/main/java/dev/adventurecraft/awakening/js/TypeLabel.java): classes
   #78DC64, interfaces #E4E158, closures #C396FF, primitives of Java and JavaScript #60D0C0, and `void` like `undefined`.
@@ -206,6 +206,9 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
   - **Not on servers** (User, 2027-01-01): vanilla disconnects players who send a char that `font.txt` lacks ("Illegal characters
     in chat"). There a `§` can't be typed in chat, and is dropped from pasted or recalled text when it is sent.
     For the same reason, the box stops at 100 chars there, as vanilla's does.
+  - **To do: tell vanilla servers and servers with AdventureCraft apart** (User, 2027-01-01). These limits are for vanilla servers,
+    which matter little; one with the mod could take all chars and longer messages. `ChatSuggestions.isOnVanillaServer` is the
+    place for it, and counts every server as vanilla for now.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.

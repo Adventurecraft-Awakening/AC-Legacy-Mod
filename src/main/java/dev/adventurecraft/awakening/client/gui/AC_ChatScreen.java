@@ -112,18 +112,17 @@ public class AC_ChatScreen extends Screen {
         if (this.messageBox == null) {
             this.messageBox = new AC_EditBox(rect, "") {
                 protected @Override boolean isAllowed(char ch) {
-                    if (ch == ChatFormat.CODE_PREFIX) {
-                        return AC_ChatScreen.this.suggestions.allowsCodes();
+                    if (ch == ChatFormat.CODE_PREFIX || ch == '`') {
+                        return !AC_ChatScreen.this.suggestions.isOnVanillaServer();
                     }
-                    // Vanilla's font.txt lacks the backtick, so a server may refuse messages with it. Code stays here.
-                    return super.isAllowed(ch) || ch == '`' && AC_ChatScreen.this.suggestions.isInCode();
+                    return super.isAllowed(ch);
                 }
             };
-            if (this.player instanceof MultiplayerLocalPlayer) {
-                this.messageBox.setMaxLength(SERVER_MAX_LENGTH);
-            }
             this.messageBox.setActive(true);
             this.suggestions = new ChatSuggestions(this.player, this.messageBox);
+            if (this.suggestions.isOnVanillaServer()) {
+                this.messageBox.setMaxLength(SERVER_MAX_LENGTH);
+            }
 
             this.messageBox.setBoxBackColor(Rgba.withAlpha(this.messageBox.getBoxBackColor(), 100));
             this.messageBox.setBoxBorderColor(Rgba.withAlpha(this.messageBox.getBoxBorderColor(), 100));
@@ -157,7 +156,7 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (!this.minecraft.isCommand(text)) {
-            if (!this.suggestions.allowsCodes()) {
+            if (this.suggestions.isOnVanillaServer()) {
                 // Pasted, or from the history.
                 text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "");
             }

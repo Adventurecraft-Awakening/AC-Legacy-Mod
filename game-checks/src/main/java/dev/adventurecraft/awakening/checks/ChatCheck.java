@@ -345,7 +345,7 @@ public final class ChatCheck {
         more(","); settle(); once(() -> expect(hint() != null, "the next argument shows it again", hint()));
         put("/eval 'a'.at("); once(() -> expect("String.at(a0)".equals(hint()), "hint of a built-in", hint())); shot("built-in hint");
         pick("/eval `a`.len", "length"); shot("template string");
-        put("a"); more("`"); boxIs("a", "no backtick in a message");
+        put("a`b`"); boxIs("a`b`", "backticks in a message");
         // The result while typing.
         result("/eval 2 * 2", "4"); shot("result");
         result("/eval 'a'.at(1)", null); result("/eval mine.deep = 5", null); result("2 * 2", null);
@@ -419,7 +419,7 @@ public final class ChatCheck {
             var local = mc.player; var sent = new String[1];
             var remote = new MultiplayerLocalPlayer(mc, mc.level, mc.user, null) { public @Override void chat(String text) { sent[0] = text; } };
             set(CS, suggestions(), "player", remote);
-            key('§', Keyboard.KEY_NONE); expect(box().equals("a"), "no § in a message to a server", box());
+            key('§', Keyboard.KEY_NONE); key('`', Keyboard.KEY_NONE); expect(box().equals("a"), "no § or backtick in a message to a server", box());
             ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§cb");
             mc.player = remote;
             try { call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]); }

@@ -166,15 +166,13 @@ final class ChatSuggestions {
         return isCode ? ServerCommandSource.COMMAND_PROMPT.length() + end.startPos : -1;
     }
 
-    /** Whether what is typed next is code. */
-    boolean isInCode() {
-        int start = this.findCode(this.box.getValue());
-        return start >= 0 && this.box.getSelectionOrFull().absStart() >= start;
-    }
-
-    /** Whether text can have {@code §} codes. Vanilla's font.txt lacks the {@code §}, so servers disconnect who sends one. */
-    boolean allowsCodes() {
-        return !(this.player instanceof MultiplayerLocalPlayer);
+    /**
+     * Whether messages go to a vanilla server. It disconnects players who send a char that vanilla's font.txt lacks,
+     * such as {@code §} and the backtick, or more than 100 chars.
+     */
+    boolean isOnVanillaServer() {
+        // TODO: tell servers with AdventureCraft apart, which don't need these limits.
+        return this.player instanceof MultiplayerLocalPlayer;
     }
 
     private ScopeInspector createInspector() {
@@ -293,7 +291,8 @@ final class ChatSuggestions {
         else {
             answer = CompletableFuture.completedFuture(null);
         }
-        if (mode != Mode.HINT_ONLY && cursor > 0 && text.charAt(cursor - 1) == ChatFormat.CODE_PREFIX && this.allowsCodes()) {
+        if (mode != Mode.HINT_ONLY && cursor > 0 && text.charAt(cursor - 1) == ChatFormat.CODE_PREFIX &&
+            !this.isOnVanillaServer()) {
             answer = answer.thenApply(other -> suggestCodes(cursor - 1, other));
         }
 
