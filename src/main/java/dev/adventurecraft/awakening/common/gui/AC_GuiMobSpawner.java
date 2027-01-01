@@ -86,9 +86,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         buttons.add(new Button(59, 4 + 2 * (4 + width), 0, width, 18, "Select Triggers"));
         buttons.add(new Button(60, 4 + 3 * (4 + width), 0, width, 18, "Select Scripts"));
 
-        // Pickers take the right half, while the other pages need their height.
-        boolean isStacked = this.displayScreen == 0 || this.displayScreen == 3;
-        int rightX = isStacked ? 4 : this.width / 2;
         int buttonWidth = Math.min(this.width / 2 - 8, 200);
 
         this.spawnCountSlider = new GuiSlider2(
@@ -104,8 +101,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
 
         this.respawnSlider = new GuiSlider2(
             51,
-            rightX,
-            isStacked ? 84 : 62,
+            4,
+            84,
             10,
             "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay)),
             (float) this.mobSpawner.respawnDelay / 12000.0F
@@ -113,13 +110,12 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.respawnSlider.width = buttonWidth;
         buttons.add(this.respawnSlider);
 
-        int typeY = isStacked ? 106 : 22;
-        buttons.add(new Button(53, rightX, typeY, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
+        buttons.add(new Button(53, 4, 106, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
 
         var button55 = new Button(
             55,
-            rightX,
-            isStacked ? 126 : 42,
+            4,
+            126,
             buttonWidth,
             18,
             formatSpawnVec(this.mobSpawner.minSpawnVec, this.mobSpawner.maxSpawnVec)
@@ -136,15 +132,12 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             this.addNamePicker(20, names, () -> this.mobSpawner.entityID, name -> this.mobSpawner.entityID = name);
         }
         else if (this.displayScreen == 1) {
-            buttons.add(new Button(52, 4, 84, 200, 18, getDropItemMsg(this.mobSpawner.dropItem)));
+            buttons.add(new Button(52, this.width / 2, 22, buttonWidth, 18, getDropItemMsg(this.mobSpawner.dropItem)));
         }
         else if (this.displayScreen == 2) {
             for (int triggerId = 0; triggerId < 8; ++triggerId) {
                 String msg = getTriggerButtonMsg(triggerId, this.mobSpawner.isTriggerSet(triggerId));
-                var button70 = triggerId < 4
-                    ? new Button(70 + triggerId, 4, 84 + triggerId * 19, 200, 18, msg)
-                    : new Button(70 + triggerId, this.width / 2, 84 + (triggerId - 4) * 19, 200, 18, msg);
-                buttons.add(button70);
+                buttons.add(new Button(70 + triggerId, this.width / 2, 22 + triggerId * 20, buttonWidth, 18, msg));
             }
         }
         else if (this.displayScreen == 3) {
@@ -269,9 +262,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         // Below the buttons on the left, or next to the text at the top if there is no space.
         int y = switch (this.displayScreen) {
             case 0 -> 170;
-            case 1 -> 106;
-            case 2 -> 162;
-            default -> 216;
+            case 3 -> 216;
+            default -> 148;
         };
         int width = Math.min(this.width / 2 - 8, 200);
         var box = new IntRect(4, y, width, this.height - y - 4);
