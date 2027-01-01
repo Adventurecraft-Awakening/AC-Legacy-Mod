@@ -41,6 +41,7 @@ public class AC_GuiMobSpawner extends ListScreen {
     Button setOnDetrigger;
     Button setOnUpdate;
     int selectedID;
+    private ScriptPicker scriptPicker;
 
     public AC_GuiMobSpawner(AC_TileEntityMobSpawner entity) {
         this.mobSpawner = entity;
@@ -145,15 +146,12 @@ public class AC_GuiMobSpawner extends ListScreen {
                 names.add(desc + " (Scripted)");
             }
             var list = new ListWidget<MobItem>(this, this.getRightHalf(20), 16, List.of()) {
-                protected @Override List<String> getPickedKeys() {
-                    return List.of(mobSpawner.entityID);
-                }
-
-                protected @Override void setPickedKeys(List<String> keys) {
-                    mobSpawner.entityID = getSingleKey(keys);
+                protected @Override void onPicked() {
+                    mobSpawner.entityID = this.getPickedKey();
                 }
             };
             list.setItems(names.stream().map(MobItem::of).toList());
+            list.setPickedKey(this.mobSpawner.entityID);
             this.addList(list);
         }
         else if (this.displayScreen == 1) {
@@ -176,15 +174,13 @@ public class AC_GuiMobSpawner extends ListScreen {
             buttons.add(this.setOnUpdate);
 
             // TODO: do not recreate widget
-            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override List<String> getPickedKeys() {
-                    return List.of(getScriptFile());
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
                 }
-
-                protected @Override void setPickedKeys(List<String> keys) {
-                    updateScriptFile(getSingleKey(keys));
-                }
-            });
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         }
     }
 
@@ -248,6 +244,7 @@ public class AC_GuiMobSpawner extends ListScreen {
             if (this.displayScreen == 3) {
                 this.selectedID = button.id - 61;
                 this.resetNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         }
         else if (button.id >= 70 && button.id < 120) {

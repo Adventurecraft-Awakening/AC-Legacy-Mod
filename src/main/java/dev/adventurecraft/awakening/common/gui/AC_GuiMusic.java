@@ -9,14 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.world.level.Level;
 
-import java.util.List;
-
 public class AC_GuiMusic extends ListScreen {
 
     private Level world;
     private AC_TileEntityMusic music;
     private GuiSlider2 fadeOut;
     private GuiSlider2 fadeIn;
+    private SoundPicker musicPicker;
 
     public AC_GuiMusic(Level world, AC_TileEntityMusic entity) {
         this.world = world;
@@ -27,15 +26,13 @@ public class AC_GuiMusic extends ListScreen {
         super.init();
 
         this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
-        this.addList(new SoundPicker(this, this.getRightHalf(0), "music", ((ExWorld) this.world).getMusicList()) {
-            protected @Override List<String> getPickedKeys() {
-                return List.of(music.musicName);
+        this.musicPicker = new SoundPicker(this, this.getRightHalf(0), "music", ((ExWorld) this.world).getMusicList()) {
+            protected @Override void onPicked() {
+                music.musicName = this.getPickedKey();
             }
-
-            protected @Override void setPickedKeys(List<String> keys) {
-                music.musicName = getSingleKey(keys);
-            }
-        });
+        };
+        this.musicPicker.setPickedKey(this.music.musicName);
+        this.addList(this.musicPicker);
 
         this.fadeOut = new GuiSlider2(200, 4, 16, 10, String.format("Fade Out: %d", this.music.fadeOut), (float) this.music.fadeOut / 5000.0F);
         this.fadeIn = new GuiSlider2(201, 4, 38, 10, String.format("Fade In: %d", this.music.fadeIn), (float) this.music.fadeIn / 5000.0F);
@@ -49,7 +46,7 @@ public class AC_GuiMusic extends ListScreen {
         }
 
         if (button.id == 0) {
-            this.music.musicName = "";
+            this.musicPicker.pickNone();
         }
     }
 

@@ -11,7 +11,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 
 import java.nio.file.Path;
-import java.util.List;
 
 public class AC_GuiNPC extends ListScreen {
 
@@ -19,6 +18,8 @@ public class AC_GuiNPC extends ListScreen {
     private EditBox npcName;
     private EditBox chatMsg;
     private int selectedID = 0;
+    private FilePickerWidget skinPicker;
+    private ScriptPicker scriptPicker;
     private Button setOnCreated;
     private Button setOnUpdate;
     private Button setOnPathReached;
@@ -80,21 +81,18 @@ public class AC_GuiNPC extends ListScreen {
 
             this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
-            var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+            this.skinPicker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
                 protected @Override String getKey(Path file) {
                     return "/npc/" + super.getKey(file);
                 }
 
-                protected @Override List<String> getPickedKeys() {
-                    return List.of(npc.getTexture());
-                }
-
-                protected @Override void setPickedKeys(List<String> keys) {
-                    setSkin(getSingleKey(keys));
+                protected @Override void onPicked() {
+                    setSkin(this.getPickedKey());
                 }
             };
-            picker.setFolder("npc");
-            this.addList(picker);
+            this.skinPicker.setFolder("npc");
+            this.skinPicker.setPickedKey(this.npc.getTexture());
+            this.addList(this.skinPicker);
         }
         else if (this.page == 1) {
             this.selectedID = 0;
@@ -114,15 +112,13 @@ public class AC_GuiNPC extends ListScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override List<String> getPickedKeys() {
-                    return List.of(getScriptFile());
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
                 }
-
-                protected @Override void setPickedKeys(List<String> keys) {
-                    updateScriptFile(getSingleKey(keys));
-                }
-            });
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         }
     }
 
@@ -183,12 +179,14 @@ public class AC_GuiNPC extends ListScreen {
             }
             else if (btn.id == 0) {
                 this.setSkin("/mob/char.png");
+                this.skinPicker.setPickedKey(this.npc.getTexture());
             }
         }
         else if (this.page == 1) {
             if (btn.id < 6) {
                 this.selectedID = btn.id;
                 this.resetScriptNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         }
 

@@ -10,7 +10,6 @@ import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
 import java.text.NumberFormat;
 import java.text.ParseException;
 import java.util.Arrays;
-import java.util.List;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -22,6 +21,7 @@ public class AC_GuiWorldConfig extends ListScreen {
     private final Level world;
     private EditBox playerName;
     int selectedID = 0;
+    private ScriptPicker scriptPicker;
     private Button setOnNewSave;
     private Button setOnLoad;
     private Button setOnUpdate;
@@ -89,15 +89,13 @@ public class AC_GuiWorldConfig extends ListScreen {
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
-                protected @Override List<String> getPickedKeys() {
-                    return List.of(getScriptFile());
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
                 }
-
-                protected @Override void setPickedKeys(List<String> keys) {
-                    updateScriptFile(getSingleKey(keys));
-                }
-            });
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);
@@ -142,6 +140,7 @@ public class AC_GuiWorldConfig extends ListScreen {
             if (button.id < 3) {
                 this.selectedID = button.id;
                 this.resetScriptNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         } else if (this.page == 2) {
             if (button.id == this.applyLightButton.id) {

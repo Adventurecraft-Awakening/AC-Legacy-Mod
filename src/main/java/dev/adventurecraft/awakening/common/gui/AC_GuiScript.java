@@ -6,14 +6,13 @@ import dev.adventurecraft.awakening.tile.entity.AC_TileEntityScript;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 
-import java.util.List;
-
 public class AC_GuiScript extends ListScreen {
     AC_TileEntityScript script;
     Button setOnTrigger;
     Button setOnDetrigger;
     Button setOnUpdate;
     int selectedID;
+    private ScriptPicker scriptPicker;
 
     public AC_GuiScript(AC_TileEntityScript var1) {
         this.script = var1;
@@ -32,15 +31,13 @@ public class AC_GuiScript extends ListScreen {
         this.buttons.add(this.setOnDetrigger);
         this.buttons.add(this.setOnUpdate);
 
-        this.addList(new ScriptPicker(this, this.getRightHalf(0)) {
-            protected @Override List<String> getPickedKeys() {
-                return List.of(getScriptFile());
+        this.scriptPicker = new ScriptPicker(this, this.getRightHalf(0)) {
+            protected @Override void onPicked() {
+                updateScriptFile(this.getPickedKey());
             }
-
-            protected @Override void setPickedKeys(List<String> keys) {
-                updateScriptFile(getSingleKey(keys));
-            }
-        });
+        };
+        this.scriptPicker.setPickedKey(this.getScriptFile());
+        this.addList(this.scriptPicker);
     }
 
     private void resetNames() {
@@ -65,6 +62,7 @@ public class AC_GuiScript extends ListScreen {
         if (var1.id < 3) {
             this.selectedID = var1.id;
             this.resetNames();
+            this.scriptPicker.setPickedKey(this.getScriptFile());
         }
     }
 

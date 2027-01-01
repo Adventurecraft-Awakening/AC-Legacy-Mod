@@ -53,6 +53,8 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
+    private final List<String> pickedKeys = new ArrayList<>();
+
     private int hoveredIndex = -1;
 
     private IntPoint lastMousePoint = IntPoint.zero;
@@ -77,34 +79,46 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.layoutColumns();
     }
 
-    /** The keys of the highlighted items. Only the screen keeps them, so that it can also change them by itself. */
-    protected abstract List<String> getPickedKeys();
-
-    /** Called for each click on an item, also if that doesn't change the keys. */
-    protected abstract void setPickedKeys(List<String> keys);
+    /** Called after a click picked items, also if they were picked already, but not when the screen changes the keys. */
+    protected abstract void onPicked();
 
     /** Whether a click with Ctrl or Cmd adds or removes an item, instead of picking only that. */
     protected boolean canPickSeveral() {
         return false;
     }
 
-    public void addPickedKey(String key) {
-        var keys = new ArrayList<>(this.getPickedKeys());
-        if (!keys.contains(key)) {
-            keys.add(key);
+    /** The keys of the highlighted items, in the order in which they were picked. */
+    public List<String> getPickedKeys() {
+        return Collections.unmodifiableList(this.pickedKeys);
+    }
+
+    /** The key that was picked last, or an empty text for none. */
+    public String getPickedKey() {
+        return this.pickedKeys.isEmpty() ? "" : this.pickedKeys.getLast();
+    }
+
+    /** Picks only this, or nothing if it is empty. */
+    public void setPickedKey(String key) {
+        this.pickedKeys.clear();
+        if (!key.isEmpty()) {
+            this.pickedKeys.add(key);
         }
-        this.setPickedKeys(keys);
+    }
+
+    public void addPickedKey(String key) {
+        if (!this.pickedKeys.contains(key)) {
+            this.pickedKeys.add(key);
+        }
     }
 
     public void removePickedKey(String key) {
-        var keys = new ArrayList<>(this.getPickedKeys());
-        keys.remove(key);
-        this.setPickedKeys(keys);
+        this.pickedKeys.remove(key);
     }
 
-    /** For screens that keep a single key: the last one that was added, or an empty text for none. */
-    protected static String getSingleKey(List<String> keys) {
-        return keys.isEmpty() ? "" : keys.getLast();
+    /** For a button that picks nothing. */
+    public void pickNone() {
+        this.pickedKeys.clear();
+        this.onPicked();
     }
 
     private static IntRect createPatternBoxRect(IntRect layoutRect) {
@@ -140,14 +154,15 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         T item = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
             if (!this.canPickSeveral() || !isCtrlDown()) {
-                this.setPickedKeys(List.of(item.key()));
+                this.setPickedKey(item.key());
             }
-            else if (this.getPickedKeys().contains(item.key())) {
+            else if (this.pickedKeys.contains(item.key())) {
                 this.removePickedKey(item.key());
             }
             else {
                 this.addPickedKey(item.key());
             }
+            this.onPicked();
         }
         else if (buttonIndex == 1) {
             this.itemRightClicked(item);
@@ -358,7 +373,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         T item = this.getActiveList().get(entryIndex);
         String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
-        boolean isPicked = this.getPickedKeys().contains(item.key());
+        boolean isPicked = this.pickedKeys.contains(item.key());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);

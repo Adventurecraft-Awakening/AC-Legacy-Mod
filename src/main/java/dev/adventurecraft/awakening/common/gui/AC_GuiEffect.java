@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
@@ -35,6 +34,7 @@ public class AC_GuiEffect extends ListScreen {
     private GuiSlider2 fogB;
     private GuiSlider2 fogStart;
     private GuiSlider2 fogEnd;
+    private FilePickerWidget overlayPicker;
     private int page = 0;
 
     private static ArrayList<String> particleTypes = new ArrayList<>();
@@ -146,17 +146,14 @@ public class AC_GuiEffect extends ListScreen {
 
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
-                    var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
-                        protected @Override List<String> getPickedKeys() {
-                            return List.of(effect.overlay);
-                        }
-
-                        protected @Override void setPickedKeys(List<String> keys) {
-                            effect.overlay = getSingleKey(keys);
+                    this.overlayPicker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+                        protected @Override void onPicked() {
+                            effect.overlay = this.getPickedKey();
                         }
                     };
-                    picker.setFolder("overlays");
-                    this.addList(picker);
+                    this.overlayPicker.setFolder("overlays");
+                    this.overlayPicker.setPickedKey(this.effect.overlay);
+                    this.addList(this.overlayPicker);
                 } else if (this.page == 3) {
                     var9 = new Button(0, 4, 20, var1, 18, "Replace Textures");
                     if (!this.effect.replaceTextures && this.effect.revertTextures) {
@@ -167,15 +164,12 @@ public class AC_GuiEffect extends ListScreen {
 
                     this.buttons.add(var9);
                     var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.FILE_COLUMNS) {
-                        protected @Override List<String> getPickedKeys() {
-                            return List.of(effect.textureReplacement);
-                        }
-
-                        protected @Override void setPickedKeys(List<String> keys) {
-                            effect.textureReplacement = getSingleKey(keys);
+                        protected @Override void onPicked() {
+                            effect.textureReplacement = this.getPickedKey();
                         }
                     };
                     picker.setFolder("textureReplacement");
+                    picker.setPickedKey(this.effect.textureReplacement);
                     this.addList(picker);
                 }
             }
@@ -229,7 +223,7 @@ public class AC_GuiEffect extends ListScreen {
                         btn.message = "Don't Change Overlay";
                     }
                 } else if (btn.id == 1) {
-                    e.overlay = "";
+                    this.overlayPicker.pickNone();
                 }
             } else if (this.page == 3) {
                 if (btn.id == 0) {
