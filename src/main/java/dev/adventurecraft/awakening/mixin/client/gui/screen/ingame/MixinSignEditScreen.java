@@ -41,6 +41,7 @@ public abstract class MixinSignEditScreen extends Screen implements ExSignEditSc
      */
     @Inject(method = "render", at = @At("HEAD"))
     private void selectLine(int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        this.signBox.updateSign();
         this.line = this.signBox.caretLine();
         this.sign.selectedLine = this.line;
     }

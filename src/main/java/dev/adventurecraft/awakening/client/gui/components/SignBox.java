@@ -26,6 +26,11 @@ public class SignBox extends AC_EditBox {
 
     protected @Override void onValueChanged() {
         super.onValueChanged();
+        this.updateSign();
+    }
+
+    /** Gives the sign the text of the box, also after a server sent the sign again. */
+    public void updateSign() {
         String[] lines = this.getValue().split("\n", -1);
         for (int i = 0; i < this.messages.length; i++) {
             this.messages[i] = i < lines.length ? lines[i] : "";

@@ -458,7 +458,9 @@ public final class ChatCheck {
         });
         more("§a0123456789abcdef"); once(() -> key('\r', Keyboard.KEY_RETURN)); more("x§cred§"); drawn();
         once(() -> expect(List.of(sign[0].messages).equals(List.of("§a0123456789abcde", "x§cred§", "", "")), "codes don't count, Enter starts a line", List.of(sign[0].messages))); shot("sign");
+        once(() -> Arrays.fill(sign[0].messages, "")); drawn(); // As when a server sends the new sign after typing began.
         once(() -> {
+            expect(sign[0].messages[1].equals("x§cred§"), "the text stays when the sign is sent again", List.of(sign[0].messages));
             key((char) 0, Keyboard.KEY_UP);
             var box = ((ExSignEditScreen) mc.screen).ac$getSignBox(); expect(box.caretLine() == 0 && box.caretColumn() == 7, "Up keeps the column", box.getSelection());
             box.expandSelection(box.getSelection(), 15);
