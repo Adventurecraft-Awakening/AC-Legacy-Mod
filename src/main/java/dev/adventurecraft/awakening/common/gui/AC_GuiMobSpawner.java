@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListItem;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -141,10 +142,9 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             for (String desc : EntityDescriptions.getDescriptions()) {
                 names.add(desc + " (Scripted)");
             }
-            this.addNamePicker(
+            this.addList(
                 20,
-                names,
-                name -> NAME_SUFFIX.matcher(name).replaceFirst("§7$0"),
+                names.stream().map(MobItem::of).toList(),
                 () -> this.mobSpawner.entityID,
                 name -> this.mobSpawner.entityID = name
             );
@@ -420,5 +420,16 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         entityTypes.add("Wolf (Tame)");
         entityTypes.add("Zombie");
         entityTypes.add("ZombiePistol");
+    }
+
+    private record MobItem(String name, String displayName) implements ListItem {
+
+        static MobItem of(String name) {
+            return new MobItem(name, NAME_SUFFIX.matcher(name).replaceFirst("§7$0"));
+        }
+
+        public @Override String savedValue() {
+            return this.name;
+        }
     }
 }

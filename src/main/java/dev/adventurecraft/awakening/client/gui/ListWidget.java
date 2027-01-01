@@ -1,43 +1,28 @@
 package dev.adventurecraft.awakening.client.gui;
 
-import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
-import dev.adventurecraft.awakening.dom.Node;
-import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
-import dev.adventurecraft.awakening.filesystem.FileIconFlags;
-import dev.adventurecraft.awakening.filesystem.FileIconOptions;
-import dev.adventurecraft.awakening.filesystem.FileIconRenderer;
-import dev.adventurecraft.awakening.image.ImageFormat;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.*;
-import dev.adventurecraft.awakening.text.LineBreaker;
-import dev.adventurecraft.awakening.text.StyleSchema;
-import dev.adventurecraft.awakening.text.TextLayout;
-import dev.adventurecraft.awakening.util.*;
+import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.locale.I18n;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class ListWidget extends ScrollableWidget {
+/** A list whose items can be searched, sorted by columns, and picked. */
+public class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     private static final int BAR_HEIGHT = 20;
     private static final int HEADER_HEIGHT = 12;
@@ -47,20 +32,22 @@ public class ListWidget extends ScrollableWidget {
     /** Columns are left out rather than making the names narrower than this, unless the user does. */
     private static final int MIN_NAME_WIDTH = 100;
 
-    // Kept while the game runs, as screens make a new picker each time.
-    private static final Map<FileColumn, Integer> draggedWidths = new EnumMap<>(FileColumn.class);
-    private static FileColumn sortColumn = FileColumn.NAME;
+    // Kept while the game runs, as screens make a new list each time.
+    private static final Map<ListColumn<?>, Integer> draggedWidths = new HashMap<>();
+    private static ListColumn<?> sortColumn = ListColumn.NAME;
     private static boolean isDescending;
 
-    private final List<FileColumn> columns;
-    private List<FileColumn> shownColumns = List.of();
+    private final List<ListColumn<? super T>> columns = new ArrayList<>();
+    private List<ListColumn<? super T>> shownColumns = List.of();
     /** Of all but the names, which get the rest. */
-    private final Map<FileColumn, Integer> columnWidths = new EnumMap<>(FileColumn.class);
+    private final Map<ListColumn<? super T>, Integer> columnWidths = new HashMap<>();
     /** The column whose left side is dragged, or 0. */
     private int draggedColumn;
 
-    private final List<Entry> storageList = new ArrayList<>();
-    private final List<Entry> displayList = new ArrayList<>();
+    private final List<T> storageList = new ArrayList<>();
+    private final List<T> displayList = new ArrayList<>();
+    /** The names of the items that match the search, with the matches colored. */
+    private final Map<T, String> matchedNames = new IdentityHashMap<>();
 
     private final Screen parent;
     private final Map<Button, Runnable> buttons = new HashMap<>();
@@ -70,7 +57,6 @@ public class ListWidget extends ScrollableWidget {
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
-    private final Function<Path, String> toValue;
     private final Supplier<String> pickedValue;
     private final Consumer<String> onPick;
 
@@ -80,19 +66,17 @@ public class ListWidget extends ScrollableWidget {
     private long mouseStillTime = 0L;
 
     /**
-     * The screen keeps what is picked, so that it can also change it without the picker.
+     * The screen keeps what is picked, so that it can also change it without the list.
      *
-     * @param columns     begins with the name. The last ones are left out if there is no space.
-     * @param toValue     what the screen saves for a file, such as its name.
-     * @param pickedValue the value whose file is highlighted.
-     * @param onPick      gets the value of each clicked file, also if it is picked already.
+     * @param columns     those after the name. The last ones are left out if there is no space.
+     * @param pickedValue the saved value whose item is highlighted.
+     * @param onPick      gets the saved value of each clicked item, also if it is picked already.
      */
     public ListWidget(
         Screen parent,
         IntRect layoutRect,
         int entryHeight,
-        List<FileColumn> columns,
-        Function<Path, String> toValue,
+        List<? extends ListColumn<? super T>> columns,
         Supplier<String> pickedValue,
         Consumer<String> onPick
     ) {
@@ -100,8 +84,8 @@ public class ListWidget extends ScrollableWidget {
 
         this.parent = parent;
         this.nextButtonX = layoutRect.x + 2;
-        this.columns = columns;
-        this.toValue = toValue;
+        this.columns.add(ListColumn.NAME);
+        this.columns.addAll(columns);
         this.pickedValue = pickedValue;
         this.onPick = onPick;
         this.setLayoutBorder(new IntBorder(0, 0, BAR_HEIGHT + HEADER_HEIGHT, 0));
@@ -118,7 +102,7 @@ public class ListWidget extends ScrollableWidget {
     }
 
     /**
-     * Adds a button to the left side of the bar above the files. The search box gets smaller if it has to.
+     * Adds a button to the left side of the bar above the items. The search box gets smaller if it has to.
      *
      * @param icon       one of the constants in {@link IconButton}.
      * @param tooltipKey of the text in the lang file.
@@ -142,21 +126,16 @@ public class ListWidget extends ScrollableWidget {
 
     @Override
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
-        Entry entry = this.getActiveList().get(entryIndex);
+        T item = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.onPick.accept(entry.savedValue());
+            this.onPick.accept(item.savedValue());
         }
         else if (buttonIndex == 1) {
-            if (entry.file() == null) {
-                return;
-            }
-            try {
-                DesktopUtil.browseFileDirectory(entry.file());
-            }
-            catch (Exception ex) {
-                ACMod.LOGGER.warn("Failed to browse file dir: ", ex);
-            }
+            this.itemRightClicked(item);
         }
+    }
+
+    protected void itemRightClicked(T item) {
     }
 
     @Override
@@ -185,11 +164,10 @@ public class ListWidget extends ScrollableWidget {
     /** Chooses the columns that fit, and their widths. */
     private void layoutColumns() {
         int totalWidth = this.getContentRect().width();
-        var widths = new EnumMap<FileColumn, Integer>(FileColumn.class);
+        var widths = new HashMap<ListColumn<? super T>, Integer>();
         int nameWidth = totalWidth;
-        List<FileColumn> columns = this.columns.stream().filter(column -> !column.isOnlyInTooltip()).toList();
-        for (FileColumn column : columns) {
-            if (column != FileColumn.NAME) {
+        for (ListColumn<? super T> column : this.columns) {
+            if (column != ListColumn.NAME) {
                 int labelWidth = this.client.font.width(column.getLabel()) + ARROW_WIDTH;
                 int width = Math.max(labelWidth, this.client.font.width(column.getWidestText())) + CELL_PADDING * 2;
                 widths.put(column, width);
@@ -197,12 +175,12 @@ public class ListWidget extends ScrollableWidget {
             }
         }
 
-        int count = columns.size();
+        int count = this.columns.size();
         while (count > 2 && nameWidth < MIN_NAME_WIDTH) {
             count--;
-            nameWidth += widths.remove(columns.get(count));
+            nameWidth += widths.remove(this.columns.get(count));
         }
-        this.shownColumns = columns.subList(0, count);
+        this.shownColumns = this.columns.subList(0, count);
 
         this.columnWidths.clear();
         this.columnWidths.putAll(widths);
@@ -267,35 +245,32 @@ public class ListWidget extends ScrollableWidget {
     }
 
     private void setColumnWidth(int index, int width) {
-        FileColumn column = this.shownColumns.get(index);
+        ListColumn<? super T> column = this.shownColumns.get(index);
         this.columnWidths.put(column, width);
         draggedWidths.put(column, width);
     }
 
-    /** The files may be sorted by a column that other screens have. */
-    private FileColumn getSortColumn() {
-        return this.shownColumns.contains(sortColumn) ? sortColumn : FileColumn.NAME;
+    /** The items may be sorted by a column that only other lists have. Then it is the name, which is the first. */
+    private ListColumn<? super T> getSortColumn() {
+        return this.shownColumns.get(Math.max(this.shownColumns.indexOf(sortColumn), 0));
     }
 
-    /** The names start from A if the files were sorted by a column that is not shown here. */
+    /** The names start from A if the items were sorted by a column that is not shown here. */
     private boolean isDescending() {
         return isDescending && this.shownColumns.contains(sortColumn);
     }
 
-    private void sortBy(FileColumn column) {
+    private void sortBy(ListColumn<? super T> column) {
         isDescending = column == this.getSortColumn() && !this.isDescending();
         sortColumn = column;
-        this.sortFiles();
+        this.sortItems();
         this.setScroll(Point.zero, false);
     }
 
-    private void sortFiles() {
-        FileColumn column = this.getSortColumn();
-        Comparator<Entry> byName = Comparator.comparing(
-            entry -> entry.getText(FileColumn.NAME), String.CASE_INSENSITIVE_ORDER);
-        Comparator<Entry> order = column == FileColumn.NAME
-            ? byName
-            : Comparator.comparingLong(entry -> entry.getOrder(column));
+    private void sortItems() {
+        ListColumn<? super T> column = this.getSortColumn();
+        Comparator<T> byName = Comparator.comparing(ListItem::name, String.CASE_INSENSITIVE_ORDER);
+        Comparator<T> order = column == ListColumn.NAME ? byName : Comparator.comparingLong(column::getOrder);
         this.storageList.sort((this.isDescending() ? order.reversed() : order).thenComparing(byName));
         this.refresh();
     }
@@ -307,7 +282,7 @@ public class ListWidget extends ScrollableWidget {
         int activeSide = this.draggedColumn != 0 ? this.draggedColumn : this.findColumnSide(mousePoint);
         boolean isHovered = activeSide == 0 && this.isInHeader(mousePoint);
         for (int i = 0; i < this.shownColumns.size(); i++) {
-            FileColumn column = this.shownColumns.get(i);
+            ListColumn<? super T> column = this.shownColumns.get(i);
             int x = this.getColumnX(i);
             int width = this.getColumnWidth(i);
             if (isHovered && this.findColumn(mousePoint.x) == i) {
@@ -343,7 +318,7 @@ public class ListWidget extends ScrollableWidget {
     }
 
     /** Cuts text that is wider than the space, without counting its style codes. */
-    private String cutText(String text, int maxWidth) {
+    protected String cutText(String text, int maxWidth) {
         var measurer = (ExTextRenderer) this.client.font;
         if (measurer.measureText(text, 0).width() <= maxWidth) {
             return text;
@@ -353,22 +328,13 @@ public class ListWidget extends ScrollableWidget {
         return text.substring(0, end) + "...";
     }
 
-    /** Breaks text that is wider than the space into lines. Styles end with their line. */
-    private List<String> wrapText(String text, int maxWidth) {
-        var layout = TextLayout.of(Node.text(text), StyleSchema.DRAWN);
-        return LineBreaker.splitPath(layout, (ExTextRenderer) this.client.font, maxWidth)
-            .stream()
-            .map(line -> text.substring(line.start(), line.end()))
-            .toList();
-    }
-
     @Override
     protected void renderEntry(Tesselator ts, int entryIndex, Point entryLocation, int entryHeight) {
         var exText = (ExTextRenderer) this.client.font;
-        Entry entry = this.getActiveList().get(entryIndex);
-        String displayName = entry.getDisplayName();
+        T item = this.getActiveList().get(entryIndex);
+        String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
-        boolean isPicked = entry.savedValue().equals(this.pickedValue.get());
+        boolean isPicked = item.savedValue().equals(this.pickedValue.get());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);
@@ -391,7 +357,7 @@ public class ListWidget extends ScrollableWidget {
 
         for (int i = 1; i < this.shownColumns.size(); i++) {
             int width = this.getColumnWidth(i);
-            String text = this.cutText(entry.getText(this.shownColumns.get(i)), width - CELL_PADDING * 2);
+            String text = this.cutText(this.shownColumns.get(i).getText(item), width - CELL_PADDING * 2);
             int textX = this.getColumnX(i) + width - CELL_PADDING - this.client.font.width(text);
             exText.drawString(text, textX, y, 0xffb0b0b0, true);
         }
@@ -428,30 +394,15 @@ public class ListWidget extends ScrollableWidget {
         return this.searchPatternBox.isActive();
     }
 
-    /** Shows these files instead. */
-    public void setFiles(List<Path> files) {
-        this.setEntries(files.stream().map(file -> new Entry(file, this.toValue.apply(file))).toList());
-    }
-
-    /**
-     * Shows names of something other than files. Each is its own value.
-     *
-     * @param colorize adds style codes to a name.
-     */
-    public void setNames(List<String> names, UnaryOperator<String> colorize) {
-        this.setEntries(names.stream().map(name -> new Entry(name, colorize)).toList());
-    }
-
-    private void setEntries(List<Entry> entries) {
+    /** Shows these items instead. */
+    public void setItems(List<T> items) {
         this.storageList.clear();
-        this.storageList.addAll(entries);
-        this.sortFiles();
+        this.storageList.addAll(items);
+        this.sortItems();
     }
 
     public void refresh() {
-        for (Entry entry : this.displayList) {
-            entry.setDisplayName(null);
-        }
+        this.matchedNames.clear();
         this.displayList.clear();
 
         if (this.searchPattern != null) {
@@ -463,29 +414,29 @@ public class ListWidget extends ScrollableWidget {
         final var matcher = pattern.matcher("");
         final var builder = new StringBuilder();
 
-        this.storageList.stream().filter(entry -> {
+        this.storageList.stream().filter(item -> {
             builder.setLength(0);
-            return matchEntry(entry, matcher, builder);
+            return this.matchItem(item, matcher, builder);
         }).collect(Collectors.toCollection(() -> this.displayList));
     }
 
-    private static boolean matchEntry(Entry entry, Matcher matcher, StringBuilder builder) {
+    private boolean matchItem(T item, Matcher matcher, StringBuilder builder) {
         final String matchStyle = "§3";
         final String resetStyle = "§r";
 
-        // TODO: colorize path before match styling?
+        // TODO: colorize name before match styling?
 
-        final String fileName = entry.getName();
-        matcher.reset(fileName);
+        final String name = item.name();
+        matcher.reset(name);
 
         int last = 0;
         while (matcher.find()) {
             int start = matcher.start();
             int end = matcher.end();
-            builder.append(fileName, last, start); // append unmatched text ahead of match
+            builder.append(name, last, start); // append unmatched text ahead of match
 
             builder.append(matchStyle); // push style
-            builder.append(fileName, start, end); // append matched text
+            builder.append(name, start, end); // append matched text
             builder.append(resetStyle); // pop style
             last = end;
         }
@@ -493,9 +444,9 @@ public class ListWidget extends ScrollableWidget {
         if (last == 0) {
             return false;
         }
-        builder.append(fileName, last, fileName.length()); // append remaining unmatched text
+        builder.append(name, last, name.length()); // append remaining unmatched text
 
-        entry.setDisplayName(builder.toString());
+        this.matchedNames.put(item, builder.toString());
         return true;
     }
 
@@ -552,98 +503,12 @@ public class ListWidget extends ScrollableWidget {
             int hoverIndex = getHoveredIndex();
             if (hoverIndex != -1) {
                 this.lastMousePoint = mousePoint;
-                this.renderHoverTooltip(hoverIndex, mousePoint);
+                this.renderItemTooltip(this.getActiveList().get(hoverIndex), mousePoint);
             }
         }
     }
 
-    public void renderHoverTooltip(int entryIndex, IntPoint mousePoint) {
-        Entry entry = this.getActiveList().get(entryIndex);
-        Path path = entry.file();
-        if (path == null) {
-            return;
-        }
-
-        IntRect layoutRect = this.getLayoutRect();
-        int textWidth = layoutRect.width() - 10;
-        boolean isDetailed = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT);
-        List<List<String>> items = new ArrayList<>();
-        for (FileColumn column : this.columns) {
-            var cell = entry.getCell(column);
-            if (cell != null) {
-                String text = column == FileColumn.NAME
-                    ? FileDisplayUtil.colorizePath(path.getFileName())
-                    : column.describe(cell);
-                String line = "§7" + column.getLabel() + ": §r" + text;
-                // Names and titles can be long.
-                items.add(isDetailed ? this.wrapText(line, textWidth) : List.of(this.cutText(line, textWidth)));
-            }
-        }
-
-        if (isDetailed) {
-            String line = "§7Dir: §r" + FileDisplayUtil.colorizePath(path.getParent().normalize());
-            items.add(this.wrapText(line, textWidth));
-        }
-
-        int maxWidth = items.stream().flatMap(List::stream).mapToInt(line -> this.client.font.width(line)).max().orElse(0);
-        if (maxWidth == 0) {
-            return;
-        }
-
-        int lineCount = items.stream().mapToInt(List::size).sum();
-        int height = 11 * lineCount + 4 * (items.size() - 1) + 6;
-        int x = layoutRect.left(); // Not centered, as it would jump around between files.
-        int y = Math.min(mousePoint.y + 4, layoutRect.bot() - height);
-
-        int xEnd = x + maxWidth + 10;
-        int yEnd = y + height;
-
-        fillGradient(x, y, xEnd, yEnd, 0xe0000000, 0xe0000000);
-
-        var renderer = FileIconRenderer.getShared();
-        if (renderer != null) {
-            double size = 32; // scaling test: (Math.sin(System.currentTimeMillis() / 4000.0) + 1.0) * 31 + 1;
-            this.renderFileIcon(renderer, path, new Rect(x - 32, y, size, size));
-        }
-
-        int lineY = y + 5;
-        for (List<String> lines : items) {
-            for (String line : lines) {
-                this.client.font.drawShadow(line, x + 5, lineY, 14540253);
-                lineY += 11;
-            }
-            lineY += 4;
-        }
-    }
-
-    private void renderFileIcon(FileIconRenderer renderer, Path path, Rect rect) {
-        Rect realRect = GLUtil.projectModelViewProj(rect);
-        int realWidth = (int) Math.round(realRect.width());
-        int realHeight = (int) Math.round(realRect.height());
-
-        var flags = List.of(FileIconFlags.Icon, FileIconFlags.Symbolic);
-        var options = new FileIconOptions(ImageFormat.RGBA_U8, realWidth, realHeight, 1, flags);
-        var iconImage = renderer.getIcon(path, options);
-        if (iconImage == null) {
-            return;
-        }
-
-        var ts = Tesselator.instance;
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_BLEND);
-
-        var texMan = (ExTextureManager) this.client.textures;
-        int texId = texMan.loadTexture(iconImage);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
-
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-
-        ts.begin();
-        DrawUtil.fillRect(ts, rect, new IntCorner(Rgba.WHITE), new Rect(0, 0, 1, 1));
-        ts.end();
-
-        texMan.releaseTexture(texId);
+    public void renderItemTooltip(T item, IntPoint mousePoint) {
     }
 
     public int getHoveredIndex() {
@@ -654,101 +519,18 @@ public class ListWidget extends ScrollableWidget {
         return this.displayList.isEmpty() && this.searchPattern == null;
     }
 
-    public List<Entry> getActiveList() {
+    public List<T> getActiveList() {
         if (this.canUseStorageList()) {
             return this.storageList;
         }
         return this.displayList;
     }
 
-    public List<Entry> getStorageList() {
+    public List<T> getStorageList() {
         return this.storageList;
     }
 
-    public List<Entry> getDisplayList() {
+    public List<T> getDisplayList() {
         return this.displayList;
-    }
-
-    /** A file, or only a name. */
-    public static class Entry {
-        private final @Nullable Path file;
-        private final String name;
-        private final String savedValue;
-        private final @Nullable UnaryOperator<String> colorize;
-        private final Map<FileColumn, FileColumn.Cell> cells = new EnumMap<>(FileColumn.class);
-        private String displayName;
-
-        public Entry(Path file, String savedValue) {
-            this.file = file;
-            this.name = file.getFileName().toString();
-            this.savedValue = savedValue;
-            this.colorize = null;
-        }
-
-        public Entry(String name, UnaryOperator<String> colorize) {
-            this.file = null;
-            this.name = name;
-            this.savedValue = name;
-            this.colorize = colorize;
-        }
-
-        public String getName() {
-            return this.name;
-        }
-
-        /** Reads the file the first time, so only ask for files that are visible or need sorting. */
-        public @Nullable FileColumn.Cell getCell(FileColumn column) {
-            if (!this.cells.containsKey(column)) {
-                this.cells.put(column, this.readCell(column));
-            }
-            return this.cells.get(column);
-        }
-
-        private @Nullable FileColumn.Cell readCell(FileColumn column) {
-            if (this.file == null) {
-                return column == FileColumn.NAME ? new FileColumn.Cell(this.name, 0) : null;
-            }
-            try {
-                return column.read(this.file);
-            }
-            catch (IOException ex) {
-                // The file can still be picked, its cell stays empty.
-                ACMod.LOGGER.warn("Failed to read {} of \"{}\".", column, this.file, ex);
-                return null;
-            }
-        }
-
-        public String getText(FileColumn column) {
-            var cell = this.getCell(column);
-            return cell == null ? "" : cell.text();
-        }
-
-        /** Files without a value come first. */
-        public long getOrder(FileColumn column) {
-            var cell = this.getCell(column);
-            return cell == null ? Long.MIN_VALUE : cell.order();
-        }
-
-        public @Nullable Path file() {
-            return this.file;
-        }
-
-        /** What the screen saves when this entry is picked. */
-        public String savedValue() {
-            return this.savedValue;
-        }
-
-        public String getDisplayName() {
-            if (this.displayName == null) {
-                this.displayName = this.file == null
-                    ? this.colorize.apply(this.name)
-                    : FileDisplayUtil.colorizePath(this.file.getFileName());
-            }
-            return this.displayName;
-        }
-
-        public void setDisplayName(String value) {
-            this.displayName = value;
-        }
     }
 }

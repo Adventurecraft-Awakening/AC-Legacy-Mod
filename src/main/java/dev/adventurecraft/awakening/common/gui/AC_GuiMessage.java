@@ -36,14 +36,14 @@ public class AC_GuiMessage extends FilePickerScreen {
             this.messageBox.setRect(rect);
         }
 
-        this.addSoundPicker(
+        var picker = this.addSoundPicker(
             20,
             "sound",
             ((ExWorld) this.msg.level).getSoundList(),
             () -> this.msg.sound,
             this::setSound
         );
-        this.addPickerButton(IconButton.CLEAR, "filePicker.clearSound", () -> this.setSound(""));
+        picker.addButton(IconButton.CLEAR, "filePicker.clearSound", () -> this.setSound(""));
     }
 
     @Override
