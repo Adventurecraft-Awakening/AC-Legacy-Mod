@@ -16,6 +16,8 @@ import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.util.ReverseMatcher;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrays;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -41,6 +43,10 @@ public class AC_EditBox extends GuiComponent {
 
     private int version;
     private int renderVersion;
+
+    /** See {@link #lineStarts()}. */
+    private final IntArrayList lineStarts = new IntArrayList();
+    private int linesVersion = -1;
 
     private int tickCount;
     private boolean visible = true;
@@ -274,20 +280,51 @@ public class AC_EditBox extends GuiComponent {
     /** How far it is to the same column of the line above or below, or 0 if there is none. */
     private int getLineMoveAmount(EditSelection origin, boolean down) {
         int caret = origin.end();
-        int start = this.lineStart(caret);
-        int next = this.value.indexOf("\n", caret);
-        if (down ? next == -1 : start == 0) {
+        int line = this.lineAt(caret);
+        int target = down ? line + 1 : line - 1;
+        if (target < 0 || target >= this.lineCount()) {
             return 0;
         }
-        int target = down ? next + 1 : this.lineStart(start - 1);
-        int targetEnd = this.value.indexOf("\n", target);
-        int length = (targetEnd == -1 ? this.value.length() : targetEnd) - target;
-        return target + Math.min(caret - start, length) - caret;
+        int column = caret - this.lineStart(line);
+        return Math.min(this.lineStart(target) + column, this.lineEnd(target)) - caret;
     }
 
-    /** Where the line that holds the offset starts. */
-    private int lineStart(int offset) {
-        return offset == 0 ? 0 : this.value.lastIndexOf("\n", offset - 1) + 1;
+    /** Where each line starts, found again only after the value changed. */
+    private IntArrayList lineStarts() {
+        if (this.linesVersion != this.version) {
+            this.linesVersion = this.version;
+            this.lineStarts.clear();
+            this.lineStarts.add(0);
+            for (int i = this.value.indexOf("\n"); i != -1; i = this.value.indexOf("\n", i + 1)) {
+                this.lineStarts.add(i + 1);
+            }
+        }
+        return this.lineStarts;
+    }
+
+    public int lineCount() {
+        return this.lineStarts().size();
+    }
+
+    /** The text of a line, without its line break. */
+    public String getLine(int line) {
+        return this.value.substring(this.lineStart(line), this.lineEnd(line));
+    }
+
+    private int lineStart(int line) {
+        return this.lineStarts().getInt(line);
+    }
+
+    private int lineEnd(int line) {
+        return line + 1 < this.lineCount() ? this.lineStart(line + 1) - 1 : this.value.length();
+    }
+
+    /** The line that holds the offset. */
+    private int lineAt(int offset) {
+        IntArrayList starts = this.lineStarts();
+        int i = IntArrays.binarySearch(starts.elements(), 0, starts.size(), offset);
+        // Not a start: the insertion point is the next line, so the offset is in the one before.
+        return i >= 0 ? i : -i - 2;
     }
 
     private int caret() {
@@ -296,12 +333,12 @@ public class AC_EditBox extends GuiComponent {
 
     /** The line with the caret, from 0. */
     public int caretLine() {
-        return (int) this.value.chars().limit(this.caret()).filter(ch -> ch == '\n').count();
+        return this.lineAt(this.caret());
     }
 
     /** How many chars of its line are before the caret. */
     public int caretColumn() {
-        return this.caret() - this.lineStart(this.caret());
+        return this.caret() - this.lineStart(this.caretLine());
     }
 
     public void expandSelection(EditSelection origin, int amount) {

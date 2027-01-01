@@ -44,9 +44,8 @@ public class SignBox extends AC_EditBox {
 
     /** Gives the sign the text of the box, also after a server sent the sign again. */
     public void updateSign() {
-        String[] lines = this.getValue().split("\n", -1);
         for (int i = 0; i < this.messages.length; i++) {
-            this.messages[i] = i < lines.length ? lines[i] : "";
+            this.messages[i] = i < this.lineCount() ? this.getLine(i) : "";
         }
     }
 
@@ -103,7 +102,7 @@ public class SignBox extends AC_EditBox {
     }
 
     public @Override void charTyped(char codePoint, int key) {
-        if (key == Keyboard.KEY_DOWN && this.getValue().indexOf('\n', this.getSelectionOrFull().end()) == -1) {
+        if (key == Keyboard.KEY_DOWN && this.caretLine() == this.lineCount() - 1) {
             // As in vanilla, Down reaches the empty lines below the text.
             this.expandSelection(new EditSelection(this.getLength()), 0);
             this.insert("\n");

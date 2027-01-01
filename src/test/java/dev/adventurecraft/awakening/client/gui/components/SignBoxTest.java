@@ -12,6 +12,7 @@ class SignBoxTest {
     /** Pastes over a part of the text, and checks the lines and the caret. */
     static void check(String[] lines, int start, int end, String text, int line, int column, String... expected) {
         var box = new SignBox(lines, false);
+        box.caretLine(); // Finds the lines, which the edit must do again.
         box.replace(start, end, text);
         assertArrayEquals(expected, lines);
         assertEquals(line + ":" + column, box.caretLine() + ":" + box.caretColumn());
