@@ -184,7 +184,9 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     @Override
     protected void renderContentBackground(Tesselator ts, Rect rect, Point scroll) {
+        DrawUtil.beginFill(ts);
         DrawUtil.fillRect(ts, rect, IntCorner.vertical(0x0f101010, 0xd0101010), null);
+        DrawUtil.endFill(ts);
     }
 
     @Override
