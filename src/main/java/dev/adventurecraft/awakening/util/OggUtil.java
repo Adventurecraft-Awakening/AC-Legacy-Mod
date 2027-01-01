@@ -10,7 +10,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.text.NumberFormat;
 import java.time.Duration;
 
 public final class OggUtil {
@@ -18,21 +21,18 @@ public final class OggUtil {
     /** Pages are at most 65307 bytes, so the end of a file with this size has the last one. */
     private static final int TAIL_SIZE = 65536;
 
+    /** In the first packet, after its type, "vorbis", version, channels, sample rate and highest bit rate. */
+    private static final int NOMINAL_BIT_RATE_OFFSET = 1 + 6 + 4 + 1 + 4 + 4;
+
     /** Reads how long an Ogg Vorbis file plays from its first and last page, or returns null for other files. */
     public static @Nullable Duration readLength(Path path) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
-            if (file.length() == 0) {
-                return null; // JOrbis makes no buffer for 0 bytes.
-            }
-            var page = new Page();
-            if (readPages(file, 0, 4096).pageout(page) != 1) {
-                return null;
-            }
-            int rate = readSampleRate(page);
-            if (rate <= 0) {
+            Format format = readFormat(file);
+            if (format == null) {
                 return null;
             }
 
+            var page = new Page();
             long samples = -1;
             SyncState tail = readPages(file, Math.max(file.length() - TAIL_SIZE, 0), TAIL_SIZE);
             int result;
@@ -42,8 +42,26 @@ public final class OggUtil {
                     samples = page.granulepos();
                 }
             }
-            return samples < 0 ? null : Duration.ofMillis(samples * 1000 / rate);
+            return samples < 0 ? null : Duration.ofMillis(samples * 1000 / format.sampleRate());
         }
+    }
+
+    /** Reads the format of an Ogg Vorbis file from its first page, or returns null for other files. */
+    public static @Nullable Format readFormat(Path path) throws IOException {
+        try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            return readFormat(file);
+        }
+    }
+
+    private static @Nullable Format readFormat(RandomAccessFile file) throws IOException {
+        if (file.length() == 0) {
+            return null; // JOrbis makes no buffer for 0 bytes.
+        }
+        var page = new Page();
+        if (readPages(file, 0, 4096).pageout(page) != 1) {
+            return null;
+        }
+        return parseFormat(page);
     }
 
     private static SyncState readPages(RandomAccessFile file, long offset, int maxSize) throws IOException {
@@ -57,7 +75,7 @@ public final class OggUtil {
         return sync;
     }
 
-    private static int readSampleRate(Page firstPage) {
+    private static @Nullable Format parseFormat(Page firstPage) {
         var stream = new StreamState();
         stream.init(firstPage.serialno());
         stream.pagein(firstPage);
@@ -68,8 +86,30 @@ public final class OggUtil {
         var comment = new Comment();
         comment.init();
         if (stream.packetout(packet) != 1 || info.synthesis_headerin(comment, packet) < 0) {
-            return -1;
+            return null;
         }
-        return info.rate;
+        if (info.rate <= 0) {
+            return null;
+        }
+        // JOrbis reads this too, but keeps it in a field that isn't public.
+        int bitRate = ByteBuffer.wrap(packet.packet_base)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .getInt(packet.packet + NOMINAL_BIT_RATE_OFFSET);
+        return new Format(info.channels, info.rate, bitRate);
+    }
+
+    /** @param bitRate what the encoder aimed for in bits per second, or not positive if it didn't say. */
+    public record Format(int channels, int sampleRate, int bitRate) {
+
+        /** Such as "Stereo, 44.1 kHz, ~128 kbit/s". */
+        public String toDisplayText() {
+            String layout = switch (this.channels) {
+                case 1 -> "Mono";
+                case 2 -> "Stereo";
+                default -> this.channels + " channels";
+            };
+            String text = layout + ", " + NumberFormat.getInstance().format(this.sampleRate / 1000.0) + " kHz";
+            return this.bitRate > 0 ? text + ", ~" + Math.round(this.bitRate / 1000.0) + " kbit/s" : text;
+        }
     }
 }

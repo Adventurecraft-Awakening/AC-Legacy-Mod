@@ -179,7 +179,8 @@ public class FilePickerWidget extends ScrollableWidget {
         int totalWidth = this.getContentRect().width();
         var widths = new EnumMap<FileColumn, Integer>(FileColumn.class);
         int nameWidth = totalWidth;
-        for (FileColumn column : this.columns) {
+        List<FileColumn> columns = this.columns.stream().filter(column -> !column.isOnlyInTooltip()).toList();
+        for (FileColumn column : columns) {
             if (column != FileColumn.NAME) {
                 int labelWidth = this.client.font.width(column.getLabel()) + ARROW_WIDTH;
                 int width = Math.max(labelWidth, this.client.font.width(column.getWidestText())) + CELL_PADDING * 2;
@@ -188,12 +189,12 @@ public class FilePickerWidget extends ScrollableWidget {
             }
         }
 
-        int count = this.columns.size();
+        int count = columns.size();
         while (count > 2 && nameWidth < MIN_NAME_WIDTH) {
             count--;
-            nameWidth += widths.remove(this.columns.get(count));
+            nameWidth += widths.remove(columns.get(count));
         }
-        this.shownColumns = this.columns.subList(0, count);
+        this.shownColumns = columns.subList(0, count);
 
         this.columnWidths.clear();
         this.columnWidths.putAll(widths);

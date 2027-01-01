@@ -22,9 +22,9 @@ public abstract class FilePickerScreen extends Screen {
     protected static final List<FileColumn> FILE_COLUMNS = List.of(
         FileColumn.NAME, FileColumn.SIZE, FileColumn.MODIFIED);
     protected static final List<FileColumn> IMAGE_COLUMNS = List.of(
-        FileColumn.NAME, FileColumn.DIMENSIONS, FileColumn.SIZE, FileColumn.MODIFIED);
+        FileColumn.NAME, FileColumn.DIMENSIONS, FileColumn.IMAGE_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
     private static final List<FileColumn> SOUND_COLUMNS = List.of(
-        FileColumn.NAME, FileColumn.DURATION, FileColumn.SIZE, FileColumn.MODIFIED);
+        FileColumn.NAME, FileColumn.DURATION, FileColumn.SOUND_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
 
     private @Nullable FilePickerWidget filePicker;
 

@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.client.gui;
 
+import dev.adventurecraft.awakening.image.ImageFormat;
 import dev.adventurecraft.awakening.image.ImageLoader;
 import dev.adventurecraft.awakening.layout.Size;
 import dev.adventurecraft.awakening.util.FileDisplayUtil;
@@ -34,12 +35,28 @@ public enum FileColumn {
             return new Cell(FileDisplayUtil.shortDuration(duration), duration.toMillis());
         }
     },
+    /** Of sounds and music. */
+    SOUND_FORMAT("Format", null) {
+        @Override
+        public @Nullable Cell read(Path path) throws IOException {
+            OggUtil.Format format = OggUtil.readFormat(path);
+            return format == null ? null : new Cell(format.toDisplayText(), 0);
+        }
+    },
     /** Of images. */
     DIMENSIONS("Dimensions", "1024x1024") {
         @Override
         public Cell read(Path path) throws IOException {
-            Size size = ImageLoader.loadSize(path.toFile());
+            Size size = ImageLoader.loadInfo(path.toFile()).size();
             return new Cell(size.w + "x" + size.h, (long) size.w * size.h);
+        }
+    },
+    /** Of images. */
+    IMAGE_FORMAT("Format", null) {
+        @Override
+        public Cell read(Path path) throws IOException {
+            ImageFormat format = ImageLoader.loadInfo(path.toFile()).format();
+            return new Cell(format.channelNames() + ", " + format.bitDepth() + " bits per channel", 0);
         }
     },
     SIZE("Size", "999.9 kB") {
@@ -68,9 +85,10 @@ public enum FileColumn {
     };
 
     private final String label;
-    private final String widestText;
+    private final @Nullable String widestText;
 
-    FileColumn(String label, String widestText) {
+    /** @param widestText null to show it only in the tooltip. */
+    FileColumn(String label, @Nullable String widestText) {
         this.label = label;
         this.widestText = widestText;
     }
@@ -79,8 +97,12 @@ public enum FileColumn {
         return this.label;
     }
 
-    /** Of the usual texts, to choose a width without reading any files. */
-    public String getWidestText() {
+    public boolean isOnlyInTooltip() {
+        return this.widestText == null;
+    }
+
+    /** Of the usual texts, to choose a width without reading any files. Null if it is only in the tooltip. */
+    public @Nullable String getWidestText() {
         return this.widestText;
     }
 
