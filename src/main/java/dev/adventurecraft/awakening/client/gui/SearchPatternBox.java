@@ -95,7 +95,7 @@ public class SearchPatternBox {
         if (button == this.matchWordsButton) {
             return "Match whole words";
         }
-        return button == this.useRegexButton ? "Use a regular expression" : null;
+        return button == this.useRegexButton ? "Use Java RegExp" : null;
     }
 
     private boolean handleButtonClick(Button button) {
