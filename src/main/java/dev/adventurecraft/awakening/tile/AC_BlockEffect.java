@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.AC_TerrainImage;
 import dev.adventurecraft.awakening.common.gui.AC_GuiEffect;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
+import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.client.render.block.ExFoliageColor;
 import dev.adventurecraft.awakening.extension.client.render.block.ExGrassColor;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -99,7 +100,7 @@ public class AC_BlockEffect extends TileEntityTile implements AC_ITriggerDebugBl
             if (biomeFile.exists()) {
                 AC_TerrainImage.loadBiomeMap(biomeFile);
             }
-            Minecraft.instance.levelRenderer.skyColorChanged();
+            ((ExWorldEventRenderer) Minecraft.instance.levelRenderer).updateAllTheRenderers();
             needsReloadForRevert = false;
         }
 
@@ -133,7 +134,7 @@ public class AC_BlockEffect extends TileEntityTile implements AC_ITriggerDebugBl
         }
 
         if (replaced) {
-            Minecraft.instance.levelRenderer.skyColorChanged();
+            ((ExWorldEventRenderer) Minecraft.instance.levelRenderer).updateAllTheRenderers();
         }
     }
 
