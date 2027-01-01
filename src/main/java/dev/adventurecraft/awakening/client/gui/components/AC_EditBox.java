@@ -212,7 +212,9 @@ public class AC_EditBox extends GuiComponent {
                 this.append(ClipboardHandler.getClipboard());
             }
             else if (key == Keyboard.KEY_C) {
-                ClipboardHandler.setClipboard(this.value.toString());
+                boolean isSelected = sel != null && !sel.isEmpty();
+                ClipboardHandler.setClipboard(
+                    isSelected ? this.value.substring(sel.absStart(), sel.absEnd()) : this.value.toString());
             }
             else if (key == Keyboard.KEY_X) {
                 if (sel != null && !sel.isEmpty()) {
