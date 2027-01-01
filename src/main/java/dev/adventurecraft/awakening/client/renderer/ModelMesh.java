@@ -14,7 +14,8 @@ import java.nio.ByteBuffer;
 /** The faces of a part of a model, in a buffer on the GPU. */
 public final class ModelMesh {
 
-    private final ChunkMesh mesh;
+    private final GLBuffer vertexBuffer;
+    private final int quadCount;
 
     public ModelMesh(GLDevice device, Polygon[] faces, float scale) {
         try (var stack = MemoryStack.stackPush()) {
@@ -34,12 +35,12 @@ public final class ModelMesh {
             }
             data.flip();
 
-            GLBuffer buffer = device.newBuffer(data.remaining());
-            device.bind(GLBufferTarget.ARRAY_BUFFER, buffer);
-            device.alloc(GLBufferTarget.ARRAY_BUFFER, buffer.sizeInBytes(), GLBufferUsage.STATIC_DRAW);
+            this.quadCount = faces.length;
+            this.vertexBuffer = device.newBuffer(data.remaining());
+            device.bind(GLBufferTarget.ARRAY_BUFFER, this.vertexBuffer);
+            device.alloc(GLBufferTarget.ARRAY_BUFFER, this.vertexBuffer.sizeInBytes(), GLBufferUsage.STATIC_DRAW);
             device.uploadData(GLBufferTarget.ARRAY_BUFFER, 0, data);
             device.unbind(GLBufferTarget.ARRAY_BUFFER);
-            this.mesh = new ChunkMesh(buffer, null, GLElementType.SHORT, 0);
         }
     }
 
@@ -49,7 +50,14 @@ public final class ModelMesh {
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY);
 
-        this.mesh.draw(device);
+        device.bind(GLBufferTarget.ARRAY_BUFFER, this.vertexBuffer);
+        device.bindQuadElements(GLBufferTarget.ELEMENT_BUFFER, GLElementType.SHORT, this.quadCount);
+
+        int stride = MemoryTesselator.BYTE_STRIDE;
+        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L);
+        GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, 12L);
+        GL11.glNormalPointer(GL11.GL_BYTE, stride, 24L);
+        GL11.glDrawElements(GL11.GL_TRIANGLES, this.quadCount * 6, GLElementType.SHORT.symbol, 0);
 
         device.unbind(GLBufferTarget.ARRAY_BUFFER);
         device.unbind(GLBufferTarget.ELEMENT_BUFFER);
