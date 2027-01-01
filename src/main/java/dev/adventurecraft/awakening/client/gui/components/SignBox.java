@@ -72,19 +72,27 @@ public class SignBox extends AC_EditBox {
 
     /** Leaves out chars that can't be typed, the rest of a line once it is full, and lines past the last. */
     public @Override void append(CharSequence text, int start, int end) {
-        boolean isFull = false;
-        for (int i = start; i < end; i++) {
-            char ch = text.charAt(i);
-            if (ch == '\n') {
-                if (!this.insert("\n")) {
-                    return;
+        String[] lines = text.subSequence(start, end).toString().split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            // Break first, as the text after the caret then no longer takes up room in this line.
+            boolean isBroken = i < lines.length - 1 && this.insert("\n");
+            if (isBroken) {
+                this.moveCaret(-1);
+            }
+            for (char ch : lines[i].toCharArray()) {
+                if (this.isAllowed(ch) && !this.insert(String.valueOf(ch))) {
+                    break;
                 }
-                isFull = false;
             }
-            else if (!isFull && this.isAllowed(ch)) {
-                isFull = !this.insert(String.valueOf(ch));
+            if (!isBroken) {
+                return;
             }
+            this.moveCaret(1);
         }
+    }
+
+    private void moveCaret(int amount) {
+        this.expandSelection(new EditSelection(this.getSelectionOrFull().end() + amount), 0);
     }
 
     public @Override void charTyped(char codePoint, int key) {

@@ -26,6 +26,7 @@ class SignBoxTest {
     @Test
     void pasteStopsWhereLinesAreFull() {
         check(new String[] { "abc", "", "", "" }, 3, 3, "0123456789abcdef\nx", 1, 1, "abc0123456789ab", "x", "", "");
+        check(new String[] { "0123456789abcde", "", "", "" }, 5, 5, "X\nY", 1, 1, "01234X", "Y56789abcde", "", "");
         check(new String[] { "", "", "a", "" }, 3, 3, "\nb\nc", 3, 1, "", "", "a", "b");
     }
 
