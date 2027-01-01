@@ -19,8 +19,13 @@ public abstract class MixinLivingEntityRenderer {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/Model;render(FFFFFF)V"))
     private void renderAtOnce(Model model, float walk, float walkSpeed, float bob, float yaw, float pitch, float scale) {
         Tesselator.instance.begin();
-        model.render(walk, walkSpeed, bob, yaw, pitch, scale);
-        Tesselator.instance.end();
+        try {
+            model.render(walk, walkSpeed, bob, yaw, pitch, scale);
+        }
+        finally {
+            // The caller only logs exceptions, and the next draw would fail if this one is still open.
+            Tesselator.instance.end();
+        }
     }
 
     /** Draws no debug id for a mob outside the level, like the one shown in a spawner. */
