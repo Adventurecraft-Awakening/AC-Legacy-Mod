@@ -59,6 +59,21 @@ public abstract class ScriptModelBase implements ScriptColor {
         }
     }
 
+    /** Applies the position in blocks, and the rotation around it. */
+    protected final void moveAndRotate(float partialTick, Matrix4f matrix) {
+        float invDelta = 1.0F - partialTick;
+        double x = partialTick * this.x + invDelta * this.prevX;
+        double y = partialTick * this.y + invDelta * this.prevY;
+        double z = partialTick * this.z + invDelta * this.prevZ;
+        matrix.translate((float) x, (float) y, (float) z);
+
+        float rad = MathF.toRadians(partialTick);
+        float invRad = MathF.toRadians(invDelta);
+        matrix.rotateY(rad * this.yaw + invRad * this.prevYaw);
+        matrix.rotateX(rad * this.pitch + invRad * this.prevPitch);
+        matrix.rotateZ(rad * this.roll + invRad * this.prevRoll);
+    }
+
     protected void render(float partialTick, Matrix4f transform) {
         if (boxes.isEmpty()) {
             return;
