@@ -616,7 +616,8 @@ final class ChatSuggestions {
     /** @return the upper edge of the hint */
     private int renderHint(Font font, int bottom, int maxWidth) {
         TextRendererState state = ((ExTextRenderer) font).createState();
-        var text = new WrappedText(List.of(this.hint.getCounter()), List.of(this.hint.getText()), state, maxWidth);
+        var text = new WrappedText(
+            List.of(this.hint.getCounter()), List.of(this.hint.getText()), state, maxWidth, WrappedText.INDENT);
 
         int top = bottom - text.height() - 2;
         this.fillBackground(top, bottom, text.width());

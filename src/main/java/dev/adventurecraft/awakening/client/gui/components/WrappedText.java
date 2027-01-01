@@ -12,13 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Texts below each other. Those that are too long go on in indented lines, if possible after a comma, so that a
+ * Texts below each other. Those that are too long go on in more lines, if possible after a comma, so that a
  * parameter stays together with its type.
  */
 public final class WrappedText {
 
     private static final int LINE_HEIGHT = 10;
-    private static final int INDENT = 8;
+    /** Tells the lines of one text from the next text. */
+    public static final int INDENT = 8;
     private static final int LABEL_GAP = 6;
     /** The space between two texts, to tell them from the lines of one. */
     private static final int TEXT_GAP = 4;
@@ -31,8 +32,13 @@ public final class WrappedText {
     private record Line(String label, TextLayout text, TextLine range, int x, int y) {
     }
 
-    /** @param labels what is in front of each text, or empty for nothing */
-    public WrappedText(List<String> labels, List<TextLayout> texts, TextRendererState state, int maxWidth) {
+    /**
+     * @param labels what is in front of each text, or empty for nothing
+     * @param indent of the lines after the first of a text, such as {@link #INDENT}, or 0
+     */
+    public WrappedText(
+        List<String> labels, List<TextLayout> texts, TextRendererState state, int maxWidth, int indent
+    ) {
         int labelWidth = labels.stream()
             .mapToInt(label -> state.measureLiteral(label, 0, label.length()))
             .max().orElse(0);
@@ -46,10 +52,10 @@ public final class WrappedText {
             TextLayout text = texts.get(i);
             String label = labels.isEmpty() ? "" : labels.get(i);
             this.height += this.lines.isEmpty() ? 0 : TEXT_GAP;
-            int indent = state.measure(text) > maxWidth - x ? INDENT : 0;
-            for (TextLine line : LineBreaker.split(text, measurer, Math.max(1, maxWidth - x - indent), true)) {
+            int textIndent = state.measure(text) > maxWidth - x ? indent : 0;
+            for (TextLine line : LineBreaker.split(text, measurer, Math.max(1, maxWidth - x - textIndent), true)) {
                 boolean isFirst = line.start() == 0;
-                int lineX = isFirst ? x : x + indent;
+                int lineX = isFirst ? x : x + textIndent;
                 this.lines.add(new Line(isFirst ? label : "", text, line, lineX, this.height));
                 this.height += LINE_HEIGHT;
                 this.width = Math.max(this.width, lineX + line.width());

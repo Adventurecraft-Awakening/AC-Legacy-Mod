@@ -257,7 +257,8 @@ public final class SuggestionPopup {
         List<String> labels = texts.size() < 2
             ? List.of()
             : IntStream.rangeClosed(1, texts.size()).mapToObj(Integer::toString).toList();
-        var text = new WrappedText(labels, texts, state, screenWidth - PADDING * 4 - barWidth);
+        var text = new WrappedText(
+            labels, texts, state, screenWidth - PADDING * 4 - barWidth, WrappedText.INDENT);
         int textHeight = Math.min(text.height(), list.top() - PANEL_GAP - PADDING);
         if (textHeight < ROW_HEIGHT) {
             return null;

@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.WrappedText;
 import dev.adventurecraft.awakening.extension.client.gui.components.ExButton;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -31,6 +32,7 @@ public class SearchPatternBox {
 
     private final AC_EditBox textBox; // TODO: use AC_ValueBox<Pattern>
     private final Font font;
+    private final int messageLeft;
     private final Button matchCaseButton;
     private final Button matchWordsButton;
     private final Button useRegexButton;
@@ -44,9 +46,11 @@ public class SearchPatternBox {
     private @Nullable Pattern pattern;
     private @Nullable CodeTree.Mistake mistake;
 
-    public SearchPatternBox(Screen parent, IntRect layoutRect) {
+    /** @param messageLeft how far messages below the box may reach to the left, before they wrap */
+    public SearchPatternBox(Screen parent, IntRect layoutRect, int messageLeft) {
         this.textBox = new AC_EditBox(layoutRect, "");
         this.font = ((ExScreen) parent).getFont();
+        this.messageLeft = messageLeft;
 
         this.matchCaseButton = new Button(10001, 0, 0, "");
         this.matchWordsButton = new Button(10002, 0, 0, "");
@@ -223,20 +227,23 @@ public class SearchPatternBox {
             this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
 
         var rect = this.textBox.getRect();
-        var font = (ExTextRenderer) this.font;
-
-        int textWidth = font.measureText(mistake.message(), 0).width();
-        int x = rect.x + rect.w - textWidth - 4;
+        var state = ((ExTextRenderer) this.font).createState();
+        var text = new WrappedText(
+            List.of(), List.of(AC_EditBox.colorCodes(mistake.message())), state,
+            rect.right() - 8 - this.messageLeft, 0);
+        int x = rect.right() - 4 - text.width();
         int y = rect.y + rect.h + 4;
 
         // Over the header of the columns.
         var ts = Tesselator.instance;
-        var back = IntRect.fromEdges(x - 4, y - 2, rect.right(), y + 10);
+        var back = IntRect.fromEdges(x - 4, y - 2, rect.right(), y + text.height());
         DrawUtil.beginFill(ts);
         DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
         DrawUtil.endFill(ts);
 
-        font.drawString(mistake.message(), x, y, CodeColors.ERROR, true);
+        state.begin(ts);
+        text.draw(state, x, y, 0, text.height(), CodeColors.ERROR);
+        state.end();
     }
 
     public boolean isActive() {
