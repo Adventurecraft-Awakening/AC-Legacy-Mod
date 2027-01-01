@@ -36,6 +36,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -456,6 +457,10 @@ public final class ChatCheck {
         }
         throw new IllegalStateException("no button for the difficulty");
     }
+    /** Long enough for the tooltip. */
+    private static void hoverDifficulty() {
+        once(() -> Mouse.setCursorPosition(mc.width / 2 - 100, mc.height - 275)); waitTicks(20); drawn();
+    }
     private static void difficultyIs(int level, int options, String what) {
         waitTicks(2); // Each tick sets the one of the level.
         once(() -> expect(mc.level.difficulty == level && mc.options.difficulty == options, what, mc.level.difficulty + ", options: " + mc.options.difficulty));
@@ -468,9 +473,9 @@ public final class ChatCheck {
         send("/eval world.difficulty = 4"); message("a wrong difficulty", "must be from 0 to 3"); difficultyIs(3, 1, "a wrong difficulty changes nothing");
         send("/eval world.difficultyLock = true");
         once(() -> { var button = difficultyButton(); press(button.id); expect(!button.active && button.message.endsWith("Hard"), "a script locks the button", button.message); });
-        drawn(); shot("locked difficulty"); difficultyIs(3, 1, "the locked button changes nothing");
+        drawn(); hoverDifficulty(); shot("locked difficulty"); difficultyIs(3, 1, "the locked button changes nothing");
         quit(); title();
-        once(() -> { var button = difficultyButton(); expect(button.active && button.message.endsWith("Easy"), "the title screen has the one of the options", button.message); }); once(() -> mc.setScreen(new TitleScreen()));
+        once(() -> { var button = difficultyButton(); expect(button.active && button.message.endsWith("Easy"), "the title screen has the one of the options", button.message); }); hoverDifficulty(); shot("difficulty in the title screen"); once(() -> mc.setScreen(new TitleScreen()));
         once(() -> mc.selectLevel(SAVE, SAVE, 0)); inWorld("the same save");
         difficultyIs(3, 1, "the difficulty is saved"); once(() -> expect(!difficultyButton().active, "the lock is saved", ""));
     }
