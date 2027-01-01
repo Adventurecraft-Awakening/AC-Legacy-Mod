@@ -1,12 +1,16 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+
+import java.nio.file.Path;
 
 public class AC_GuiNPC extends ListScreen {
 
@@ -75,14 +79,21 @@ public class AC_GuiNPC extends ListScreen {
 
             this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
-            this.addFilePicker(
-                this.getRightHalf(20),
-                IMAGE_COLUMNS,
-                this.getMapFiles("npc"),
-                path -> "/npc/" + getFileName(path),
-                this.npc::getTexture,
-                this::setSkin
-            );
+            var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+                protected @Override String getKey(Path file) {
+                    return "/npc/" + super.getKey(file);
+                }
+
+                protected @Override String getPickedKey() {
+                    return npc.getTexture();
+                }
+
+                protected @Override void setPickedKey(String key) {
+                    setSkin(key);
+                }
+            };
+            picker.setFolder("npc");
+            this.addList(picker);
         }
         else if (this.page == 1) {
             this.selectedID = 0;
@@ -102,7 +113,15 @@ public class AC_GuiNPC extends ListScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
+            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override String getPickedKey() {
+                    return getScriptFile();
+                }
+
+                protected @Override void setPickedKey(String key) {
+                    updateScriptFile(key);
+                }
+            });
         }
     }
 

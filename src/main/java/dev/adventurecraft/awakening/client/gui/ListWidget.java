@@ -14,14 +14,12 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.util.*;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** A list whose items can be searched, sorted by columns, and picked. */
-public class ListWidget<T extends ListItem> extends ScrollableWidget {
+public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     private static final int BAR_HEIGHT = 20;
     private static final int HEADER_HEIGHT = 12;
@@ -54,28 +52,17 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final SearchPatternBox searchPatternBox;
     private Pattern searchPattern;
 
-    private final Supplier<String> pickedKey;
-    private final Consumer<String> onPick;
-
     private int hoveredIndex = -1;
 
     private IntPoint lastMousePoint = IntPoint.zero;
     private long mouseStillTime = 0L;
 
-    /**
-     * The screen keeps what is picked, so that it can also change it without the list.
-     *
-     * @param columns   those after the name. The last ones are left out if there is no space.
-     * @param pickedKey the key of the item that is highlighted.
-     * @param onPick    gets the key of each clicked item, also if it is picked already.
-     */
+    /** @param columns those after the name. The last ones are left out if there is no space. */
     public ListWidget(
         Screen parent,
         IntRect layoutRect,
         int entryHeight,
-        List<? extends ListColumn<? super T>> columns,
-        Supplier<String> pickedKey,
-        Consumer<String> onPick
+        List<? extends ListColumn<? super T>> columns
     ) {
         super(((ExScreen) parent).getMinecraft(), layoutRect, entryHeight);
 
@@ -83,13 +70,17 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         this.nextButtonX = layoutRect.x + 2;
         this.columns.add(ListColumn.NAME);
         this.columns.addAll(columns);
-        this.pickedKey = pickedKey;
-        this.onPick = onPick;
         this.setLayoutBorder(new IntBorder(0, 0, BAR_HEIGHT + HEADER_HEIGHT, 0));
         this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
         this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect), layoutRect);
         this.layoutColumns();
     }
+
+    /** The key of the highlighted item. The screen keeps it, so that it can also change it without the list. */
+    protected abstract String getPickedKey();
+
+    /** Gets the key of each clicked item, also if it is picked already. */
+    protected abstract void setPickedKey(String key);
 
     private static IntRect createPatternBoxRect(IntRect layoutRect) {
         var offset = new IntPoint(2, 0);
@@ -123,7 +114,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
     protected void entryClicked(int entryIndex, int buttonIndex, boolean doubleClick) {
         T item = this.getActiveList().get(entryIndex);
         if (buttonIndex == 0) {
-            this.onPick.accept(item.key());
+            this.setPickedKey(item.key());
         }
         else if (buttonIndex == 1) {
             this.itemRightClicked(item);
@@ -329,7 +320,7 @@ public class ListWidget<T extends ListItem> extends ScrollableWidget {
         T item = this.getActiveList().get(entryIndex);
         String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
-        boolean isPicked = item.key().equals(this.pickedKey.get());
+        boolean isPicked = item.key().equals(this.getPickedKey());
         if (isPicked || this.hoveredIndex == entryIndex) {
             int width = this.getContentRect().width();
             var selectRect = new Rect(entryLocation.x, entryLocation.y, width, entryHeight);

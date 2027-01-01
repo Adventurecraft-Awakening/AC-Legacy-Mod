@@ -4,6 +4,7 @@ import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
+import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.filesystem.FileIconFlags;
 import dev.adventurecraft.awakening.filesystem.FileIconOptions;
 import dev.adventurecraft.awakening.filesystem.FileIconRenderer;
@@ -19,43 +20,47 @@ import net.minecraft.client.renderer.Tesselator;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /** A list of files, with a tooltip for each. A right click shows the file in its folder. */
-public class FilePickerWidget extends ListWidget<FileItem> {
+public abstract class FilePickerWidget extends ListWidget<FileItem> {
+
+    public static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.SIZE, FileColumn.MODIFIED);
+    public static final List<FileColumn> IMAGE_COLUMNS = List.of(
+        FileColumn.DIMENSIONS, FileColumn.IMAGE_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
 
     private final List<FileColumn> columns;
-    private final Function<Path, String> toKey;
 
-    /**
-     * @param toKey what the screen keeps for a picked file, such as its name.
-     * @see ListWidget#ListWidget
-     */
-    public FilePickerWidget(
-        Screen parent,
-        IntRect layoutRect,
-        List<FileColumn> columns,
-        Function<Path, String> toKey,
-        Supplier<String> pickedKey,
-        Consumer<String> onPick
-    ) {
-        super(parent, layoutRect, 16, withoutTooltipOnly(columns), pickedKey, onPick);
+    public FilePickerWidget(Screen parent, IntRect layoutRect, List<FileColumn> columns) {
+        super(parent, layoutRect, 16, withoutTooltipOnly(columns));
         this.columns = columns;
-        this.toKey = toKey;
     }
 
     private static List<FileColumn> withoutTooltipOnly(List<FileColumn> columns) {
         return columns.stream().filter(column -> !column.isOnlyInTooltip()).toList();
     }
 
+    /** What the screen keeps for a picked file. */
+    protected String getKey(Path file) {
+        return file.getFileName().toString();
+    }
+
+    /** The files in a folder of the map. */
+    protected List<Path> getMapFiles(String folder) {
+        return FileUtil.listFiles(new File(((ExWorld) this.client.level).getLevelDir(), folder));
+    }
+
+    /** Shows the files in a folder of the map instead. */
+    public void setFolder(String folder) {
+        this.setFiles(this.getMapFiles(folder));
+    }
+
     /** Shows these files instead. */
     public void setFiles(List<Path> files) {
-        this.setItems(files.stream().map(file -> new FileItem(file, this.toKey.apply(file))).toList());
+        this.setItems(files.stream().map(file -> new FileItem(file, this.getKey(file))).toList());
     }
 
     @Override

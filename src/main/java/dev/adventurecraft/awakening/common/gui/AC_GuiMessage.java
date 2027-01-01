@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.SoundPicker;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -36,13 +37,17 @@ public class AC_GuiMessage extends ListScreen {
             this.messageBox.setRect(rect);
         }
 
-        var picker = this.addSoundPicker(
-            this.getRightHalf(20),
-            "sound",
-            ((ExWorld) this.msg.level).getSoundList(),
-            () -> this.msg.sound,
-            this::setSound
-        );
+        var sounds = ((ExWorld) this.msg.level).getSoundList();
+        var picker = new SoundPicker(this, this.getRightHalf(20), "sound", sounds) {
+            protected @Override String getPickedKey() {
+                return msg.sound;
+            }
+
+            protected @Override void setPickedKey(String key) {
+                setSound(key);
+            }
+        };
+        this.addList(picker);
         picker.addButton(IconButton.CLEAR, "filePicker.clearSound", () -> this.setSound(""));
     }
 

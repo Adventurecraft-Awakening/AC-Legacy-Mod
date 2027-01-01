@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.SoundPicker;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMusic;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -24,13 +25,15 @@ public class AC_GuiMusic extends ListScreen {
         super.init();
 
         this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
-        this.addSoundPicker(
-            this.getRightHalf(0),
-            "music",
-            ((ExWorld) this.world).getMusicList(),
-            () -> this.music.musicName,
-            name -> this.music.musicName = name
-        );
+        this.addList(new SoundPicker(this, this.getRightHalf(0), "music", ((ExWorld) this.world).getMusicList()) {
+            protected @Override String getPickedKey() {
+                return music.musicName;
+            }
+
+            protected @Override void setPickedKey(String key) {
+                music.musicName = key;
+            }
+        });
 
         this.fadeOut = new GuiSlider2(200, 4, 16, 10, String.format("Fade Out: %d", this.music.fadeOut), (float) this.music.fadeOut / 5000.0F);
         this.fadeIn = new GuiSlider2(201, 4, 38, 10, String.format("Fade In: %d", this.music.fadeIn), (float) this.music.fadeIn / 5000.0F);

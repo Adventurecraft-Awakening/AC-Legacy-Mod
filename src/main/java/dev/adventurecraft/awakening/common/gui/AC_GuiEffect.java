@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.common.gui;
 
 import java.util.ArrayList;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityEffect;
 import dev.adventurecraft.awakening.common.GuiSlider2;
@@ -144,14 +145,17 @@ public class AC_GuiEffect extends ListScreen {
 
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
-                    this.addFilePicker(
-                        this.getRightHalf(20),
-                        IMAGE_COLUMNS,
-                        this.getMapFiles("overlays"),
-                        ListScreen::getFileName,
-                        () -> this.effect.overlay,
-                        overlay -> this.effect.overlay = overlay
-                    );
+                    var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+                        protected @Override String getPickedKey() {
+                            return effect.overlay;
+                        }
+
+                        protected @Override void setPickedKey(String key) {
+                            effect.overlay = key;
+                        }
+                    };
+                    picker.setFolder("overlays");
+                    this.addList(picker);
                 } else if (this.page == 3) {
                     var9 = new Button(0, 4, 20, var1, 18, "Replace Textures");
                     if (!this.effect.replaceTextures && this.effect.revertTextures) {
@@ -161,14 +165,17 @@ public class AC_GuiEffect extends ListScreen {
                     }
 
                     this.buttons.add(var9);
-                    this.addFilePicker(
-                        this.getRightHalf(20),
-                        FILE_COLUMNS,
-                        this.getMapFiles("textureReplacement"),
-                        ListScreen::getFileName,
-                        () -> this.effect.textureReplacement,
-                        replacement -> this.effect.textureReplacement = replacement
-                    );
+                    var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.FILE_COLUMNS) {
+                        protected @Override String getPickedKey() {
+                            return effect.textureReplacement;
+                        }
+
+                        protected @Override void setPickedKey(String key) {
+                            effect.textureReplacement = key;
+                        }
+                    };
+                    picker.setFolder("textureReplacement");
+                    this.addList(picker);
                 }
             }
         }

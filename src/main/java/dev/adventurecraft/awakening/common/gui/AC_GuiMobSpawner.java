@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.common.gui;
 import dev.adventurecraft.awakening.client.gui.ListItem;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.ListWidget;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -143,14 +144,15 @@ public class AC_GuiMobSpawner extends ListScreen {
             for (String desc : EntityDescriptions.getDescriptions()) {
                 names.add(desc + " (Scripted)");
             }
-            var list = new ListWidget<MobItem>(
-                this,
-                this.getRightHalf(20),
-                16,
-                List.of(),
-                () -> this.mobSpawner.entityID,
-                name -> this.mobSpawner.entityID = name
-            );
+            var list = new ListWidget<MobItem>(this, this.getRightHalf(20), 16, List.of()) {
+                protected @Override String getPickedKey() {
+                    return mobSpawner.entityID;
+                }
+
+                protected @Override void setPickedKey(String key) {
+                    mobSpawner.entityID = key;
+                }
+            };
             list.setItems(names.stream().map(MobItem::of).toList());
             this.addList(list);
         }
@@ -174,7 +176,15 @@ public class AC_GuiMobSpawner extends ListScreen {
             buttons.add(this.setOnUpdate);
 
             // TODO: do not recreate widget
-            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
+            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override String getPickedKey() {
+                    return getScriptFile();
+                }
+
+                protected @Override void setPickedKey(String key) {
+                    updateScriptFile(key);
+                }
+            });
         }
     }
 

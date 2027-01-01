@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.LightHelper;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -87,7 +88,15 @@ public class AC_GuiWorldConfig extends ListScreen {
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
+            this.addList(new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override String getPickedKey() {
+                    return getScriptFile();
+                }
+
+                protected @Override void setPickedKey(String key) {
+                    updateScriptFile(key);
+                }
+            });
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);
