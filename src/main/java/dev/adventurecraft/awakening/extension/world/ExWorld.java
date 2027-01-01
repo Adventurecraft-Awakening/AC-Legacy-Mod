@@ -129,6 +129,11 @@ public interface ExWorld extends AC_LevelSource, LevelHeightAccessor {
 
     AC_UndoStack getUndoStack();
 
+    /** The name of a file in the music or sound folder of a map, such as "music.cave" for "Cave.ogg". */
+    static String getSoundName(String folder, String fileName) {
+        return folder + "." + fileName.toLowerCase().replace(".ogg", "");
+    }
+
     ArrayList<String> getMusicList();
 
     ArrayList<String> getSoundList();

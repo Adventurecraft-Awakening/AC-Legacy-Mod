@@ -51,6 +51,26 @@ public abstract class FilePickerScreen extends Screen {
         this.addFilePicker(x, y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
     }
 
+    /**
+     * @param folder "music" or "sound".
+     * @param loaded the names of sounds that the game knows. Files added since then don't play yet.
+     */
+    protected void addSoundPicker(
+        int x,
+        int y,
+        String folder,
+        List<String> loaded,
+        Supplier<String> pickedSound,
+        Consumer<String> onPick
+    ) {
+        Function<Path, String> toSound = path -> ExWorld.getSoundName(folder, getFileName(path));
+        List<Path> files = this.getMapFiles(folder)
+            .stream()
+            .filter(path -> loaded.contains(toSound.apply(path)))
+            .toList();
+        this.addFilePicker(x, y, files, toSound, pickedSound, onPick);
+    }
+
     protected void reloadScripts() {
         ((ExWorld) this.minecraft.level).getScriptHandler().loadScripts();
         if (this.filePicker != null) {

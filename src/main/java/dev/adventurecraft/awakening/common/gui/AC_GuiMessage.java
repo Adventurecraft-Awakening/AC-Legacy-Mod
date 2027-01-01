@@ -1,22 +1,19 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMessage;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.input.Keyboard;
 
-import java.util.ArrayList;
-
-public class AC_GuiMessage extends Screen {
+public class AC_GuiMessage extends FilePickerScreen {
 
     private static final String MESSAGE_LABEL = "Message:";
 
     private AC_TileEntityMessage msg;
-    private int page;
     private AC_EditBox messageBox;
 
     public AC_GuiMessage(AC_TileEntityMessage msg) {
@@ -24,6 +21,8 @@ public class AC_GuiMessage extends Screen {
     }
 
     public void init() {
+        super.init();
+
         Keyboard.enableRepeatEvents(true);
 
         int boxX = 4 + this.font.width(MESSAGE_LABEL) + 4;
@@ -36,44 +35,29 @@ public class AC_GuiMessage extends Screen {
             this.messageBox.setRect(rect);
         }
 
-        ArrayList<String> soundList = ((ExWorld) msg.level).getSoundList();
-
-        int soundsPerPage = 3 * ((this.height - 60) / 20);
-        for (int i = 0; i + soundsPerPage * this.page - 1 < soundList.size() && i < soundsPerPage; ++i) {
-            String name = "None";
-            if (i != 0 || this.page != 0) {
-                name = soundList.get(i + soundsPerPage * this.page - 1);
-            }
-
-            int x = 4 + i % 3 * this.width / 3;
-            int y = 60 + i / 3 * 20;
-            int w = (this.width - 16) / 3;
-
-            var button = new Button(i, x, y, w, 18, name);
-            this.buttons.add(button);
-        }
-
-        int pageCount = soundList.size() / soundsPerPage + 1;
-        for (int i = 0; i < pageCount; ++i) {
-            var button = new Button(100 + i, 4 + i * 50, 40, 46, 18, String.format("Page %d", i + 1));
-            this.buttons.add(button);
-        }
+        this.buttons.add(new Button(0, 4, 40, (this.width - 16) / 3, 18, "None"));
+        this.addSoundPicker(
+            0,
+            40,
+            "sound",
+            ((ExWorld) this.msg.level).getSoundList(),
+            () -> this.msg.sound,
+            this::setSound
+        );
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        String sound = this.msg.sound;
-        if (button.id == 0 && this.page == 0) {
-            sound = "";
-        } else if (button.id < 100) {
-            int soundId = 3 * ((this.height - 60) / 20);
-            sound = ((ExWorld) msg.level).getSoundList().get(button.id - 1 + soundId * this.page);
-        } else {
-            this.page = button.id - 100;
-            this.buttons.clear();
-            this.init();
+        if (this.clickPickerButton(button)) {
+            return;
         }
 
+        if (button.id == 0) {
+            this.setSound("");
+        }
+    }
+
+    private void setSound(String sound) {
         if (!this.msg.sound.equals(sound)) {
             this.msg.sound = sound;
             this.msg.setChanged();
@@ -87,9 +71,14 @@ public class AC_GuiMessage extends Screen {
 
     @Override
     public void tick() {
-        // The only text field: keep it focused (Enter would otherwise unfocus it).
-        this.messageBox.setActive(true);
+        super.tick();
+        this.focusMessage();
         this.messageBox.tick();
+    }
+
+    /** Keeps the message focused unless searching, as Enter and clicks on buttons would otherwise unfocus it. */
+    private void focusMessage() {
+        this.messageBox.setActive(!this.isSearching());
     }
 
     @Override
@@ -108,7 +97,7 @@ public class AC_GuiMessage extends Screen {
     protected void mouseClicked(int mouseX, int mouseY, int button) {
         super.mouseClicked(mouseX, mouseY, button);
         this.messageBox.clicked(mouseX, mouseY, button);
-        this.messageBox.setActive(true); // clicking a button must not unfocus the only text field
+        this.focusMessage();
     }
 
     public void render(int mouseX, int mouseY, float deltaTime) {
