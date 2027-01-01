@@ -28,27 +28,26 @@ public abstract class FilePickerScreen extends Screen {
     }
 
     /**
-     * Adds a picker from a point to the bottom right of the screen.
-     * The left of its top 20 pixels is free for a button.
+     * Adds a picker to the right half of the screen, from a height down to the bottom.
      *
      * @see FilePickerWidget#FilePickerWidget
      */
     protected void addFilePicker(
-        int x,
         int y,
         List<Path> files,
         Function<Path, String> toValue,
         Supplier<String> pickedValue,
         Consumer<String> onPick
     ) {
+        int x = this.width / 2;
         var rect = new IntRect(x, y, this.width - x, this.height - y);
         this.filePicker = new FilePickerWidget(this, rect, 16, toValue, pickedValue, onPick);
         this.filePicker.setLayoutBorder(new IntBorder(0, 0, 20, 0));
         this.filePicker.setFiles(files);
     }
 
-    protected void addScriptPicker(int x, int y, Supplier<String> pickedScript, Consumer<String> onPick) {
-        this.addFilePicker(x, y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
+    protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
+        this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
     }
 
     /**
@@ -56,7 +55,6 @@ public abstract class FilePickerScreen extends Screen {
      * @param loaded the names of sounds that the game knows. Files added since then don't play yet.
      */
     protected void addSoundPicker(
-        int x,
         int y,
         String folder,
         List<String> loaded,
@@ -68,7 +66,7 @@ public abstract class FilePickerScreen extends Screen {
             .stream()
             .filter(path -> loaded.contains(toSound.apply(path)))
             .toList();
-        this.addFilePicker(x, y, files, toSound, pickedSound, onPick);
+        this.addFilePicker(y, files, toSound, pickedSound, onPick);
     }
 
     protected void reloadScripts() {

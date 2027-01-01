@@ -37,7 +37,6 @@ public class AC_GuiMessage extends FilePickerScreen {
 
         this.buttons.add(new Button(0, 4, 40, (this.width - 16) / 3, 18, "None"));
         this.addSoundPicker(
-            0,
             40,
             "sound",
             ((ExWorld) this.msg.level).getSoundList(),

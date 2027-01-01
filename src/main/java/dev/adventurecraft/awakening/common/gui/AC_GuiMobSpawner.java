@@ -177,7 +177,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             buttons.add(new Button(65, 4, 124, (this.width - 12) / 3, 18, "None"));
 
             // TODO: do not recreate widget
-            this.addScriptPicker(this.width / 2, 124, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(124, this::getScriptFile, this::updateScriptFile);
         }
     }
 

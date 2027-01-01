@@ -79,16 +79,17 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
         } else if (this.page == 1) {
             this.selectedID = 0;
             var props = (ExWorldProperties) this.world.levelData;
-            this.setOnNewSave = new Button(0, 4, 24, "OnNewSave (selected): " + props.getOnNewSaveScript());
-            this.setOnLoad = new Button(1, 4, 46, "OnLoad: " + props.getOnLoadScript());
-            this.setOnUpdate = new Button(2, 4, 68, "OnUpdate: " + props.getOnUpdateScript());
+            int buttonWidth = Math.min(this.width / 2 - 8, 200);
+            this.setOnNewSave = new Button(0, 4, 24, buttonWidth, 20, "OnNewSave (selected): " + props.getOnNewSaveScript());
+            this.setOnLoad = new Button(1, 4, 46, buttonWidth, 20, "OnLoad: " + props.getOnLoadScript());
+            this.setOnUpdate = new Button(2, 4, 68, buttonWidth, 20, "OnUpdate: " + props.getOnUpdateScript());
             this.buttons.add(this.setOnNewSave);
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.buttons.add(new Button(3, 4, 90, 200, 20, "Reload Scripts"));
-            this.buttons.add(new Button(4, 4, 112, var1, 18, "None"));
-            this.addScriptPicker(0, 112, this::getScriptFile, this::updateScriptFile);
+            this.buttons.add(new Button(3, 4, 90, buttonWidth, 20, "Reload Scripts"));
+            this.buttons.add(new Button(4, 4, 112, buttonWidth, 20, "None"));
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);

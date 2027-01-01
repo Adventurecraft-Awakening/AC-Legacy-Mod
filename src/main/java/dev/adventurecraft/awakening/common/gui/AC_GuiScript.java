@@ -21,16 +21,17 @@ public class AC_GuiScript extends FilePickerScreen {
         super.init();
 
         this.selectedID = 0;
-        this.setOnTrigger = new Button(0, 4, 4, "OnTrigger (selected): " + this.script.onTriggerScriptFile);
-        this.setOnDetrigger = new Button(1, 4, 26, "OnDetrigger: " + this.script.onDetriggerScriptFile);
-        this.setOnUpdate = new Button(2, 4, 48, "OnUpdate: " + this.script.onUpdateScriptFile);
+        int buttonWidth = Math.min(this.width / 2 - 8, 200);
+        this.setOnTrigger = new Button(0, 4, 4, buttonWidth, 20, "OnTrigger (selected): " + this.script.onTriggerScriptFile);
+        this.setOnDetrigger = new Button(1, 4, 26, buttonWidth, 20, "OnDetrigger: " + this.script.onDetriggerScriptFile);
+        this.setOnUpdate = new Button(2, 4, 48, buttonWidth, 20, "OnUpdate: " + this.script.onUpdateScriptFile);
         this.buttons.add(this.setOnTrigger);
         this.buttons.add(this.setOnDetrigger);
         this.buttons.add(this.setOnUpdate);
 
-        this.buttons.add(new Button(3, 4, 70, 200, 20, "Reload Scripts"));
-        this.buttons.add(new Button(4, 4, 92, (this.width - 16) / 3, 18, "None"));
-        this.addScriptPicker(0, 92, this::getScriptFile, this::updateScriptFile);
+        this.buttons.add(new Button(3, 4, 70, buttonWidth, 20, "Reload Scripts"));
+        this.buttons.add(new Button(4, 4, 92, buttonWidth, 20, "None"));
+        this.addScriptPicker(0, this::getScriptFile, this::updateScriptFile);
     }
 
     private void resetNames() {
