@@ -467,6 +467,8 @@ public final class ChatCheck {
     }
     private static void difficulty() {
         once(() -> mc.options.difficulty = 1); difficultyIs(1, 1, "a save without a difficulty follows the options");
+        send("/eval world.difficultyLock = true"); once(() -> mc.options.difficulty = 2); difficultyIs(1, 2, "a lock keeps the difficulty");
+        send("/eval world.difficultyLock = false"); once(() -> mc.options.difficulty = 1);
         once(() -> { var button = difficultyButton(); press(button.id); expect(button.message.endsWith("Normal"), "the button shows the new difficulty", button.message); });
         difficultyIs(2, 1, "the button changes only the save");
         send("/eval world.difficulty = 3"); difficultyIs(3, 1, "a script changes only the save");

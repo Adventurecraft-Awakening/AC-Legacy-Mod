@@ -64,7 +64,12 @@ public class ScriptWorld implements ScopeTransient {
 
     /** If true, players can't change the difficulty in the options, but scripts still can. Is saved with the world. */
     public void setDifficultyLock(boolean value) {
-        ((ExWorldProperties) this.world.levelData).setDifficultyLock(value);
+        var props = (ExWorldProperties) this.world.levelData;
+        if (value && props.getDifficulty() == null) {
+            // Otherwise it would still follow the options, which can be changed in the title screen.
+            this.setDifficulty(this.world.difficulty);
+        }
+        props.setDifficultyLock(value);
     }
 
     public void triggerBlock(int x, int y, int z) {
