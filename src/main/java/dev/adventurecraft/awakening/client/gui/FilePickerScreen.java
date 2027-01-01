@@ -48,10 +48,25 @@ public abstract class FilePickerScreen extends Screen {
         Supplier<String> pickedValue,
         Consumer<String> onPick
     ) {
+        this.addPicker(y, columns, toValue, pickedValue, onPick).setFiles(files);
+    }
+
+    /** Like a file picker, but for other things that have names. */
+    protected void addNamePicker(int y, List<String> names, Supplier<String> pickedName, Consumer<String> onPick) {
+        this.addPicker(y, List.of(FileColumn.NAME), FilePickerScreen::getFileName, pickedName, onPick).setNames(names);
+    }
+
+    private FilePickerWidget addPicker(
+        int y,
+        List<FileColumn> columns,
+        Function<Path, String> toValue,
+        Supplier<String> pickedValue,
+        Consumer<String> onPick
+    ) {
         int x = this.width / 2;
         var rect = new IntRect(x, y, this.width - x, this.height - y);
         this.filePicker = new FilePickerWidget(this, rect, 16, columns, toValue, pickedValue, onPick);
-        this.filePicker.setFiles(files);
+        return this.filePicker;
     }
 
     /**

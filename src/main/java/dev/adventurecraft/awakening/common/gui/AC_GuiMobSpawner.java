@@ -83,8 +83,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         buttons.add(new Button(59, 4 + 2 * (4 + width), 0, width, 18, "Select Triggers"));
         buttons.add(new Button(60, 4 + 3 * (4 + width), 0, width, 18, "Select Scripts"));
 
-        // The file picker takes the right half, while the other pages need their height.
-        boolean isStacked = this.displayScreen == 3;
+        // Pickers take the right half, while the other pages need their height.
+        boolean isStacked = this.displayScreen == 0 || this.displayScreen == 3;
         int rightX = isStacked ? 4 : this.width / 2;
         int buttonWidth = Math.min(this.width / 2 - 8, 200);
 
@@ -123,25 +123,14 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         );
         buttons.add(button55);
 
-        int scriptIdOffset = 120;
-
         if (this.displayScreen == 0) {
-            buttons.add(new Button(56, 2, 84, 200, 14, getSpawnMsg(this.mobSpawner.spawnID)));
+            buttons.add(new Button(56, 4, 148, buttonWidth, 18, getSpawnMsg(this.mobSpawner.spawnID)));
 
-            int id = 0;
-            for (String type : entityTypes) {
-                int x = 2 + (width + 4) * (id % 4);
-                int y = (id / 4 + 1) * 14 + 84;
-                buttons.add(new Button(id + scriptIdOffset, x, y, width, 13, type));
-                ++id;
-            }
-
+            List<String> names = new ArrayList<>(entityTypes);
             for (String desc : EntityDescriptions.getDescriptions()) {
-                int x = 2 + (width + 4) * (id % 4);
-                int y = (id / 4 + 1) * 14 + 84;
-                buttons.add(new Button(id + scriptIdOffset, x, y, width, 13, desc + " (Scripted)"));
-                ++id;
+                names.add(desc + " (Scripted)");
             }
+            this.addNamePicker(20, names, () -> this.mobSpawner.entityID, name -> this.mobSpawner.entityID = name);
         }
         else if (this.displayScreen == 1) {
             buttons.add(new Button(52, 4, 84, 200, 18, getDropItemMsg(this.mobSpawner.dropItem)));
@@ -230,11 +219,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             if (this.displayScreen == 3) {
                 this.selectedID = button.id - 61;
                 this.resetNames();
-            }
-        }
-        else if (button.id >= 120) {
-            if (this.displayScreen == 0) {
-                this.mobSpawner.entityID = button.message;
             }
         }
         else if (button.id >= 70 && button.id < 120) {
