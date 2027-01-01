@@ -25,6 +25,27 @@ public enum FileColumn {
         }
     },
     /** Of sounds and music. */
+    TITLE("Title", null) {
+        @Override
+        public @Nullable Cell read(Path path) throws IOException {
+            return readTag(path, "TITLE");
+        }
+    },
+    /** Of sounds and music. */
+    ARTIST("Artist", null) {
+        @Override
+        public @Nullable Cell read(Path path) throws IOException {
+            return readTag(path, "ARTIST");
+        }
+    },
+    /** Of sounds and music. */
+    ALBUM("Album", null) {
+        @Override
+        public @Nullable Cell read(Path path) throws IOException {
+            return readTag(path, "ALBUM");
+        }
+    },
+    /** Of sounds and music. */
     DURATION("Duration", "59.9 s") {
         @Override
         public @Nullable Cell read(Path path) throws IOException {
@@ -113,6 +134,11 @@ public enum FileColumn {
 
     /** Reads the value for a file, or null if the file has none. */
     public abstract @Nullable Cell read(Path path) throws IOException;
+
+    private static @Nullable Cell readTag(Path path, String name) throws IOException {
+        String value = OggUtil.readTag(path, name);
+        return value == null ? null : new Cell(value, 0);
+    }
 
     /** @param order the number to sort by. */
     public record Cell(String text, long order) {

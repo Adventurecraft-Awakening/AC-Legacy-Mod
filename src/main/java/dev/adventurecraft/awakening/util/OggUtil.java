@@ -21,6 +21,9 @@ public final class OggUtil {
     /** Pages are at most 65307 bytes, so the end of a file with this size has the last one. */
     private static final int TAIL_SIZE = 65536;
 
+    /** Tags are at the start of a file, and are much smaller than this unless they contain a picture. */
+    private static final int TAGS_SIZE = 65536;
+
     /** In the first packet, after its type, "vorbis", version, channels, sample rate and highest bit rate. */
     private static final int NOMINAL_BIT_RATE_OFFSET = 1 + 6 + 4 + 1 + 4 + 4;
 
@@ -62,6 +65,52 @@ public final class OggUtil {
             return null;
         }
         return parseFormat(page);
+    }
+
+    /**
+     * Reads a tag of an Ogg Vorbis file, or returns null if it has none, or if the tags don't fit in {@link #TAGS_SIZE}.
+     *
+     * @param name such as "TITLE", in any case.
+     */
+    public static @Nullable String readTag(Path path, String name) throws IOException {
+        try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            Comment comment = readComment(file);
+            String value = comment == null ? null : comment.query(name);
+            return value == null || value.isBlank() ? null : value.strip();
+        }
+    }
+
+    /** Reads the second packet, which has the tags. */
+    private static @Nullable Comment readComment(RandomAccessFile file) throws IOException {
+        if (file.length() == 0) {
+            return null; // JOrbis makes no buffer for 0 bytes.
+        }
+        var info = new Info();
+        info.init();
+        var comment = new Comment();
+        comment.init();
+
+        SyncState sync = readPages(file, 0, TAGS_SIZE);
+        var stream = new StreamState();
+        var page = new Page();
+        var packet = new Packet();
+        int packetCount = 0;
+        while (sync.pageout(page) == 1) {
+            if (packetCount == 0) {
+                stream.init(page.serialno());
+            }
+            stream.pagein(page);
+            while (stream.packetout(packet) == 1) {
+                if (info.synthesis_headerin(comment, packet) < 0) {
+                    return null;
+                }
+                packetCount++;
+                if (packetCount == 2) {
+                    return comment;
+                }
+            }
+        }
+        return null;
     }
 
     private static SyncState readPages(RandomAccessFile file, long offset, int maxSize) throws IOException {

@@ -533,12 +533,14 @@ public class FilePickerWidget extends ScrollableWidget {
         Entry entry = this.getActiveList().get(entryIndex);
         Path path = entry.file();
 
+        IntRect layoutRect = this.getLayoutRect();
         List<String> lines = new ArrayList<>();
         lines.add(FileDisplayUtil.colorizePath(path.getFileName()));
         for (FileColumn column : this.columns) {
             var cell = entry.getCell(column);
             if (column != FileColumn.NAME && cell != null) {
-                lines.add("§7" + column.getLabel() + ": §r" + column.describe(cell));
+                String line = "§7" + column.getLabel() + ": §r" + column.describe(cell);
+                lines.add(this.cutText(line, layoutRect.width() - 10)); // Titles can be long.
             }
         }
 
@@ -551,12 +553,12 @@ public class FilePickerWidget extends ScrollableWidget {
             return;
         }
 
-        IntRect layoutRect = this.getLayoutRect();
+        int height = 11 * lines.size() + 6;
         int x = layoutRect.left() + layoutRect.width() / 2 - maxWidth / 2;
-        int y = mousePoint.y + 4;
+        int y = Math.min(mousePoint.y + 4, layoutRect.bot() - height);
 
         int xEnd = x + maxWidth + 10;
-        int yEnd = y + 11 * lines.size() + 6;
+        int yEnd = y + height;
 
         fillGradient(x, y, xEnd, yEnd, 0xe0000000, 0xe0000000);
 
