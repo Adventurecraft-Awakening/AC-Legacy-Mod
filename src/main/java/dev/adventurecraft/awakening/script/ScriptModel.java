@@ -1,6 +1,5 @@
 package dev.adventurecraft.awakening.script;
 
-import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import net.minecraft.client.model.geom.ModelPart;
 import org.lwjgl.util.vector.Matrix4f;
@@ -16,6 +15,15 @@ public class ScriptModel extends ScriptModelBase {
         this.addToRendering();
         this.textureWidth = width;
         this.textureHeight = height;
+    }
+
+    /**
+     * Attaches another model, so that it moves and rotates with this one.
+     * It no longer follows the entity or model that it was attached to.
+     */
+    public void add(ScriptModelBase model) {
+        model.attachedTo = null;
+        model.modelAttachment = this;
     }
 
     //Old method
@@ -59,17 +67,6 @@ public class ScriptModel extends ScriptModelBase {
     @Override
     protected void transform(float deltaTime, Matrix4f matrix) {
         super.transform(deltaTime, matrix);
-
-        float invDelta = 1.0F - deltaTime;
-        double x = deltaTime * this.x + invDelta * this.prevX;
-        double y = deltaTime * this.y + invDelta * this.prevY;
-        double z = deltaTime * this.z + invDelta * this.prevZ;
-        matrix.translate((float) x, (float) y, (float) z);
-
-        float rad = MathF.toRadians(deltaTime);
-        float invRad = MathF.toRadians(invDelta);
-        matrix.rotateY(rad * this.yaw + invRad * this.prevYaw);
-        matrix.rotateX(rad * this.pitch + invRad * this.prevPitch);
-        matrix.rotateZ(rad * this.roll + invRad * this.prevRoll);
+        this.moveAndRotate(deltaTime, matrix);
     }
 }
