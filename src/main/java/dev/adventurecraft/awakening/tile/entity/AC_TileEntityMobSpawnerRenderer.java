@@ -3,16 +3,22 @@ package dev.adventurecraft.awakening.tile.entity;
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.entity.AC_EntityLivingScript;
 import dev.adventurecraft.awakening.extension.block.ExBlock;
+import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.util.GLUtil;
 import dev.adventurecraft.awakening.world.BlockPos;
+import net.minecraft.client.Lighting;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Squid;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.TileEntity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,6 +40,10 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
 
     /** Mobs to draw, with null for what can't be made. They are never added to the level. */
     private final Map<MobKey, Entity> mobs = new HashMap<>();
+
+    /** The angle of mobs in menus: seen from above, and turned to the side while they don't spin. */
+    private static final float MENU_PITCH = 20.0F;
+    private static final float MENU_YAW = 30.0F;
 
     @Override
     public void setLevel(Level level) {
@@ -75,15 +85,7 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         if (mob == null) {
             return;
         }
-        // Its light comes from where it is.
-        AC_TileEntityMobSpawner.moveWithRiders(mob, spawner.x + 0.5, spawner.y, spawner.z + 0.5, 0.0F);
-
-        float size = 2.0F;
-        for (Entity entity = mob; entity != null; entity = entity.rider) {
-            float top = (float) (entity.bb.y0 - mob.bb.y0) + entity.bbHeight;
-            size = Math.max(size, Math.max(entity.bbWidth, top));
-        }
-        float scale = 0.4375F * 2.0F / size;
+        float scale = 0.4375F * 2.0F / placeMob(spawner, mob, 2.0F);
         double spin = spawner.oSpin + (spawner.spin - spawner.oSpin) * tickTime;
         GL11.glPushMatrix();
         GL11.glTranslatef((float) x + 0.5F, (float) y + 0.4F, (float) z + 0.5F);
@@ -91,13 +93,76 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         GL11.glRotatef(-30.0F, 1.0F, 0.0F, 0.0F);
         GL11.glTranslatef(0.0F, -0.4F, 0.0F);
         GL11.glScalef(scale, scale, scale);
-        float light = spawner.level.getBrightness(spawner.x, spawner.y, spawner.z);
+        drawMob(mob, spawner.level.getBrightness(spawner.x, spawner.y, spawner.z));
+        GL11.glPopMatrix();
+    }
+
+    /** Draws the mob of a spawner into a box of a menu, like the player in the inventory. */
+    public void renderMobInMenu(AC_TileEntityMobSpawner spawner, IntRect box, float tickTime) {
+        Entity mob = this.getMob(spawner);
+        if (mob == null) {
+            return;
+        }
+        // Models are roughly as big as the hitbox, except for these.
+        float size = placeMob(spawner, mob, 1.0F);
+        // The position of carts and blocks is in the middle of their hitbox.
+        double lift = mob.y - mob.bb.y0;
+        if (mob instanceof Ghast) {
+            size = 7.5F;
+        }
+        else if (mob instanceof Squid) {
+            size = 2.0F;
+            lift = 1.25; // Its tentacles hang down.
+        }
+        float scale = Math.min(box.w, box.h) * 0.65F / size;
+        double spin = spawner.oSpin + (spawner.spin - spawner.oSpin) * tickTime;
+
+        IntRect clip = GLUtil.projectModelViewProj(box.asFloat()).round().asInt();
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(clip.x, clip.y, clip.w, clip.h);
+
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        GL11.glEnable(GL11.GL_COLOR_MATERIAL);
+        GL11.glPushMatrix();
+        GL11.glTranslatef(box.x + box.w / 2.0F, box.bot() - box.h * 0.2F, 200.0F);
+        GL11.glScalef(-scale, scale, scale);
+        GL11.glRotatef(180.0F, 0.0F, 0.0F, 1.0F);
+        // The light comes from the front, no matter how the mob is turned.
+        GL11.glRotatef(135.0F, 0.0F, 1.0F, 0.0F);
+        Lighting.turnOn();
+        GL11.glRotatef(-135.0F, 0.0F, 1.0F, 0.0F);
+        // From above, and turned to the side while it doesn't spin.
+        GL11.glRotatef(20.0F, 1.0F, 0.0F, 0.0F);
+        GL11.glRotatef((float) (30.0 + spin * 10.0 % 360.0), 0.0F, 1.0F, 0.0F);
+        GL11.glTranslatef(0.0F, (float) lift, 0.0F);
+        EntityRenderDispatcher.INSTANCE.playerRotY = 180.0F;
+        drawMob(mob, 1.0F);
+        GL11.glPopMatrix();
+        Lighting.turnOff();
+        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL11.glDisable(GL11.GL_DEPTH_TEST); // The rest of the menu goes on top.
+    }
+
+    /** Moves the mob into the spawner, as its light comes from where it is. Returns its size. */
+    private static float placeMob(AC_TileEntityMobSpawner spawner, Entity mob, float minSize) {
+        AC_TileEntityMobSpawner.moveWithRiders(mob, spawner.x + 0.5, spawner.y, spawner.z + 0.5, 0.0F);
+
+        float size = minSize;
+        for (Entity entity = mob; entity != null; entity = entity.rider) {
+            float top = (float) (entity.bb.y0 - mob.bb.y0) + entity.bbHeight;
+            size = Math.max(size, Math.max(entity.bbWidth, top));
+        }
+        return size;
+    }
+
+    private static void drawMob(Entity mob, float light) {
         for (Entity entity = mob; entity != null; entity = entity.rider) {
             // A spider's eyes leave the color white.
             GL11.glColor3f(light, light, light);
             EntityRenderDispatcher.INSTANCE.getRenderer(entity).render(entity, 0.0, entity.y - mob.y, 0.0, 0.0F, 1.0F);
         }
-        GL11.glPopMatrix();
     }
 
     private void renderBounds(AC_TileEntityMobSpawner entity, double x, double y, double z) {

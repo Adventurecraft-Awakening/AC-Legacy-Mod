@@ -3,12 +3,15 @@ package dev.adventurecraft.awakening.common.gui;
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
+import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
+import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawnerRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.tileentity.TileEntityRenderDispatcher;
 import net.minecraft.world.item.Item;
 
 import java.util.ArrayList;
@@ -240,6 +243,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
     @Override
     public void render(int mouseX, int mouseY, float tickTime) {
         this.fill(0, 0, this.width, this.height, Integer.MIN_VALUE);
+        this.renderMob(tickTime);
+
         int color = 14737632;
         this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 22, color);
         this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 32, color);
@@ -258,6 +263,25 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
 
         super.render(mouseX, mouseY, tickTime);
+    }
+
+    private void renderMob(float tickTime) {
+        // Below the buttons on the left, or next to the text at the top if there is no space.
+        int y = switch (this.displayScreen) {
+            case 0 -> 170;
+            case 1 -> 106;
+            case 2 -> 162;
+            default -> 216;
+        };
+        int width = Math.min(this.width / 2 - 8, 200);
+        var box = new IntRect(4, y, width, this.height - y - 4);
+        if (box.h < 50) {
+            box = new IntRect(4 + width - 40, 22, 40, 38);
+        }
+        this.fill(box.left(), box.top(), box.right(), box.bot(), 0x80000000);
+
+        var renderer = TileEntityRenderDispatcher.instance.getRenderer(this.mobSpawner);
+        ((AC_TileEntityMobSpawnerRenderer) renderer).renderMobInMenu(this.mobSpawner, box, tickTime);
     }
 
     @Override
