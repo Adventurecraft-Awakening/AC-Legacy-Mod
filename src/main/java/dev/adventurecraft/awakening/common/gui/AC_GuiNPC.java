@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 
-public class AC_GuiNPC extends FilePickerScreen {
+public class AC_GuiNPC extends ListScreen {
 
     private AC_EntityNPC npc;
     private EditBox npcName;

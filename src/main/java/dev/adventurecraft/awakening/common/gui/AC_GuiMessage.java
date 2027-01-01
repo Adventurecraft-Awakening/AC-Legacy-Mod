@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import org.lwjgl.input.Keyboard;
 
-public class AC_GuiMessage extends FilePickerScreen {
+public class AC_GuiMessage extends ListScreen {
 
     private static final String MESSAGE_LABEL = "Message:";
 

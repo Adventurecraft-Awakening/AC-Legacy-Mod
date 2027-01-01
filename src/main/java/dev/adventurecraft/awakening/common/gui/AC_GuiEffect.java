@@ -2,13 +2,13 @@ package dev.adventurecraft.awakening.common.gui;
 
 import java.util.ArrayList;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityEffect;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 
-public class AC_GuiEffect extends FilePickerScreen {
+public class AC_GuiEffect extends ListScreen {
 
     private static final float MAX_PARTICLES_PER_SPAWN = 1000;
     private static final float MAX_TICKS_BETWEEN_SPAWNS = 100;
@@ -148,7 +148,7 @@ public class AC_GuiEffect extends FilePickerScreen {
                         this.getRightHalf(20),
                         IMAGE_COLUMNS,
                         this.getMapFiles("overlays"),
-                        FilePickerScreen::getFileName,
+                        ListScreen::getFileName,
                         () -> this.effect.overlay,
                         overlay -> this.effect.overlay = overlay
                     );
@@ -165,7 +165,7 @@ public class AC_GuiEffect extends FilePickerScreen {
                         this.getRightHalf(20),
                         FILE_COLUMNS,
                         this.getMapFiles("textureReplacement"),
-                        FilePickerScreen::getFileName,
+                        ListScreen::getFileName,
                         () -> this.effect.textureReplacement,
                         replacement -> this.effect.textureReplacement = replacement
                     );

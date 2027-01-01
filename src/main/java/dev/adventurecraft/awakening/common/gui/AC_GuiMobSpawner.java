@@ -1,7 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.client.gui.ListItem;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.ListWidget;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-public class AC_GuiMobSpawner extends FilePickerScreen {
+public class AC_GuiMobSpawner extends ListScreen {
 
     private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
     private static final ItemRenderer itemRenderer = new ItemRenderer();

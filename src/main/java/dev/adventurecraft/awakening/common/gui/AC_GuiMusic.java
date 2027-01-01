@@ -1,6 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMusic;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.world.level.Level;
 
-public class AC_GuiMusic extends FilePickerScreen {
+public class AC_GuiMusic extends ListScreen {
 
     private Level world;
     private AC_TileEntityMusic music;

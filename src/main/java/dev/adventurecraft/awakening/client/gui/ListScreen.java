@@ -18,7 +18,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** A screen that can have any number of {@link ListWidget}s, such as file pickers, and passes its input on to them. */
-public abstract class FilePickerScreen extends Screen {
+public abstract class ListScreen extends Screen {
 
     protected static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.SIZE, FileColumn.MODIFIED);
     protected static final List<FileColumn> IMAGE_COLUMNS = List.of(
@@ -62,7 +62,7 @@ public abstract class FilePickerScreen extends Screen {
 
     protected void addScriptPicker(IntRect area, Supplier<String> pickedScript, Consumer<String> onPick) {
         var picker = this.addFilePicker(
-            area, FILE_COLUMNS, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
+            area, FILE_COLUMNS, this.getScripts(), ListScreen::getFileName, pickedScript, onPick);
         picker.addButton(IconButton.RELOAD, "filePicker.reloadScripts", () -> this.reloadScripts(picker));
         picker.addButton(IconButton.CLEAR, "filePicker.clearScript", () -> onPick.accept(""));
     }
