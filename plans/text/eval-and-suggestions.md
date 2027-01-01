@@ -203,6 +203,8 @@ The mixins into Rhino (what Rhino itself should fix is in [rhino-fixes.md](../sc
 - **`§` codes** have their color in messages and commands, and are suggested after a `§` (User, 2027-01-01), also in code. The list has
   the 16 colors and `§r`. Bold and the like are left out, as text can't set them: any other code means white. In code, they
   only get their color once it runs.
+  - **Not on servers** (User, 2027-01-01): vanilla disconnects players who send a char that `font.txt` lacks ("Illegal characters
+    in chat"). There a `§` can't be typed in chat, and is dropped from pasted or recalled text when it is sent.
 - **Distant future: a screen with a multi-line code editor and debugger** (User), which could use the same colors. So keep
   `CodeHighlighter` free of chat: it takes a tree, a lookup and a `Formatter` now. Open: a script file has local variables
   and functions that aren't running, so their names can only be known from the tree, not from live values.

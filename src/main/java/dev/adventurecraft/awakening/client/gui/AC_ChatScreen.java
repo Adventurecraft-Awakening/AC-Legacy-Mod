@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
@@ -109,6 +110,9 @@ public class AC_ChatScreen extends Screen {
         if (this.messageBox == null) {
             this.messageBox = new AC_EditBox(rect, "") {
                 protected @Override boolean isAllowed(char ch) {
+                    if (ch == ChatFormat.CODE_PREFIX) {
+                        return AC_ChatScreen.this.suggestions.allowsCodes();
+                    }
                     // Vanilla's font.txt lacks the backtick, so a server may refuse messages with it. Code stays here.
                     return super.isAllowed(ch) || ch == '`' && AC_ChatScreen.this.suggestions.isInCode();
                 }
@@ -148,6 +152,10 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (!this.minecraft.isCommand(text)) {
+            if (!this.suggestions.allowsCodes()) {
+                // Pasted, or from the history.
+                text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "");
+            }
             this.minecraft.player.chat(text);
         }
     }

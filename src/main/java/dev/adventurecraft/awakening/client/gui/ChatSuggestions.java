@@ -41,6 +41,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.Nullable;
@@ -57,7 +58,7 @@ import java.util.concurrent.Executors;
  * Suggests commands and code for a chat box, and colors them.
  * <p>
  * Like in modern vanilla, the list opens by itself in commands, including the code of {@code /eval}. Other text
- * is a message, and only has suggestions for {@code §} codes, right after a {@code §}.
+ * is a message, and only has suggestions for {@code §} codes, right after a {@code §}. Servers don't get those.
  * <p>
  * Code is parsed at once, as its colors need that. Finding out what the cursor is at, and matching and sorting names,
  * happen in the background. What looks at the objects of scripts runs on the main thread, as they can change at any
@@ -169,6 +170,11 @@ final class ChatSuggestions {
     boolean isInCode() {
         int start = this.findCode(this.box.getValue());
         return start >= 0 && this.box.getSelectionOrFull().absStart() >= start;
+    }
+
+    /** Whether text can have {@code §} codes. Vanilla's font.txt lacks the {@code §}, so servers disconnect who sends one. */
+    boolean allowsCodes() {
+        return !(this.player instanceof MultiplayerLocalPlayer);
     }
 
     private ScopeInspector createInspector() {
@@ -287,7 +293,7 @@ final class ChatSuggestions {
         else {
             answer = CompletableFuture.completedFuture(null);
         }
-        if (mode != Mode.HINT_ONLY && cursor > 0 && text.charAt(cursor - 1) == ChatFormat.CODE_PREFIX) {
+        if (mode != Mode.HINT_ONLY && cursor > 0 && text.charAt(cursor - 1) == ChatFormat.CODE_PREFIX && this.allowsCodes()) {
             answer = answer.thenApply(other -> suggestCodes(cursor - 1, other));
         }
 

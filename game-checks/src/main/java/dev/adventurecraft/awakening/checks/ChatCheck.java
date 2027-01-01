@@ -25,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import org.lwjgl.input.Keyboard;
 
@@ -98,6 +99,10 @@ public final class ChatCheck {
 
     private static Object get(Class<?> c, Object o, String name) {
         try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); }
+        catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+    }
+    private static void set(Class<?> c, Object o, String name, Object value) {
+        try { var f = c.getDeclaredField(name); f.setAccessible(true); f.set(o, value); }
         catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
     }
     private static Object call(Class<?> c, Object o, String name, Class<?>[] types, Object... args) {
@@ -409,6 +414,18 @@ public final class ChatCheck {
             more("b"); settle(); once(() -> expect(listed() == 0, "the list closes after the code", listed()));
         }
         put("/eval world.rayTraceBlocks('§"); once(() -> expect(hint() != null && picked().equals("§0"), "the hint stays with the codes", hint()));
+        // As on a server, which disconnects players who send a §.
+        put("a"); once(() -> {
+            var local = mc.player; var sent = new String[1];
+            var remote = new MultiplayerLocalPlayer(mc, mc.level, mc.user, null) { public @Override void chat(String text) { sent[0] = text; } };
+            set(CS, suggestions(), "player", remote);
+            key('§', Keyboard.KEY_NONE); expect(box().equals("a"), "no § in a message to a server", box());
+            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§cb");
+            mc.player = remote;
+            try { call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]); }
+            finally { mc.player = local; set(CS, suggestions(), "player", local); }
+            expect("acb".equals(sent[0]), "a pasted § isn't sent to a server", sent[0]);
+        });
         put("/gam"); once(() -> expect(picked().equals("gamerule"), "commands", picked())); shot("ghost text");
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
