@@ -208,7 +208,7 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
                 start += error.columnNumber();
                 end = start + piece.length();
                 // Rhino may stop inside a piece, such as before the "]" of "[b-a]".
-                Matcher pieces = CodeHighlighter.REGEXP_PIECE.matcher(this.source).region(start, patternEnd);
+                Matcher pieces = CodeHighlighter.JS_REGEXP_PIECE.matcher(this.source).region(start, patternEnd);
                 while (pieces.find() && pieces.start() < end) {
                     end = Math.max(end, pieces.end());
                 }

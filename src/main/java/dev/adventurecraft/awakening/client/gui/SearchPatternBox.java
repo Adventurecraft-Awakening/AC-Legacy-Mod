@@ -157,7 +157,7 @@ public class SearchPatternBox {
             return AC_EditBox.colorCodes(text);
         }
         var out = new LayoutFormatter(StyleSchema.DRAWN);
-        CodeHighlighter.highlightRegExp(text, 0, text.length(), out);
+        CodeHighlighter.highlightRegExp(text, 0, text.length(), CodeHighlighter.JAVA_REGEXP_PIECE, out);
         return out.build();
     }
 

@@ -17,12 +17,20 @@ import java.util.regex.Pattern;
 public final class CodeHighlighter implements NodeVisitor {
 
     /** The pieces of a regular expression that aren't plain text. Rhino's own parser doesn't tell where they are. */
-    static final Pattern REGEXP_PIECE = Pattern.compile("""
+    static final Pattern JS_REGEXP_PIECE = Pattern.compile("""
         (?<set> \\[ (?: \\\\. | [^\\]\\\\] )*+ ]? | \\. )
-        | (?<escape> \\\\ (?: u\\{\\w*} | u\\w{4} | x\\w{2} | c\\w | [pP]\\{[^}]*} | k<\\w*> | \\d+ | . ) )
+        | (?<escape> \\\\ (?: u\\{\\w*} | u\\w{4} | x\\w{2} | c\\w | [pP]\\{[^}]*} | k<[\\w$]*> | \\d+ | . ) )
         | (?<repeat> (?: [*+?] | \\{\\d+(?:,\\d*)?} ) \\?? )
-        | (?<group> \\( (?: \\?(?: [:=!] | <[=!] | <\\w*> ) )? | [)|^$] )
+        | (?<group> \\( (?: \\?(?: [:=!] | <[=!] | <[\\w$]*> ) )? | [)|^$] )
         """, Pattern.COMMENTS);
+
+    /** The same for those of Java. Unlike in JavaScript, sets can contain others, and "\Q.*\E" is plain text. */
+    public static final Pattern JAVA_REGEXP_PIECE = Pattern.compile("""
+        (?<set> %s | \\. )
+        | (?<escape> \\\\ (?: Q.*?(?:\\\\E|\\z) | u\\w{4} | x\\w{2} | c. | [pP]\\w | [xpPNb]\\{[^}]*} | k<\\w*> | \\d+ | . ) )
+        | (?<repeat> (?: [*+?] | \\{\\d+(?:,\\d*)?} ) [?+]? )
+        | (?<group> \\( (?: \\?(?: [=!>] | <[=!] | <\\w*> | [a-zA-Z]*(?:-[a-zA-Z]*)?[:)] ) )? | [)|^$] )
+        """.formatted(javaSet(4)), Pattern.COMMENTS);
 
     private final CodeTree tree;
     private final String source;
@@ -32,6 +40,12 @@ public final class CodeHighlighter implements NodeVisitor {
     private final ArrayDeque<Comment> comments;
     /** Where the text ends that is written. */
     private int written;
+
+    /** @param depth how many sets can be inside of each other in this one */
+    private static String javaSet(int depth) {
+        String inner = depth == 0 ? "\\[" : javaSet(depth - 1);
+        return "\\[ \\^? ]? (?: \\\\Q.*?(?:\\\\E|\\z) | \\\\. | [^\\[\\]\\\\] | %s )*+ ]?".formatted(inner);
+    }
 
     private CodeHighlighter(CodeTree tree, ToIntFunction<Name> nameColors, Formatter out) {
         this.tree = tree;
@@ -56,9 +70,13 @@ public final class CodeHighlighter implements NodeVisitor {
         }
     }
 
-    /** Colors a part of the text that is a regular expression, with or without the slashes around it. */
-    public static void highlightRegExp(String text, int start, int end, Formatter out) {
-        Matcher matcher = REGEXP_PIECE.matcher(text).region(start, end);
+    /**
+     * Colors a part of the text that is a regular expression, with or without the slashes around it.
+     *
+     * @param pieces the pattern for its language, such as {@link #JAVA_REGEXP_PIECE}
+     */
+    public static void highlightRegExp(String text, int start, int end, Pattern pieces, Formatter out) {
+        Matcher matcher = pieces.matcher(text).region(start, end);
         int written = start;
         while (matcher.find()) {
             write(out, text, written, matcher.start(), CodeColors.REGEXP);
@@ -119,7 +137,7 @@ public final class CodeHighlighter implements NodeVisitor {
 
     private void writeRegExp(int to) {
         if (to > this.written) {
-            highlightRegExp(this.source, this.written, to, this.out);
+            highlightRegExp(this.source, this.written, to, JS_REGEXP_PIECE, this.out);
             this.written = to;
         }
     }
