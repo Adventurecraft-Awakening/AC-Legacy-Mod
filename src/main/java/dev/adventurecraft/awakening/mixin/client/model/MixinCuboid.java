@@ -1,7 +1,7 @@
 package dev.adventurecraft.awakening.mixin.client.model;
 
 import dev.adventurecraft.awakening.client.gl.GLDevice;
-import dev.adventurecraft.awakening.client.renderer.ChunkMesh;
+import dev.adventurecraft.awakening.client.renderer.ModelMesh;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
 import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
@@ -58,7 +58,7 @@ public abstract class MixinCuboid implements ExCuboid {
     @Unique
     private int tHeight;
     @Unique
-    private ChunkMesh mesh;
+    private ModelMesh mesh;
 
     @Unique
     private GLDevice device() {
@@ -68,7 +68,7 @@ public abstract class MixinCuboid implements ExCuboid {
     @SuppressWarnings("OverwriteAuthorRequired")
     @Overwrite
     private void compile(float scale) {
-        this.mesh = ChunkMesh.fromFaces(this.device(), this.polygons, scale);
+        this.mesh = new ModelMesh(this.device(), this.polygons, scale);
         this.compiled = true;
     }
 
@@ -76,7 +76,7 @@ public abstract class MixinCuboid implements ExCuboid {
         method = {"render(F)V", "renderRollable"},
         at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glCallList(I)V", remap = false))
     private void drawMesh(int list) {
-        this.mesh.drawSingle(this.device());
+        this.mesh.draw(this.device());
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))

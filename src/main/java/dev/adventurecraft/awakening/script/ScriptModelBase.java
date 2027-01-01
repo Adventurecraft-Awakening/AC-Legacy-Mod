@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.script;
 
 import dev.adventurecraft.awakening.extension.client.model.ExCuboid;
+import dev.adventurecraft.awakening.extension.client.model.ExTexturedQuad;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
@@ -151,9 +152,7 @@ public abstract class ScriptModelBase implements ScriptColor {
                     result[i++] = vertex.u;
                     result[i++] = vertex.v;
                 }
-                // As in Polygon.render.
-                var corner = face.vertices[1].pos;
-                var normal = corner.vectorTo(face.vertices[2].pos).cross(corner.vectorTo(face.vertices[0].pos)).normalize();
+                var normal = ExTexturedQuad.getNormal(face);
                 result[i++] = (float) normal.x;
                 result[i++] = (float) normal.y;
                 result[i++] = (float) normal.z;
