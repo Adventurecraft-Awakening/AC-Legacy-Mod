@@ -61,14 +61,14 @@ public abstract class MixinCuboid implements ExCuboid {
     private ChunkMesh mesh;
 
     @Unique
-    private static GLDevice device() {
+    private GLDevice device() {
         return ((ExMinecraft) Minecraft.instance).getGlDevice();
     }
 
     @SuppressWarnings("OverwriteAuthorRequired")
     @Overwrite
     private void compile(float scale) {
-        this.mesh = ChunkMesh.fromFaces(device(), this.polygons, scale);
+        this.mesh = ChunkMesh.fromFaces(this.device(), this.polygons, scale);
         this.compiled = true;
     }
 
@@ -76,7 +76,7 @@ public abstract class MixinCuboid implements ExCuboid {
         method = {"render(F)V", "renderRollable"},
         at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glCallList(I)V", remap = false))
     private void drawMesh(int list) {
-        this.mesh.drawSingle(device());
+        this.mesh.drawSingle(this.device());
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))

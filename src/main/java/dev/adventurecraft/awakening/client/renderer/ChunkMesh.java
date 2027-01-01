@@ -13,9 +13,6 @@ public final class ChunkMesh {
     public static final int MAX_RENDER_LAYERS = 2;
     public static final int MAX_TEXTURES = 4;
 
-    /** For the faces of a model. The tesselator doesn't fill a block to its end. */
-    private static final BlockAllocator FACE_BLOCKS = new PoolingBlockAllocator(MemoryTesselator.BYTE_STRIDE * 5, 6);
-
     public final GLBuffer vertexBuffer;
     public final @Nullable GLBuffer indexBuffer;
     public final GLElementType indexType;
@@ -101,8 +98,10 @@ public final class ChunkMesh {
 
     public static ChunkMesh fromFaces(GLDevice device, Polygon[] faces, float scale) {
         var tesselator = MemoryTesselator.create();
-        tesselator.setAllocator(FACE_BLOCKS);
-        try (var mesh = new MemoryMesh(FACE_BLOCKS)) {
+        // One block for each face. The tesselator doesn't fill a block to its end.
+        var blocks = new PoolingBlockAllocator(MemoryTesselator.BYTE_STRIDE * 5, 0);
+        tesselator.setAllocator(blocks);
+        try (var mesh = new MemoryMesh(blocks)) {
             for (Polygon face : faces) {
                 face.render(tesselator, scale);
                 // Each face begins anew, which drops what is still in there.
