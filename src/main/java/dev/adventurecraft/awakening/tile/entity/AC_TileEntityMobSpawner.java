@@ -203,6 +203,12 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
         return id;
     }
 
+    /** Whether the entity is made from {@link #spawnID}. */
+    public boolean usesSpawnItem() {
+        String type = this.getEntityType();
+        return type.equals("Item") || type.equals("FallingSand");
+    }
+
     private boolean isOffOnPeaceful() {
         return this.level.difficulty == 0 && ExEntityRegistry.isRemovedOnPeaceful(this.getEntityType());
     }

@@ -31,6 +31,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
     private GuiSlider2 spawnCountSlider;
     private GuiSlider2 respawnSlider;
     private int displayScreen;
+    private Button spawnItemButton;
     Button setOnTrigger;
     Button setOnDetrigger;
     Button setOnUpdate;
@@ -130,7 +131,9 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         buttons.add(button55);
 
         if (this.displayScreen == 0) {
-            buttons.add(new Button(56, 4, 148, buttonWidth - 20, 18, getSpawnMsg(this.mobSpawner.spawnID)));
+            this.spawnItemButton = new Button(
+                56, 4, 148, buttonWidth - 20, 18, getSpawnMsg(this.mobSpawner.spawnID));
+            buttons.add(this.spawnItemButton);
 
             List<String> names = new ArrayList<>(entityTypes);
             for (String desc : EntityDescriptions.getDescriptions()) {
@@ -263,6 +266,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
 
         if (this.displayScreen == 0) {
+            this.spawnItemButton.active = this.mobSpawner.usesSpawnItem();
             this.renderHeldItem(4 + Math.min(this.width / 2 - 8, 200) - 18, 148);
         }
         super.render(mouseX, mouseY, tickTime);
@@ -283,6 +287,9 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         itemRenderer.renderAndDecorateItem(this.font, this.minecraft.textures, item, x + 1, y + 1);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
         Lighting.turnOff();
+        if (!this.spawnItemButton.active) {
+            this.fill(x, y, x + 18, y + 18, 0xa0404040);
+        }
     }
 
     private void renderMob(float tickTime) {
