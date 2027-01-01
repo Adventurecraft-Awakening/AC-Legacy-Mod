@@ -48,7 +48,7 @@ public final class GLUtil {
         int bx = floatToByte(x);
         int by = floatToByte(y);
         int bz = floatToByte(z);
-        return bx | (by << 8) | (bz << 16);
+        return (bx & 0xFF) | (by & 0xFF) << 8 | (bz & 0xFF) << 16;
     }
 
     private static int floatToByte(float value) {
