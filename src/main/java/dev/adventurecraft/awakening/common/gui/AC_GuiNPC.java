@@ -87,12 +87,13 @@ public class AC_GuiNPC extends FilePickerScreen {
         else if (this.page == 1) {
             this.selectedID = 0;
 
-            this.setOnCreated = new Button(0, 4, 24, "");
-            this.setOnUpdate = new Button(1, this.width / 2, 24, "");
-            this.setOnPathReached = new Button(2, 4, 46, "");
-            this.setOnAttacked = new Button(3, this.width / 2, 46, "");
-            this.setOnDeath = new Button(4, 4, 68, "");
-            this.setOnInteraction = new Button(5, this.width / 2, 68, "");
+            int buttonWidth = Math.min(this.width / 2 - 8, 200);
+            this.setOnCreated = new Button(0, 4, 24, buttonWidth, 20, "");
+            this.setOnUpdate = new Button(1, 4, 46, buttonWidth, 20, "");
+            this.setOnPathReached = new Button(2, 4, 68, buttonWidth, 20, "");
+            this.setOnAttacked = new Button(3, 4, 90, buttonWidth, 20, "");
+            this.setOnDeath = new Button(4, 4, 112, buttonWidth, 20, "");
+            this.setOnInteraction = new Button(5, 4, 134, buttonWidth, 20, "");
             this.buttons.add(this.setOnCreated);
             this.buttons.add(this.setOnUpdate);
             this.buttons.add(this.setOnPathReached);
@@ -101,9 +102,9 @@ public class AC_GuiNPC extends FilePickerScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.buttons.add(new Button(6, 4, 90, 200, 20, "Reload Scripts"));
-            this.buttons.add(new Button(7, 4, 112, (this.width - 16) / 3, 18, "None"));
-            this.addScriptPicker(112, this::getScriptFile, this::updateScriptFile);
+            this.buttons.add(new Button(6, 4, 156, buttonWidth, 20, "Reload Scripts"));
+            this.buttons.add(new Button(7, 4, 178, buttonWidth, 20, "None"));
+            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
         }
     }
 
