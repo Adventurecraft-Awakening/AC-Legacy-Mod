@@ -24,7 +24,7 @@ public abstract class FilePickerScreen extends Screen {
     protected static final List<FileColumn> IMAGE_COLUMNS = List.of(
         FileColumn.NAME, FileColumn.DIMENSIONS, FileColumn.SIZE, FileColumn.MODIFIED);
     private static final List<FileColumn> SOUND_COLUMNS = List.of(
-        FileColumn.NAME, FileColumn.LENGTH, FileColumn.SIZE, FileColumn.MODIFIED);
+        FileColumn.NAME, FileColumn.DURATION, FileColumn.SIZE, FileColumn.MODIFIED);
 
     private @Nullable FilePickerWidget filePicker;
 

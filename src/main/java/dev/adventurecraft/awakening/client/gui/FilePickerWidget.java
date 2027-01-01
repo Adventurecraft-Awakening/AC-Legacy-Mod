@@ -181,7 +181,7 @@ public class FilePickerWidget extends ScrollableWidget {
         int nameWidth = totalWidth;
         for (FileColumn column : this.columns) {
             if (column != FileColumn.NAME) {
-                int labelWidth = this.client.font.width(this.getLabel(column)) + ARROW_WIDTH;
+                int labelWidth = this.client.font.width(column.getLabel()) + ARROW_WIDTH;
                 int width = Math.max(labelWidth, this.client.font.width(column.getWidestText())) + CELL_PADDING * 2;
                 widths.put(column, width);
                 nameWidth -= width;
@@ -201,12 +201,6 @@ public class FilePickerWidget extends ScrollableWidget {
         if (this.getColumnWidth(0) < MIN_COLUMN_WIDTH) {
             this.columnWidths.putAll(widths); // Dragged in a wider picker.
         }
-    }
-
-    private String getLabel(FileColumn column) {
-        // Images have two sizes.
-        boolean isFileSize = column == FileColumn.SIZE && this.columns.contains(FileColumn.DIMENSIONS);
-        return isFileSize ? "File size" : column.getLabel();
     }
 
     private int getColumnWidth(int index) {
@@ -310,7 +304,7 @@ public class FilePickerWidget extends ScrollableWidget {
             }
 
             boolean isSorted = column == this.getSortColumn();
-            String label = this.getLabel(column) + (i == 0 ? " §7(" + this.getCountText() + ")" : "");
+            String label = column.getLabel() + (i == 0 ? " §7(" + this.getCountText() + ")" : "");
             int space = width - CELL_PADDING * 2 - (isSorted ? ARROW_WIDTH : 0);
             label = this.cutText(label, space);
             int labelWidth = this.client.font.width(label);
@@ -543,7 +537,7 @@ public class FilePickerWidget extends ScrollableWidget {
         for (FileColumn column : this.columns) {
             var cell = entry.getCell(column);
             if (column != FileColumn.NAME && cell != null) {
-                lines.add("§7" + this.getLabel(column) + ": §r" + column.describe(cell));
+                lines.add("§7" + column.getLabel() + ": §r" + column.describe(cell));
             }
         }
 

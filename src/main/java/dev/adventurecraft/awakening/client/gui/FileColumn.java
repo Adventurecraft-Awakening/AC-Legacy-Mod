@@ -24,18 +24,18 @@ public enum FileColumn {
         }
     },
     /** Of sounds and music. */
-    LENGTH("Length", "59.9 s") {
+    DURATION("Duration", "59.9 s") {
         @Override
         public @Nullable Cell read(Path path) throws IOException {
-            Duration length = OggUtil.readLength(path);
-            if (length == null) {
+            Duration duration = OggUtil.readLength(path);
+            if (duration == null) {
                 return null;
             }
-            return new Cell(FileDisplayUtil.shortDuration(length), length.toMillis());
+            return new Cell(FileDisplayUtil.shortDuration(duration), duration.toMillis());
         }
     },
     /** Of images. */
-    DIMENSIONS("Size", "1024x1024") {
+    DIMENSIONS("Dimensions", "1024x1024") {
         @Override
         public Cell read(Path path) throws IOException {
             Size size = ImageLoader.loadSize(path.toFile());
