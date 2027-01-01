@@ -13,6 +13,7 @@ import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.AC_MapInfo;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.extension.client.gui.screen.ExSignEditScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.js.CodeTree;
@@ -25,14 +26,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.tile.Tile;
+import net.minecraft.world.level.tile.entity.SignTileEntity;
 import org.lwjgl.input.Keyboard;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
@@ -435,7 +441,34 @@ public final class ChatCheck {
         put("/ev"); once(() -> expect(picked().equals("eval"), "/eval is suggested", picked()));
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
         openChat(); put("world."); tap(Keyboard.KEY_ESCAPE); once(() -> expect(mc.screen == null, "once for plain text", mc.screen));
+        signs();
         quit(); title();
+    }
+    private static void signs() {
+        var sign = new SignTileEntity[1];
+        IntSupplier x = () -> (int) Math.floor(mc.player.x), y = () -> (int) Math.floor(mc.player.y), z = () -> (int) Math.floor(mc.player.z) - 2;
+        BooleanSupplier use = () -> Tile.SIGN.use(mc.level, x.getAsInt(), y.getAsInt(), z.getAsInt(), mc.player);
+        once(() -> {
+            mc.level.setTile(x.getAsInt(), y.getAsInt() - 1, z.getAsInt(), Tile.STONE.id);
+            mc.level.setTileAndData(x.getAsInt(), y.getAsInt(), z.getAsInt(), Tile.SIGN.id, 0);
+            sign[0] = (SignTileEntity) mc.level.getTileEntity(x.getAsInt(), y.getAsInt(), z.getAsInt());
+            mc.player.yRot = 180; mc.player.xRot = 0;
+            AC_DebugMode.active = false; expect(!use.getAsBoolean() && mc.screen == null, "a sign does nothing without debug mode", mc.screen);
+            AC_DebugMode.active = true; expect(use.getAsBoolean() && mc.screen instanceof SignEditScreen, "a click on a sign edits it in debug mode", mc.screen);
+        });
+        more("§a0123456789abcdef"); once(() -> key('\r', Keyboard.KEY_RETURN)); more("x§cred§"); drawn();
+        once(() -> expect(List.of(sign[0].messages).equals(List.of("§a0123456789abcde", "x§cred§", "", "")), "codes don't count, Enter starts a line", List.of(sign[0].messages))); shot("sign");
+        once(() -> {
+            key((char) 0, Keyboard.KEY_UP);
+            var box = ((ExSignEditScreen) mc.screen).ac$getSignBox(); expect(box.caretLine() == 0 && box.caretColumn() == 7, "Up keeps the column", box.getSelection());
+            box.expandSelection(box.getSelection(), 15);
+        }); drawn(); shot("selection on a sign");
+        once(() -> { press(0); expect(mc.screen == null && sign[0].selectedLine == -1, "Done closes the sign", mc.screen); });
+        once(() -> {
+            var tag = new CompoundTag(); sign[0].save(tag); var loaded = new SignTileEntity(); loaded.load(tag);
+            expect(Arrays.equals(loaded.messages, sign[0].messages), "the whole line is loaded", List.of(loaded.messages));
+            tag.putString("Text1", "§a0123456789abcdef"); loaded.load(tag); expect(loaded.messages[0].equals("§a0123456789abcde"), "a longer one is cut", loaded.messages[0]);
+        }); waitTicks(5); drawn(); shot("sign in the world");
     }
     private static void boxIs2(int i, String what) { once(() -> expect(box().equals("/eval world." + name[i]), what, box())); }
 }
