@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 public class SignBox extends AC_EditBox {
 
     private final String[] messages;
+    private final String[] oldMessages;
     private final boolean isOnServer;
 
     /** @param messages the lines of the sign, which get each change */
@@ -23,6 +24,7 @@ public class SignBox extends AC_EditBox {
         // Without the empty lines at the end, which would leave no room for new ones.
         super(IntRect.zero, joinLines(messages));
         this.messages = messages;
+        this.oldMessages = messages.clone();
         this.isOnServer = isOnServer;
         this.setActive(true);
     }
@@ -46,6 +48,11 @@ public class SignBox extends AC_EditBox {
         for (int i = 0; i < this.messages.length; i++) {
             this.messages[i] = i < lines.length ? lines[i] : "";
         }
+    }
+
+    /** Gives the sign the text that it had before. */
+    public void discard() {
+        System.arraycopy(this.oldMessages, 0, this.messages, 0, this.messages.length);
     }
 
     // TODO: tell servers with AdventureCraft apart. Vanilla ones replace lines with a § or more than 15 chars by "!?".

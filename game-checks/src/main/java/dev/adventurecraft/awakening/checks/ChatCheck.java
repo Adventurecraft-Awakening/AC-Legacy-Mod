@@ -249,7 +249,8 @@ public final class ChatCheck {
         clear(); type(line); settle();
         once(() -> expect(want.equals(picked()), "\"" + line + "\" suggests \"" + want + "\"", picked() + " of " + listed()));
     }
-    private static void more(String text) { once(() -> { for (char c : text.toCharArray()) key(c, Keyboard.KEY_NONE); }); }
+    private static void more(String text) { once(() -> keys(text)); }
+    private static void keys(String text) { for (char c : text.toCharArray()) key(c, Keyboard.KEY_NONE); }
     /** Of the last drawn frame, so what was changed since needs {@link #drawn} first. It is saved in the background. */
     private static void shot(String what) {
         once(() -> ScreenshotSaver.grab(Minecraft.getWorkingDirectory().toPath(), mc.width, mc.height)
@@ -466,6 +467,10 @@ public final class ChatCheck {
             box.expandSelection(box.getSelection(), 15);
         }); drawn(); shot("selection on a sign");
         once(() -> { press(0); expect(mc.screen == null && sign[0].selectedLine == -1, "Done closes the sign", mc.screen); });
+        once(() -> {
+            var before = List.of(sign[0].messages); use.getAsBoolean(); keys("new"); var typed = List.of(sign[0].messages); key((char) 0, Keyboard.KEY_ESCAPE);
+            expect(mc.screen == null && !typed.equals(before) && List.of(sign[0].messages).equals(before), "Escape closes the sign and puts its text back", typed + " and " + List.of(sign[0].messages));
+        });
         once(() -> {
             var tag = new CompoundTag(); sign[0].save(tag); var loaded = new SignTileEntity(); loaded.load(tag);
             expect(Arrays.equals(loaded.messages, sign[0].messages), "the whole line is loaded", List.of(loaded.messages));

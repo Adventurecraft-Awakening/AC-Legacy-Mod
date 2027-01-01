@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.extension.client.gui.screen.ExSignEditScreen
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
+import org.lwjgl.input.Keyboard;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
@@ -49,7 +50,13 @@ public abstract class MixinSignEditScreen extends Screen implements ExSignEditSc
     @SuppressWarnings("OverwriteAuthorRequired")
     @Overwrite
     public void keyPressed(char eventCharacter, int eventKey) {
-        this.signBox.charTyped(eventCharacter, eventKey);
+        if (eventKey == Keyboard.KEY_ESCAPE) {
+            this.signBox.discard();
+            super.keyPressed(eventCharacter, eventKey); // Closes the screen.
+        }
+        else {
+            this.signBox.charTyped(eventCharacter, eventKey);
+        }
     }
 
     /** Vanilla only does this for "Done", so the text would be lost after leaving in another way. */
