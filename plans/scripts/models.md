@@ -2,7 +2,9 @@
 
 What `Model` and `ModelBlockbench` are for, how a Blockbench model maps to them, and what is left.
 
-**Status:** `Model.add` (#208) and `ModelBlockbench.addCube` are done. Neither was tried with a real `.bbmodel` file.
+**Status:** `Model.add` (#208), `ModelBlockbench.addCube` (#209) and `removeAll` (#213) are done. Three real `.bbmodel` files were converted to
+scripts and looked at in the game (2027-01-01): with up to 46 bones, 6 deep, and textures up to 256x256. Each corner is where the file has it, and
+has the right place in the texture.
 
 ## Moving a model in the world
 
@@ -24,7 +26,8 @@ their `modelAttachment`, which `root.add(part)` sets. Then `root.moveTo` and `ro
   the angles that `rotateBy` adds to, and interpolating matrices shrinks the model on the way.
 - `add` clears `attachedTo` of the model, as that wins over `modelAttachment` without a message. To follow an entity, set it on
   the root.
-- A root must stay in rendering, or its previous position isn't updated. Removing it doesn't hide its models.
+- A root must stay in rendering, or its previous position isn't updated. `removeFromRendering` of a root doesn't hide
+  its models, `removeAll` removes them too.
 - **Light:** with `colorMode` 3, a model copies the color of its root, which is white unless a script sets it. With 1, it has the
   light of its own `attachedTo`, which `add` clears, so its color then stays as it was.
 
@@ -71,7 +74,10 @@ They add to the values of a bone, per keyframe (`displayRotation` and `displayPo
 ## Left
 
 - **Ask the author of #152** whether an empty `Model` with `add` covers their case, and how they export models today.
-- Try a real `.bbmodel` with a large texture.
+- **The light of bent models:** the head of a hunched werewolf is nearly black on flat ground, as the light of its bones is read just below the
+  floor, even a quarter of a block higher. Reading the light once at the root, for all of its models, would fix it. Not decided (User, 2027-01-01).
+- **A converter:** `scripts/bbmodel_to_script.py` on the local branch `exp/bbmodel-to-script` turns a `.bbmodel` with box UV into a script and its
+  texture. Not in `main`.
 - **An exporter,** best as a small Blockbench plugin that writes these calls. The Java export of Blockbench doesn't fit: it has
   coordinates relative to the bone, can flip Y and uses radians.
 - **A texture per face** instead of box UV: six areas for each cube, with fractions, rotation and missing faces. Guess: 60
