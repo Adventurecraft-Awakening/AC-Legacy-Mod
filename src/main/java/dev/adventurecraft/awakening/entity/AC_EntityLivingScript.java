@@ -24,6 +24,8 @@ import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 
+import java.util.Objects;
+
 public class AC_EntityLivingScript extends Mob implements IEntityPather {
 
     private static final int PATH_RETRY_TICKS = 5;
@@ -337,12 +339,14 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
         return prevHeight;
     }
 
+    // Scripts can pass null to the setters below, which is the same as no script.
+
     public String getOnInteraction() {
         return onInteraction;
     }
 
     public void setOnInteraction(String onInteraction) {
-        this.onInteraction = onInteraction;
+        this.onInteraction = Objects.requireNonNullElse(onInteraction, "");
     }
 
     public String getOnDeath() {
@@ -350,7 +354,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     }
 
     public void setOnDeath(String onDeath) {
-        this.onDeath = onDeath;
+        this.onDeath = Objects.requireNonNullElse(onDeath, "");
     }
 
     public String getOnAttacked() {
@@ -358,7 +362,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     }
 
     public void setOnAttacked(String onAttacked) {
-        this.onAttacked = onAttacked;
+        this.onAttacked = Objects.requireNonNullElse(onAttacked, "");
     }
 
     public String getOnPathReached() {
@@ -366,7 +370,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     }
 
     public void setOnPathReached(String onPathReached) {
-        this.onPathReached = onPathReached;
+        this.onPathReached = Objects.requireNonNullElse(onPathReached, "");
     }
 
     public String getOnUpdate() {
@@ -374,7 +378,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     }
 
     public void setOnUpdate(String onUpdate) {
-        this.onUpdate = onUpdate;
+        this.onUpdate = Objects.requireNonNullElse(onUpdate, "");
     }
 
     public String getOnCreated() {
@@ -382,7 +386,7 @@ public class AC_EntityLivingScript extends Mob implements IEntityPather {
     }
 
     public void setOnCreated(String onCreated) {
-        this.onCreated = onCreated;
+        this.onCreated = Objects.requireNonNullElse(onCreated, "");
         this.ranOnCreated = false;
     }
 }
