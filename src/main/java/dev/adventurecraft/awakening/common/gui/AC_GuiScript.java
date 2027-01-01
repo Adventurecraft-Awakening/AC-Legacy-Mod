@@ -29,7 +29,7 @@ public class AC_GuiScript extends FilePickerScreen {
         this.buttons.add(this.setOnDetrigger);
         this.buttons.add(this.setOnUpdate);
 
-        this.addScriptPicker(0, this::getScriptFile, this::updateScriptFile);
+        this.addScriptPicker(this.getRightHalf(0), this::getScriptFile, this::updateScriptFile);
     }
 
     private void resetNames() {
@@ -47,7 +47,7 @@ public class AC_GuiScript extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button var1) {
-        if (this.clickPickerButton(var1)) {
+        if (this.clickListButton(var1)) {
             return;
         }
 

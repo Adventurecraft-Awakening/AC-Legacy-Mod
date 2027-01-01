@@ -76,7 +76,7 @@ public class AC_GuiNPC extends FilePickerScreen {
             this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
             this.addFilePicker(
-                20,
+                this.getRightHalf(20),
                 IMAGE_COLUMNS,
                 this.getMapFiles("npc"),
                 path -> "/npc/" + getFileName(path),
@@ -102,7 +102,7 @@ public class AC_GuiNPC extends FilePickerScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
         }
     }
 
@@ -118,7 +118,7 @@ public class AC_GuiNPC extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button btn) {
-        if (this.clickPickerButton(btn)) {
+        if (this.clickListButton(btn)) {
             return;
         }
 

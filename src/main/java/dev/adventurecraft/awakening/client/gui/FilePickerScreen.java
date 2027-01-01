@@ -7,16 +7,17 @@ import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.util.FileUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import org.jetbrains.annotations.Nullable;
+import org.lwjgl.input.Mouse;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** A screen that can have a {@link ListWidget}, such as a {@link FilePickerWidget}, and passes its input on to it. */
+/** A screen that can have any number of {@link ListWidget}s, such as file pickers, and passes its input on to them. */
 public abstract class FilePickerScreen extends Screen {
 
     protected static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.SIZE, FileColumn.MODIFIED);
@@ -26,53 +27,42 @@ public abstract class FilePickerScreen extends Screen {
         FileColumn.TITLE, FileColumn.ARTIST, FileColumn.ALBUM,
         FileColumn.DURATION, FileColumn.SOUND_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
 
-    private @Nullable ListWidget<?> list;
+    private List<ListWidget<?>> lists = List.of();
 
-    /** Removes the list, as screens also call this to change pages. */
+    /** Removes the lists, as screens also call this to change pages. */
     @Override
     public void init() {
-        this.list = null;
+        this.lists = new ArrayList<>(); // Not cleared, as a list may be what calls this.
     }
 
-    private IntRect getListArea(int y) {
+    /** The right half of the screen, from a height down to the bottom. */
+    protected IntRect getRightHalf(int y) {
         int x = this.width / 2;
         return new IntRect(x, y, this.width - x, this.height - y);
     }
 
-    /**
-     * Adds a picker to the right half of the screen, from a height down to the bottom.
-     *
-     * @see FilePickerWidget#FilePickerWidget
-     */
+    protected void addList(ListWidget<?> list) {
+        this.lists.add(list);
+    }
+
+    /** @see FilePickerWidget#FilePickerWidget */
     protected FilePickerWidget addFilePicker(
-        int y,
+        IntRect area,
         List<FileColumn> columns,
         List<Path> files,
         Function<Path, String> toValue,
         Supplier<String> pickedValue,
         Consumer<String> onPick
     ) {
-        var picker = new FilePickerWidget(this, this.getListArea(y), columns, toValue, pickedValue, onPick);
+        var picker = new FilePickerWidget(this, area, columns, toValue, pickedValue, onPick);
         picker.setFiles(files);
-        this.list = picker;
+        this.addList(picker);
         return picker;
     }
 
-    /** Like a file picker, but for other things that have names. */
-    protected <T extends ListItem> void addList(
-        int y,
-        List<T> items,
-        Supplier<String> pickedValue,
-        Consumer<String> onPick
-    ) {
-        var list = new ListWidget<T>(this, this.getListArea(y), 16, List.of(), pickedValue, onPick);
-        list.setItems(items);
-        this.list = list;
-    }
-
-    protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
+    protected void addScriptPicker(IntRect area, Supplier<String> pickedScript, Consumer<String> onPick) {
         var picker = this.addFilePicker(
-            y, FILE_COLUMNS, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
+            area, FILE_COLUMNS, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
         picker.addButton(IconButton.RELOAD, "filePicker.reloadScripts", () -> this.reloadScripts(picker));
         picker.addButton(IconButton.CLEAR, "filePicker.clearScript", () -> onPick.accept(""));
     }
@@ -82,7 +72,7 @@ public abstract class FilePickerScreen extends Screen {
      * @param loaded the names of sounds that the game knows. Files added since then don't play yet.
      */
     protected FilePickerWidget addSoundPicker(
-        int y,
+        IntRect area,
         String folder,
         List<String> loaded,
         Supplier<String> pickedSound,
@@ -93,7 +83,7 @@ public abstract class FilePickerScreen extends Screen {
             .stream()
             .filter(path -> loaded.contains(toSound.apply(path)))
             .toList();
-        return this.addFilePicker(y, SOUND_COLUMNS, files, toSound, pickedSound, onPick);
+        return this.addFilePicker(area, SOUND_COLUMNS, files, toSound, pickedSound, onPick);
     }
 
     private void reloadScripts(FilePickerWidget picker) {
@@ -114,55 +104,59 @@ public abstract class FilePickerScreen extends Screen {
         return path.getFileName().toString();
     }
 
-    /** Whether the search of the picker takes the keys. */
+    /** Whether the search of a list takes the keys. */
     protected boolean isSearching() {
-        return this.list != null && this.list.isSearching();
+        return this.lists.stream().anyMatch(ListWidget::isSearching);
     }
 
-    /** Whether the button is part of the picker, so that the screen must ignore it. */
-    protected boolean clickPickerButton(Button button) {
-        return this.list != null && this.list.buttonClicked(button);
+    /** Whether the button is part of a list, so that the screen must ignore it. */
+    protected boolean clickListButton(Button button) {
+        return this.lists.stream().anyMatch(list -> list.buttonClicked(button));
     }
 
     @Override
     public void mouseEvent() {
         super.mouseEvent();
-        if (this.list != null) {
-            this.list.onMouseEvent();
+        int x = Mouse.getEventX() * this.width / this.minecraft.width;
+        int y = this.height - Mouse.getEventY() * this.height / this.minecraft.height - 1;
+        for (ListWidget<?> list : this.lists) {
+            if (list.getLayoutRect().contains(new IntPoint(x, y))) {
+                list.onMouseEvent();
+            }
         }
     }
 
     @Override
     protected void keyPressed(char codepoint, int key) {
         super.keyPressed(codepoint, key);
-        if (this.list != null) {
-            this.list.charTyped(codepoint, key);
+        for (ListWidget<?> list : this.lists) {
+            list.charTyped(codepoint, key);
         }
     }
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
         super.mouseClicked(mouseX, mouseY, button);
-        if (this.list != null) {
-            this.list.clicked(new IntPoint(mouseX, mouseY), button);
+        for (ListWidget<?> list : this.lists) {
+            list.clicked(new IntPoint(mouseX, mouseY), button);
         }
     }
 
     @Override
     public void tick() {
-        if (this.list != null) {
-            this.list.tick();
+        for (ListWidget<?> list : this.lists) {
+            list.tick();
         }
     }
 
     @Override
     public void render(int mouseX, int mouseY, float tickTime) {
-        if (this.list != null) {
-            this.list.render(new IntPoint(mouseX, mouseY), tickTime);
+        for (ListWidget<?> list : this.lists) {
+            list.render(new IntPoint(mouseX, mouseY), tickTime);
         }
         super.render(mouseX, mouseY, tickTime);
-        if (this.list != null) {
-            this.list.renderButtonTooltip(new IntPoint(mouseX, mouseY));
+        for (ListWidget<?> list : this.lists) {
+            list.renderButtonTooltip(new IntPoint(mouseX, mouseY));
         }
     }
 }

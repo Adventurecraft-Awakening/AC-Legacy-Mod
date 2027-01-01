@@ -37,7 +37,7 @@ public class AC_GuiMessage extends FilePickerScreen {
         }
 
         var picker = this.addSoundPicker(
-            20,
+            this.getRightHalf(20),
             "sound",
             ((ExWorld) this.msg.level).getSoundList(),
             () -> this.msg.sound,
@@ -48,7 +48,7 @@ public class AC_GuiMessage extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button button) {
-        this.clickPickerButton(button);
+        this.clickListButton(button);
     }
 
     private void setSound(String sound) {

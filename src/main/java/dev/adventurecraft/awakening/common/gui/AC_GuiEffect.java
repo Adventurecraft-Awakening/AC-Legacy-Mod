@@ -145,7 +145,7 @@ public class AC_GuiEffect extends FilePickerScreen {
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
                     this.addFilePicker(
-                        20,
+                        this.getRightHalf(20),
                         IMAGE_COLUMNS,
                         this.getMapFiles("overlays"),
                         FilePickerScreen::getFileName,
@@ -162,7 +162,7 @@ public class AC_GuiEffect extends FilePickerScreen {
 
                     this.buttons.add(var9);
                     this.addFilePicker(
-                        20,
+                        this.getRightHalf(20),
                         FILE_COLUMNS,
                         this.getMapFiles("textureReplacement"),
                         FilePickerScreen::getFileName,
@@ -176,7 +176,7 @@ public class AC_GuiEffect extends FilePickerScreen {
     }
 
     protected void buttonClicked(Button btn) {
-        if (this.clickPickerButton(btn)) {
+        if (this.clickListButton(btn)) {
             return;
         }
 

@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.common.gui;
 
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.client.gui.ListItem;
+import dev.adventurecraft.awakening.client.gui.ListWidget;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -142,12 +143,16 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             for (String desc : EntityDescriptions.getDescriptions()) {
                 names.add(desc + " (Scripted)");
             }
-            this.addList(
-                20,
-                names.stream().map(MobItem::of).toList(),
+            var list = new ListWidget<MobItem>(
+                this,
+                this.getRightHalf(20),
+                16,
+                List.of(),
                 () -> this.mobSpawner.entityID,
                 name -> this.mobSpawner.entityID = name
             );
+            list.setItems(names.stream().map(MobItem::of).toList());
+            this.addList(list);
         }
         else if (this.displayScreen == 1) {
             buttons.add(new Button(52, this.width / 2, 22, buttonWidth, 18, getDropItemMsg(this.mobSpawner.dropItem)));
@@ -169,13 +174,13 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             buttons.add(this.setOnUpdate);
 
             // TODO: do not recreate widget
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
         }
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 

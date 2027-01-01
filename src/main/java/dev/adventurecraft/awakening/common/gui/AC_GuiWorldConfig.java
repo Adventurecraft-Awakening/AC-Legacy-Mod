@@ -87,7 +87,7 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.addScriptPicker(this.getRightHalf(20), this::getScriptFile, this::updateScriptFile);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);
@@ -107,7 +107,7 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 

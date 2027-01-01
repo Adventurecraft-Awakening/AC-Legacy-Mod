@@ -25,7 +25,7 @@ public class AC_GuiMusic extends FilePickerScreen {
 
         this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
         this.addSoundPicker(
-            0,
+            this.getRightHalf(0),
             "music",
             ((ExWorld) this.world).getMusicList(),
             () -> this.music.musicName,
@@ -39,7 +39,7 @@ public class AC_GuiMusic extends FilePickerScreen {
     }
 
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 
