@@ -16,6 +16,8 @@ import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import dev.adventurecraft.awakening.util.MathF;
 import dev.adventurecraft.awakening.util.ReverseMatcher;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrays;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -41,6 +43,10 @@ public class AC_EditBox extends GuiComponent {
 
     private int version;
     private int renderVersion;
+
+    /** See {@link #lineStarts()}. */
+    private final IntArrayList lineStarts = new IntArrayList();
+    private int linesVersion = -1;
 
     private int tickCount;
     private boolean visible = true;
@@ -124,44 +130,47 @@ public class AC_EditBox extends GuiComponent {
     public void append(CharSequence value, int start, int end) {
         int len = Math.min(this.getFreeLength(), end - start);
         if (len > 0) {
-            this.value.insert(this.turnSelectionIntoInsert(len), value, start, start + len);
-            this.onValueChanged();
+            this.insert(value.subSequence(start, start + len));
         }
     }
 
     public void append(char value) {
         if (this.getFreeLength() > 0) {
-            this.value.insert(this.turnSelectionIntoInsert(1), value);
-            this.onValueChanged();
+            this.insert(String.valueOf(value));
         }
     }
 
-    private int turnSelectionIntoInsert(int length) {
+    /**
+     * Puts text in place of the selection, and the caret after it.
+     *
+     * @return whether the box accepts it
+     */
+    protected boolean insert(CharSequence text) {
         EditSelection sel = this.selection;
-        if (sel == null) {
-            return this.value.length();
+        int start = sel == null ? this.value.length() : sel.absStart();
+        int end = sel == null ? start : sel.absEnd();
+
+        var edited = new StringBuilder(this.value).replace(start, end, text.toString());
+        if (!this.accepts(edited)) {
+            return false;
         }
-
-        int start = sel.absStart();
-        if (!sel.isEmpty()) {
-            this.value.delete(start, sel.absEnd());
-            this.onValueChanged();
+        this.value = edited;
+        if (sel != null) {
+            this.setSelection(new EditSelection(start + text.length()));
         }
-
-        this.setSelection(new EditSelection(start + length));
-        return start;
-    }
-
-    public void deleteSelection() {
-        EditSelection sel = this.selection;
-        if (sel == null || sel.isEmpty()) {
-            return;
-        }
-
-        int start = sel.absStart();
-        this.value.delete(start, sel.absEnd());
         this.onValueChanged();
-        this.setSelection(new EditSelection(start));
+        return true;
+    }
+
+    /** Whether an edit may change the value to this one. */
+    protected boolean accepts(CharSequence newValue) {
+        return true;
+    }
+
+    /** @return whether nothing is selected anymore */
+    public boolean deleteSelection() {
+        EditSelection sel = this.selection;
+        return sel == null || sel.isEmpty() || this.insert("");
     }
 
     public void tick() {
@@ -195,24 +204,39 @@ public class AC_EditBox extends GuiComponent {
                 this.moveSelection(sel, dir);
             }
         }
+        else if (sel != null && (key == Keyboard.KEY_UP || key == Keyboard.KEY_DOWN)) {
+            int dir = this.getLineMoveAmount(sel, key == Keyboard.KEY_DOWN);
+            if (dir != 0 && shiftDown) {
+                this.expandSelection(sel, dir);
+            }
+            else if (dir != 0) {
+                this.moveSelection(sel, dir);
+            }
+        }
         else if (sel != null && key == Keyboard.KEY_DELETE) {
             if (sel.isEmpty()) {
                 this.expandSelection(sel, this.getForwardMoveAmount(sel, ctrlDown));
             }
-            this.deleteSelection();
+            if (!this.deleteSelection()) {
+                this.setSelection(sel);
+            }
         }
         else if (sel != null && key == Keyboard.KEY_BACK) {
             if (sel.isEmpty()) {
                 this.expandSelection(sel, this.getBackMoveAmount(sel, ctrlDown));
             }
-            this.deleteSelection();
+            if (!this.deleteSelection()) {
+                this.setSelection(sel);
+            }
         }
         else if (ctrlDown || metaDown) {
             if (key == Keyboard.KEY_V) {
                 this.append(ClipboardHandler.getClipboard());
             }
             else if (key == Keyboard.KEY_C) {
-                ClipboardHandler.setClipboard(this.value.toString());
+                boolean isSelected = sel != null && !sel.isEmpty();
+                ClipboardHandler.setClipboard(
+                    isSelected ? this.value.substring(sel.absStart(), sel.absEnd()) : this.value.toString());
             }
             else if (key == Keyboard.KEY_X) {
                 if (sel != null && !sel.isEmpty()) {
@@ -251,6 +275,70 @@ public class AC_EditBox extends GuiComponent {
             return matcher.start() - start + 1;
         }
         return -start;
+    }
+
+    /** How far it is to the same column of the line above or below, or 0 if there is none. */
+    private int getLineMoveAmount(EditSelection origin, boolean down) {
+        int caret = origin.end();
+        int line = this.lineAt(caret);
+        int target = down ? line + 1 : line - 1;
+        if (target < 0 || target >= this.lineCount()) {
+            return 0;
+        }
+        int column = caret - this.lineStart(line);
+        return Math.min(this.lineStart(target) + column, this.lineEnd(target)) - caret;
+    }
+
+    /** Where each line starts, found again only after the value changed. */
+    private IntArrayList lineStarts() {
+        if (this.linesVersion != this.version) {
+            this.linesVersion = this.version;
+            this.lineStarts.clear();
+            this.lineStarts.add(0);
+            for (int i = this.value.indexOf("\n"); i != -1; i = this.value.indexOf("\n", i + 1)) {
+                this.lineStarts.add(i + 1);
+            }
+        }
+        return this.lineStarts;
+    }
+
+    public int lineCount() {
+        return this.lineStarts().size();
+    }
+
+    /** The text of a line, without its line break. */
+    public String getLine(int line) {
+        return this.value.substring(this.lineStart(line), this.lineEnd(line));
+    }
+
+    private int lineStart(int line) {
+        return this.lineStarts().getInt(line);
+    }
+
+    private int lineEnd(int line) {
+        return line + 1 < this.lineCount() ? this.lineStart(line + 1) - 1 : this.value.length();
+    }
+
+    /** The line that holds the offset. */
+    private int lineAt(int offset) {
+        IntArrayList starts = this.lineStarts();
+        int i = IntArrays.binarySearch(starts.elements(), 0, starts.size(), offset);
+        // Not a start: the insertion point is the next line, so the offset is in the one before.
+        return i >= 0 ? i : -i - 2;
+    }
+
+    private int caret() {
+        return this.selection == null ? this.value.length() : this.selection.end();
+    }
+
+    /** The line with the caret, from 0. */
+    public int caretLine() {
+        return this.lineAt(this.caret());
+    }
+
+    /** How many chars of its line are before the caret. */
+    public int caretColumn() {
+        return this.caret() - this.lineStart(this.caretLine());
     }
 
     public void expandSelection(EditSelection origin, int amount) {

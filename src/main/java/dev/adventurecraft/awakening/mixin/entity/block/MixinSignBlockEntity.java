@@ -5,8 +5,11 @@ import dev.adventurecraft.awakening.common.instruments.IInstrumentConfig;
 import dev.adventurecraft.awakening.common.instruments.Note;
 import dev.adventurecraft.awakening.common.instruments.Song;
 import dev.adventurecraft.awakening.extension.entity.block.ExSongContainer;
+import dev.adventurecraft.awakening.text.TextInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.util.Iterator;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
@@ -23,6 +26,17 @@ public abstract class MixinSignBlockEntity extends TileEntity implements ExSongC
     public int tickSinceStart;
 
     public Iterator<Note> songIterator;
+
+    /** Vanilla counts the chars of codes too. */
+    @Redirect(method = "load", at = @At(value = "INVOKE", target = "Ljava/lang/String;length()I"))
+    private int measureWithoutCodes(String line) {
+        return TextInput.lengthWithoutCodes(line);
+    }
+
+    @Redirect(method = "load", at = @At(value = "INVOKE", target = "Ljava/lang/String;substring(II)Ljava/lang/String;"))
+    private String cutWithoutCodes(String line, int start, int maxLength) {
+        return TextInput.cutWithoutCodes(line, maxLength);
+    }
 
     @Override
     public void tick() {

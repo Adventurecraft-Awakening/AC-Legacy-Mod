@@ -6,6 +6,9 @@ import net.minecraft.SharedConstants;
 /** Rules for text that the player enters. */
 public final class TextInput {
 
+    /** How long a line of a sign can be, as in vanilla, but without its {@code §} codes. */
+    public static final int MAX_SIGN_LINE = 15;
+
     private TextInput() {
     }
 
@@ -17,25 +20,26 @@ public final class TextInput {
         return ch == ChatFormat.CODE_PREFIX || SharedConstants.acceptableLetters.indexOf(ch) >= 0;
     }
 
-    /**
-     * Appends text to the line at the index, moving down a line at each line break. Drops chars that
-     * can't be typed, those past the maximum length of a line, and lines past the last.
-     *
-     * @return the index of the last line reached
-     */
-    public static int paste(String[] lines, int index, int maxLength, String text) {
-        String[] parts = text.split("\\R");
-        int count = Math.min(parts.length, lines.length - index);
-        for (int i = 0; i < count; i++) {
-            var line = new StringBuilder(lines[index + i]);
-            String part = parts[i];
-            for (int j = 0; j < part.length() && line.length() < maxLength; j++) {
-                if (isAllowed(part.charAt(j))) {
-                    line.append(part.charAt(j));
-                }
+    /** The length without {@code §} codes. A {@code §} at the end isn't counted either, so that its code can follow. */
+    public static int lengthWithoutCodes(CharSequence text) {
+        int length = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == ChatFormat.CODE_PREFIX) {
+                i++; // Skip the char of the code.
             }
-            lines[index + i] = line.toString();
+            else {
+                length++;
+            }
         }
-        return index + Math.max(count - 1, 0);
+        return length;
+    }
+
+    /** Cuts text that is longer than the maximum, as measured by {@link #lengthWithoutCodes}. */
+    public static String cutWithoutCodes(String text, int maxLength) {
+        int end = text.length();
+        while (lengthWithoutCodes(text.substring(0, end)) > maxLength) {
+            end--;
+        }
+        return text.substring(0, end);
     }
 }
