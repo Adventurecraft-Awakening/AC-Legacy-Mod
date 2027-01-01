@@ -83,6 +83,9 @@ public abstract class ListScreen extends Screen {
             list.render(new IntPoint(mouseX, mouseY), tickTime);
         }
         super.render(mouseX, mouseY, tickTime);
+        for (ListWidget<?> list : this.lists) {
+            list.renderHoverTooltipUnderMouse(new IntPoint(mouseX, mouseY));
+        }
         this.renderButtonTooltip(mouseX, mouseY);
     }
 

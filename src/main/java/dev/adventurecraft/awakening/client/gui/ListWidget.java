@@ -508,11 +508,10 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
         this.renderHeader(mouseLocation);
         this.searchPatternBox.render();
-
-        this.renderHoverTooltipUnderMouse(mouseLocation);
     }
 
-    private void renderHoverTooltipUnderMouse(IntPoint mousePoint) {
+    /** Has to come after all lists of the screen, as they would cover it. */
+    public void renderHoverTooltipUnderMouse(IntPoint mousePoint) {
         IntPoint mouseDelta = mousePoint.sub(this.lastMousePoint).abs();
         if (mouseDelta.x > 5 || mouseDelta.y > 5) {
             this.lastMousePoint = mousePoint;
