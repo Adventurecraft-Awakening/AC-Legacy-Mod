@@ -648,5 +648,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
                 this.loadTexture(id, key);
             }
         });
+        this.replacedTextures.clear();
     }
 }
