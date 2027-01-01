@@ -5,8 +5,8 @@ MSAA, and worst with both (2027-01-01). On tiles, a wrong filter was most of it,
 filtering (AF) are left.
 
 **Status:** not scheduled, and waits for our own shaders: step 1 of [gpu-api.md](gpu-api.md). The User expects to do it after
-the graphics API is updated. Done so far: the trim of script models, the filter
-of linear mipmaps and the height of 3D grass, see below.
+the graphics API is updated. Done so far: the trim of script models and the filter
+of linear mipmaps, see below.
 
 **Recommendation:** texture arrays for tiles. For models, clamp the texture coordinates in the shader, and leave space
 around the faces in the texture.
@@ -76,15 +76,6 @@ rows of pixels, with mipmaps at 4. "Old" is before the fix of the filter:
   lines over the grass are gone, as long as AF and MSAA are off.
   - Distant terrain shimmers 7% more when the camera moves, still less than with "Nearest" or without mipmaps.
   - AF works as before with the nearest filter: fine stripes stay as sharp (M4 Pro; other drivers may need a linear one).
-- **3D grass is only as high as its blades.** With MSAA or AF, the tile above it in the atlas showed one block over the ground.
-  Now empty rows are next to the edge. In pictures of the same place with AF 16x, MSAA 4x and both, the dots and lines are gone.
-  The code of that check wasn't kept.
-  - `updateGrassTop` in `MixinTextureManager` counts the empty rows whenever `/terrain.png` loads, as maps can have taller
-    grass. The User finds that a little hacky, but fine until there are custom models.
-  - Once an animation draws on those tiles, the faces are a full block high again, as each frame could have another height. That
-    stays when it is removed, since its last frame does too, until the texture loads again.
-  - Then, and with grass that fills its tiles to the top, the edge bleeds as before.
-  - Other plants still bleed if their tile is filled to the top. With MSAA, tall grass has a faint line above it.
 
 ## Tiles: texture arrays
 
@@ -114,6 +105,12 @@ All faces of a model share a texture, so arrays don't help.
 
 ## Ruled out
 
+- **Drawing 3D grass only as high as its blades** (User, 2027-01-01: a workaround, to be solved properly). With MSAA or AF, the tile above
+  it in the atlas shows as dots and lines one block over the ground, though the top 11 of its 16 rows are empty.
+  - It was tried, by counting the empty rows whenever `/terrain.png` loads. In pictures of the same place with AF 16x, MSAA 4x and both,
+    the dots and lines were gone.
+  - But it put knowledge of grass into the texture manager, animations on those tiles needed a case of their own, and plants that fill
+    their tile to the top, such as tall grass, still had a faint line above them.
 - **A larger trim:** at the first level of mipmaps it would have to be a whole pixel, which cuts off what the map's
   author drew.
 - **Doing it with fixed function:** it has neither centroid sampling, clamping to an area nor arrays.

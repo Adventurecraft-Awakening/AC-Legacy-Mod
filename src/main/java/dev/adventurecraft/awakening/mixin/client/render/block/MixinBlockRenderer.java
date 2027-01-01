@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.mixin.client.render.block;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.tile.AC_BlockHalfStep;
 import dev.adventurecraft.awakening.tile.AC_BlockOverlay;
@@ -3009,22 +3008,19 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
 
         this.rand.setSeed(x * x * 3121L + x * 45238971L + z * z * 418711L + z * 13761L + y);
 
-        // Only as high as the blades. At the top of the tile, the one above it would bleed in with MSAA and AF.
-        float top = ((ExTextureManager) Minecraft.instance.textures).getGrassTop();
-
         int texId = 168;
         int texX = (texId & 15) << 4;
         int texY = texId & 240;
         texX += this.rand.nextInt(32);
         double u0 = texX / 256.0;
         double u1 = (texX + 15.99) / 256.0;
-        double v0 = (texY + 16 * top) / 256.0;
+        double v0 = texY / 256.0;
         double v1 = (texY + 15.99) / 256.0;
 
         double x0 = x + 0.05D;
         double x1 = x + 0.95D;
         double y0 = y + 1.0D;
-        double y1 = y + 2.0D - top;
+        double y1 = y + 2.0D;
         double z0 = z + 0.05D;
         double z1 = z + 0.95D;
 
@@ -3042,7 +3038,7 @@ public abstract class MixinBlockRenderer implements ExBlockRenderer {
         texX += this.rand.nextInt(32);
         u0 = texX / 256.0;
         u1 = (texX + 15.99) / 256.0;
-        v0 = (texY + 16 * top) / 256.0;
+        v0 = texY / 256.0;
         v1 = (texY + 15.99) / 256.0;
         ts.vertexUV(x0, y1, z1, u0, v0);
         ts.vertexUV(x0, y0, z1, u0, v1);

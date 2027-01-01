@@ -7,7 +7,6 @@ import dev.adventurecraft.awakening.client.render.MissingTexture;
 import dev.adventurecraft.awakening.common.AC_TextureAnimated;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
-import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.*;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -77,12 +76,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
     @Unique private HashMap<String, AC_TextureAnimated> textureAnimations = new HashMap<>();
     /** Images uploaded by {@link #registerTexture(ImageBuffer)}, in place of vanilla's loadedImages. */
     @Unique private final HashMap<Integer, ImageBuffer> loadedBuffers = new HashMap<>();
-    /** The tiles for 3D grass, in pixels of the terrain texture. */
-    @Unique private IntRect grassTiles = IntRect.zero;
-    /** How much of them is empty at the top. This and the next are read by the threads that build chunks. */
-    @Unique private volatile float grassTop;
-    /** Whether an animation may have drawn on them. One that is removed leaves its last frame. */
-    @Unique private volatile boolean isGrassAnimated;
 
     // The constructor draws vanilla's missingTex with Java2D. Skip every step of it; missingTex stays null.
 
@@ -415,10 +408,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
                 // image = this.makeStrip(image);
             }
 
-            if (Integer.valueOf(id).equals(this.idMap.get("/terrain.png"))) {
-                this.updateGrassTop(image);
-            }
-
             try {
                 this.loadTexture(image, id);
             }
@@ -435,56 +424,6 @@ public abstract class MixinTextureManager implements ExTextureManager {
             this.clamp = false;
             this.blur = false;
         }
-    }
-
-    @Override
-    public float getGrassTop() {
-        // Each frame could have another height.
-        return this.isGrassAnimated ? 0 : this.grassTop;
-    }
-
-    @Unique
-    private void setGrassTop(float top, boolean isAnimated) {
-        float prevTop = this.getGrassTop();
-        this.grassTop = top;
-        this.isGrassAnimated = isAnimated;
-        if (this.getGrassTop() != prevTop && Minecraft.instance.level != null) {
-            ((ExWorldEventRenderer) Minecraft.instance.levelRenderer).updateAllTheRenderers();
-        }
-    }
-
-    @Unique
-    private boolean drawsOnGrass(AC_TextureAnimated animation) {
-        IntRect rect = ((AC_TextureBinder) animation).getCurrentFrameRect();
-        return animation.texName.equals("/terrain.png") && !rect.intersect(this.grassTiles).isEmpty();
-    }
-
-    /** Maps can have their own grass, so the height of its blades isn't known. */
-    @Unique
-    private void updateGrassTop(ImageBuffer terrain) {
-        int w = terrain.getWidth();
-        int h = terrain.getHeight();
-        var tiles = IntRect.fromEdges(128 * w / 256, 160 * h / 256, 176 * w / 256, 176 * h / 256);
-        int rows = 0;
-        while (rows < tiles.h && !hasVisiblePixel(terrain.getRowSlice(tiles.y + rows), tiles.left(), tiles.right())) {
-            rows++;
-        }
-
-        this.grassTiles = tiles;
-        this.setGrassTop(
-            tiles.h == 0 ? 0 : rows / (float) tiles.h,
-            this.textureAnimations.values().stream().anyMatch(this::drawsOnGrass));
-    }
-
-    @Unique
-    private static boolean hasVisiblePixel(ByteBuffer row, int x0, int x1) {
-        for (int x = x0; x < x1; x++) {
-            // The alpha test of terrain is at 0.1.
-            if ((row.get(x * 4 + 3) & 255) > 25) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // TODO: move to GLDevice/GLTexture
@@ -682,15 +621,11 @@ public abstract class MixinTextureManager implements ExTextureManager {
     public void clearTextureAnimations() {
         // TODO: dispose resources?
         this.textureAnimations.clear();
-        this.setGrassTop(this.grassTop, false); // Only called for a new map, after its textures are loaded.
     }
 
     @Override
     public void registerTextureAnimation(String animationName, AC_TextureAnimated animation) {
         this.textureAnimations.put(animationName, animation);
-        if (this.drawsOnGrass(animation)) {
-            this.setGrassTop(this.grassTop, true);
-        }
     }
 
     @Override
