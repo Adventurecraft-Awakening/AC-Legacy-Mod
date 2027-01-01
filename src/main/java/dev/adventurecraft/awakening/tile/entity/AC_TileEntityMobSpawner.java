@@ -221,11 +221,9 @@ public class AC_TileEntityMobSpawner extends AC_TileEntityScript {
 
         switch (id) {
             case "FallingSand":
+                // Spawns nothing if no block was chosen: there is no tile with ID 0. Maps may rely on that.
                 if (this.spawnID >= 256 || Tile.tiles[this.spawnID] == null) {
                     return null;
-                }
-                if (this.spawnID == 0) {
-                    this.spawnID = 12;
                 }
                 ((FallingTile) entity).tileId = this.spawnID;
                 ((ExFallingBlockEntity) entity).setMetadata(this.spawnMeta);

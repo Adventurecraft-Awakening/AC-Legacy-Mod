@@ -90,22 +90,22 @@ loom {
 
         wikiAssetExporter {
             client()
-            runDir("run/wiki-asset-exporter")
-            vmArgs(
+            runDirectory = file("run/wiki-asset-exporter")
+            jvmArguments.addAll(
                 "-XX:+UnlockDiagnosticVMOptions",
                 "-XX:+UseCompactObjectHeaders",
                 "-Dac.wiki.export=true",
                 "-Dac.wiki.exportDir=${wikiAssetExportDir}"
             )
-            ideConfigGenerated(false)
+            generateRunConfig = false
         }
 
         gameChecks {
             client()
-            runDir("game-checks/build/run")
-            vmArgs("-Dfabric.noGui=true") // A crash fails the run, instead of waiting in a dialog of Fabric Loader.
-            programArgs("--mapsDir", "maps", "--checkChunkThreads")
-            ideConfigGenerated(false)
+            runDirectory = file("game-checks/build/run")
+            jvmArguments.add("-Dfabric.noGui=true") // A crash fails the run, instead of waiting in a dialog of Fabric Loader.
+            programArguments.addAll("--mapsDir", "maps", "--checkChunkThreads")
+            generateRunConfig = false
         }
     }
 }

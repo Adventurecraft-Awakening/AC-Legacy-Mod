@@ -131,7 +131,6 @@ public class LocaleNode implements Node {
         catch (LocaleFormatException ex) {
             this.decomposedNodes = ImmutableList.of(Node.text(value));
         }
-        // Last, so a thread that sees the new language does not walk stale nodes (the fields are not volatile).
         this.decomposedWith = lang;
     }
 

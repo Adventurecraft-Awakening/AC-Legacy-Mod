@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.tile;
 
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.render.AC_TextureBinder;
 import dev.adventurecraft.awakening.common.AC_DebugMode;
 import dev.adventurecraft.awakening.common.AC_TerrainImage;
@@ -110,27 +111,22 @@ public class AC_BlockEffect extends TileEntityTile implements AC_ITriggerDebugBl
     public void replaceTextures(Level keyName, String replacementName) {
         File texFile = new File(((ExWorld) keyName).getLevelDir(), "textureReplacement/" + replacementName);
         if (!texFile.exists()) {
+            ACMod.LOGGER.warn("Missing list of texture replacements \"{}\".", texFile.getPath());
             return;
         }
 
         boolean replaced = false;
-        try {
-            var reader = new BufferedReader(new FileReader(texFile));
-            try {
-                while (reader.ready()) {
-                    String line = reader.readLine();
-                    String[] items = line.split(",", 2);
-                    if (items.length == 2) {
-                        replaced |= replaceTexture(keyName, items[0], items[1]);
-                    }
+        try (var reader = new BufferedReader(new FileReader(texFile))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] items = line.split(",", 2);
+                if (items.length == 2) {
+                    replaced |= replaceTexture(keyName, items[0].trim(), items[1].trim());
                 }
             }
-            catch (IOException e) {
-                e.printStackTrace();
-            }
         }
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
+        catch (IOException ex) {
+            ACMod.LOGGER.error("Failed to read texture replacements \"{}\".", texFile.getPath(), ex);
         }
 
         if (replaced) {
