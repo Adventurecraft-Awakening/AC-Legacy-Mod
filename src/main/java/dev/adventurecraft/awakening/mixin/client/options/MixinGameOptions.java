@@ -18,6 +18,7 @@ import net.minecraft.client.Options;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.locale.I18n;
 import net.minecraft.util.Language;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.tile.Tile;
@@ -31,6 +32,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import javax.annotation.Nullable;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.PrintWriter;
@@ -265,6 +267,23 @@ public abstract class MixinGameOptions implements ExGameOptions {
         }
 
         this.minecraft.levelRenderer.allChanged();
+    }
+
+    /** The open map or save, or null in the title screen and on servers. */
+    @Unique
+    private @Nullable Level getLocalLevel() {
+        Level level = this.minecraft.level;
+        return level != null && !level.isClientSide ? level : null;
+    }
+
+    /** Maps and saves have their own difficulty, and the one in the options is for those that never set it. */
+    @Inject(method = "toggle", at = @At("HEAD"), cancellable = true)
+    private void toggleLevelDifficulty(Option option, int value, CallbackInfo ci) {
+        Level level = this.getLocalLevel();
+        if (option == Option.DIFFICULTY && level != null) {
+            ((ExWorld) level).ac$setDifficulty((level.difficulty + value) & 3);
+            ci.cancel();
+        }
     }
 
     @Redirect(
@@ -616,7 +635,8 @@ public abstract class MixinGameOptions implements ExGameOptions {
             return prefix + ts.get("options.off");
         }
         else if (option == Option.DIFFICULTY) {
-            return prefix + ts.get(DIFFICULTIES[this.difficulty]);
+            Level level = this.getLocalLevel();
+            return prefix + ts.get(DIFFICULTIES[level != null ? level.difficulty : this.difficulty]);
         }
         else if (option == Option.GUI_SCALE) {
             return prefix + ts.get(GUI_SCALES[this.guiScale]);

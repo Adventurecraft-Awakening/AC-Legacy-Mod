@@ -23,7 +23,10 @@ import dev.adventurecraft.awakening.text.LineBreaker;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Option;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.OptionButton;
+import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
@@ -45,8 +48,8 @@ import java.util.function.IntSupplier;
 import java.util.stream.IntStream;
 
 /**
- * Checks chat in the running game: its keys, {@code /eval} and the suggestions. Logs "chatcheck:" lines, takes
- * screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
+ * Checks chat in the running game: its keys, {@code /eval} and the suggestions. Also signs and the difficulty. Logs
+ * "chatcheck:" lines, takes screenshots and then closes the game. Needs an empty map "chatcheck", and no saves or chat history of it.
  */
 public final class ChatCheck {
     private static final String MAP = "chatcheck", SAVE = MAP + " - Save 1";
@@ -443,7 +446,33 @@ public final class ChatCheck {
         put("/eval world."); once(() -> { key((char) 0, Keyboard.KEY_ESCAPE); key((char) 0, Keyboard.KEY_ESCAPE); expect(mc.screen == null, "Escape twice closes chat", mc.screen); });
         openChat(); put("world."); tap(Keyboard.KEY_ESCAPE); once(() -> expect(mc.screen == null, "once for plain text", mc.screen));
         signs();
+        difficulty();
         quit(); title();
+    }
+    private static Button difficultyButton() {
+        mc.setScreen(new OptionsScreen(null, mc.options));
+        for (Object o : mc.screen.buttons) {
+            if (o instanceof OptionButton b && b.getOption() == Option.DIFFICULTY) return b;
+        }
+        throw new IllegalStateException("no button for the difficulty");
+    }
+    private static void difficultyIs(int level, int options, String what) {
+        waitTicks(2); // Each tick sets the one of the level.
+        once(() -> expect(mc.level.difficulty == level && mc.options.difficulty == options, what, mc.level.difficulty + ", options: " + mc.options.difficulty));
+    }
+    private static void difficulty() {
+        once(() -> mc.options.difficulty = 1); difficultyIs(1, 1, "a save without a difficulty follows the options");
+        once(() -> { var button = difficultyButton(); press(button.id); expect(button.message.endsWith("Normal"), "the button shows the new difficulty", button.message); });
+        difficultyIs(2, 1, "the button changes only the save");
+        send("/eval world.difficulty = 3"); difficultyIs(3, 1, "a script changes only the save");
+        send("/eval world.difficulty = 4"); message("a wrong difficulty", "must be from 0 to 3"); difficultyIs(3, 1, "a wrong difficulty changes nothing");
+        send("/eval world.difficultyLock = true");
+        once(() -> { var button = difficultyButton(); press(button.id); expect(!button.active && button.message.endsWith("Hard"), "a script locks the button", button.message); });
+        drawn(); shot("locked difficulty"); difficultyIs(3, 1, "the locked button changes nothing");
+        quit(); title();
+        once(() -> { var button = difficultyButton(); expect(button.active && button.message.endsWith("Easy"), "the title screen has the one of the options", button.message); }); once(() -> mc.setScreen(new TitleScreen()));
+        once(() -> mc.selectLevel(SAVE, SAVE, 0)); inWorld("the same save");
+        difficultyIs(3, 1, "the difficulty is saved"); once(() -> expect(!difficultyButton().active, "the lock is saved", ""));
     }
     private static void signs() {
         var sign = new SignTileEntity[1];

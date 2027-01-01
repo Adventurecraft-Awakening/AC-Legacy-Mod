@@ -2,11 +2,15 @@ package dev.adventurecraft.awakening.mixin.client.gui.screen.menu;
 
 import dev.adventurecraft.awakening.client.gui.GuiWorldSettingsOF;
 import dev.adventurecraft.awakening.client.gui.OptionTooltipProvider;
+import dev.adventurecraft.awakening.extension.world.ExWorldProperties;
+import net.minecraft.client.Option;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.OptionButton;
 import net.minecraft.client.gui.components.SliderButton;
 import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.locale.I18n;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,6 +26,20 @@ public abstract class MixinOptionsScreen extends Screen implements OptionTooltip
         int x = this.width / 2 - 100;
         int y = this.height / 6 + 72 + 12;
         this.buttons.add(new Button(102, x, y, ts.get("options.of.world")));
+    }
+
+    @Inject(method = "init", at = @At("TAIL"))
+    private void lockDifficulty(CallbackInfo ci) {
+        Level level = this.minecraft.level;
+        if (level == null || !((ExWorldProperties) level.levelData).getDifficultyLock()) {
+            return;
+        }
+
+        for (Object button : this.buttons) {
+            if (button instanceof OptionButton optionButton && optionButton.getOption() == Option.DIFFICULTY) {
+                optionButton.active = false;
+            }
+        }
     }
 
     @Inject(method = "buttonClicked", at = @At("HEAD"))

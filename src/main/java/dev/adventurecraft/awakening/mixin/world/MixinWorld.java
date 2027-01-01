@@ -89,6 +89,7 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
 
     @Shadow public boolean instaTick;
     @Shadow public LevelData levelData;
+    @Shadow public int difficulty;
     @Shadow public DimensionDataStorage dataStorage;
     @Shadow @Final @Mutable public Dimension dimension;
     @Shadow public Random random;
@@ -1287,6 +1288,13 @@ public abstract class MixinWorld implements ExWorld, LevelSource, Closeable {
         finally {
             --maxLoop;
         }
+    }
+
+    @Override
+    public void ac$setDifficulty(int value) {
+        ((ExWorldProperties) this.levelData).setDifficulty(value);
+        // The next tick does this too, but scripts may read it before.
+        this.difficulty = value;
     }
 
     @Override
