@@ -1,12 +1,9 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import java.io.File;
-
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -79,20 +76,14 @@ public class AC_GuiNPC extends FilePickerScreen {
             final int w3 = (this.width - 16) / 3;
             this.buttons.add(new Button(0, 4, 124, w3, 18, "Player Skin"));
 
-            File npcDir = new File(((ExWorld) Minecraft.instance.level).getLevelDir(), "npc");
-            if (npcDir.isDirectory()) {
-                File[] files = npcDir.listFiles();
-                if (files != null) {
-                    int count = 1;
-                    for (File file : files) {
-                        int x = 4 + (w3 + 4) * (count % 3);
-                        int y = 124 + count / 3 * 20;
-                        String content = file.getName().split("\\.")[0];
-                        this.buttons.add(new Button(count, x, y, w3, 18, content));
-                        count++;
-                    }
-                }
-            }
+            this.addFilePicker(
+                0,
+                124,
+                this.getMapFiles("npc"),
+                path -> "/npc/" + getFileName(path),
+                this.npc::getTexture,
+                this::setSkin
+            );
         }
         else if (this.page == 1) {
             this.selectedID = 0;
@@ -173,16 +164,7 @@ public class AC_GuiNPC extends FilePickerScreen {
                 }
             }
             else if (btn.id == 0) {
-                ((ExMob) this.npc).setTexture("/mob/char.png");
-            }
-            else if (btn.id > 0) {
-                File npcDir = new File(((ExWorld) Minecraft.instance.level).getLevelDir(), "npc");
-                File[] files = npcDir.listFiles();
-                if (files != null) {
-                    if (btn.id - 1 < files.length) {
-                        ((ExMob) this.npc).setTexture("/npc/" + files[btn.id - 1].getName());
-                    }
-                }
+                this.setSkin("/mob/char.png");
             }
         }
         else if (this.page == 1) {
@@ -198,6 +180,11 @@ public class AC_GuiNPC extends FilePickerScreen {
             }
         }
 
+        this.markUnsaved();
+    }
+
+    private void setSkin(String texture) {
+        ((ExMob) this.npc).setTexture(texture);
         this.markUnsaved();
     }
 

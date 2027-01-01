@@ -4,10 +4,12 @@ import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.util.FileUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
@@ -54,6 +56,11 @@ public abstract class FilePickerScreen extends Screen {
         if (this.filePicker != null) {
             this.filePicker.setFiles(this.getScripts());
         }
+    }
+
+    /** The files in a folder of the map. */
+    protected List<Path> getMapFiles(String folder) {
+        return FileUtil.listFiles(new File(((ExWorld) this.minecraft.level).getLevelDir(), folder));
     }
 
     private List<Path> getScripts() {

@@ -1,16 +1,14 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import java.io.File;
 import java.util.ArrayList;
 
+import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityEffect;
 import dev.adventurecraft.awakening.common.GuiSlider2;
-import dev.adventurecraft.awakening.extension.world.ExWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 
-public class AC_GuiEffect extends Screen {
+public class AC_GuiEffect extends FilePickerScreen {
 
     private static final float MAX_PARTICLES_PER_SPAWN = 1000;
     private static final float MAX_TICKS_BETWEEN_SPAWNS = 100;
@@ -44,6 +42,8 @@ public class AC_GuiEffect extends Screen {
     }
 
     public void init() {
+        super.init();
+
         int var1 = (this.width - 16) / 4;
         this.buttons.add(new Button(-1, 4, 0, var1, 18, "Particles"));
         this.buttons.add(new Button(-2, 4 + 4 + var1, 0, var1, 18, "Fog"));
@@ -136,12 +136,6 @@ public class AC_GuiEffect extends Screen {
                 this.fogEnd.width = var1;
                 this.buttons.add(this.fogEnd);
             } else {
-                File[] var5;
-                int var6;
-                int var7;
-                File var8;
-                int var10;
-                File var11;
                 if (this.page == 2) {
                     var9 = new Button(0, 4, 20, var1, 18, "Change Overlay");
                     if (!this.effect.setOverlay) {
@@ -150,18 +144,14 @@ public class AC_GuiEffect extends Screen {
 
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
-                    var10 = 1;
-                    var11 = new File(((ExWorld) this.effect.level).getLevelDir(), "overlays");
-                    if (var11.exists() && var11.isDirectory()) {
-                        var5 = var11.listFiles();
-                        var6 = var5.length;
-
-                        for (var7 = 0; var7 < var6; ++var7) {
-                            var8 = var5[var7];
-                            this.buttons.add(new Button(1 + var10, 4 + var10 % 3 * (4 + var1), 40 + var10 / 3 * 20, var1, 18, var8.getName()));
-                            ++var10;
-                        }
-                    }
+                    this.addFilePicker(
+                        0,
+                        40,
+                        this.getMapFiles("overlays"),
+                        FilePickerScreen::getFileName,
+                        () -> this.effect.overlay,
+                        overlay -> this.effect.overlay = overlay
+                    );
                 } else if (this.page == 3) {
                     var9 = new Button(0, 4, 20, var1, 18, "Replace Textures");
                     if (!this.effect.replaceTextures && this.effect.revertTextures) {
@@ -171,18 +161,14 @@ public class AC_GuiEffect extends Screen {
                     }
 
                     this.buttons.add(var9);
-                    var10 = 0;
-                    var11 = new File(((ExWorld) this.effect.level).getLevelDir(), "textureReplacement");
-                    if (var11.exists() && var11.isDirectory()) {
-                        var5 = var11.listFiles();
-                        var6 = var5.length;
-
-                        for (var7 = 0; var7 < var6; ++var7) {
-                            var8 = var5[var7];
-                            this.buttons.add(new Button(1 + var10, 4 + var10 % 3 * (4 + var1), 40 + var10 / 3 * 20, var1, 18, var8.getName()));
-                            ++var10;
-                        }
-                    }
+                    this.addFilePicker(
+                        0,
+                        40,
+                        this.getMapFiles("textureReplacement"),
+                        FilePickerScreen::getFileName,
+                        () -> this.effect.textureReplacement,
+                        replacement -> this.effect.textureReplacement = replacement
+                    );
                 }
             }
         }
@@ -190,6 +176,10 @@ public class AC_GuiEffect extends Screen {
     }
 
     protected void buttonClicked(Button btn) {
+        if (this.clickPickerButton(btn)) {
+            return;
+        }
+
         AC_TileEntityEffect e = this.effect;
         if (btn.id < 0) {
             this.page = -btn.id - 1;
@@ -232,8 +222,6 @@ public class AC_GuiEffect extends Screen {
                     }
                 } else if (btn.id == 1) {
                     e.overlay = "";
-                } else {
-                    e.overlay = btn.message;
                 }
             } else if (this.page == 3) {
                 if (btn.id == 0) {
@@ -250,8 +238,6 @@ public class AC_GuiEffect extends Screen {
                         e.revertTextures = false;
                         btn.message = "Replace Textures";
                     }
-                } else {
-                    e.textureReplacement = btn.message;
                 }
             }
 
