@@ -21,9 +21,11 @@ import org.lwjgl.opengl.GL12;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class AC_GuiMobSpawner extends FilePickerScreen {
 
+    private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
     private static final ItemRenderer itemRenderer = new ItemRenderer();
 
     private AC_TileEntityMobSpawner mobSpawner;
@@ -139,7 +141,13 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             for (String desc : EntityDescriptions.getDescriptions()) {
                 names.add(desc + " (Scripted)");
             }
-            this.addNamePicker(20, names, () -> this.mobSpawner.entityID, name -> this.mobSpawner.entityID = name);
+            this.addNamePicker(
+                20,
+                names,
+                name -> NAME_SUFFIX.matcher(name).replaceFirst("§7$0"),
+                () -> this.mobSpawner.entityID,
+                name -> this.mobSpawner.entityID = name
+            );
         }
         else if (this.displayScreen == 1) {
             buttons.add(new Button(52, this.width / 2, 22, buttonWidth, 18, getDropItemMsg(this.mobSpawner.dropItem)));

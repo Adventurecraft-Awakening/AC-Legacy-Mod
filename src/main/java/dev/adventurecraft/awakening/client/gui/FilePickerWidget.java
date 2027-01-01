@@ -32,6 +32,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -432,9 +433,13 @@ public class FilePickerWidget extends ScrollableWidget {
         this.setEntries(files.stream().map(file -> new Entry(file, this.toValue.apply(file))).toList());
     }
 
-    /** Shows names of something other than files. Each is its own value. */
-    public void setNames(List<String> names) {
-        this.setEntries(names.stream().map(Entry::new).toList());
+    /**
+     * Shows names of something other than files. Each is its own value.
+     *
+     * @param colorize adds style codes to a name.
+     */
+    public void setNames(List<String> names, UnaryOperator<String> colorize) {
+        this.setEntries(names.stream().map(name -> new Entry(name, colorize)).toList());
     }
 
     private void setEntries(List<Entry> entries) {
@@ -669,6 +674,7 @@ public class FilePickerWidget extends ScrollableWidget {
         private final @Nullable Path file;
         private final String name;
         private final String savedValue;
+        private final @Nullable UnaryOperator<String> colorize;
         private final Map<FileColumn, FileColumn.Cell> cells = new EnumMap<>(FileColumn.class);
         private String displayName;
 
@@ -676,12 +682,14 @@ public class FilePickerWidget extends ScrollableWidget {
             this.file = file;
             this.name = file.getFileName().toString();
             this.savedValue = savedValue;
+            this.colorize = null;
         }
 
-        public Entry(String name) {
+        public Entry(String name, UnaryOperator<String> colorize) {
             this.file = null;
             this.name = name;
             this.savedValue = name;
+            this.colorize = colorize;
         }
 
         public String getName() {
@@ -732,7 +740,9 @@ public class FilePickerWidget extends ScrollableWidget {
 
         public String getDisplayName() {
             if (this.displayName == null) {
-                this.displayName = this.file == null ? this.name : FileDisplayUtil.colorizePath(this.file.getFileName());
+                this.displayName = this.file == null
+                    ? this.colorize.apply(this.name)
+                    : FileDisplayUtil.colorizePath(this.file.getFileName());
             }
             return this.displayName;
         }

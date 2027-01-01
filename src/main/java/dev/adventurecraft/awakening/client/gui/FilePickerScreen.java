@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /** A screen that can have a {@link FilePickerWidget}, and passes its input on to it. */
 public abstract class FilePickerScreen extends Screen {
@@ -52,8 +53,15 @@ public abstract class FilePickerScreen extends Screen {
     }
 
     /** Like a file picker, but for other things that have names. */
-    protected void addNamePicker(int y, List<String> names, Supplier<String> pickedName, Consumer<String> onPick) {
-        this.addPicker(y, List.of(FileColumn.NAME), FilePickerScreen::getFileName, pickedName, onPick).setNames(names);
+    protected void addNamePicker(
+        int y,
+        List<String> names,
+        UnaryOperator<String> colorize,
+        Supplier<String> pickedName,
+        Consumer<String> onPick
+    ) {
+        this.addPicker(y, List.of(FileColumn.NAME), FilePickerScreen::getFileName, pickedName, onPick)
+            .setNames(names, colorize);
     }
 
     private FilePickerWidget addPicker(
