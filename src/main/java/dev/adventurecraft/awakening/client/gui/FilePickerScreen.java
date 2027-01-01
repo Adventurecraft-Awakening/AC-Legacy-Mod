@@ -47,14 +47,14 @@ public abstract class FilePickerScreen extends Screen {
     }
 
     /** Adds a button to the picker that was added last. */
-    protected void addPickerButton(String label, Runnable onClick) {
-        this.filePicker.addButton(label, onClick);
+    protected void addPickerButton(String label, @Nullable String tooltip, Runnable onClick) {
+        this.filePicker.addButton(label, tooltip, onClick);
     }
 
     protected void addScriptPicker(int y, Supplier<String> pickedScript, Consumer<String> onPick) {
         this.addFilePicker(y, this.getScripts(), FilePickerScreen::getFileName, pickedScript, onPick);
-        this.addPickerButton("Reload", this::reloadScripts);
-        this.addPickerButton("None", () -> onPick.accept(""));
+        this.addPickerButton("↑↓", "Reload scripts", this::reloadScripts);
+        this.addPickerButton("None", null, () -> onPick.accept(""));
     }
 
     /**
@@ -143,5 +143,8 @@ public abstract class FilePickerScreen extends Screen {
             this.filePicker.render(new IntPoint(mouseX, mouseY), tickTime);
         }
         super.render(mouseX, mouseY, tickTime);
+        if (this.filePicker != null) {
+            this.filePicker.renderButtonTooltip(new IntPoint(mouseX, mouseY));
+        }
     }
 }

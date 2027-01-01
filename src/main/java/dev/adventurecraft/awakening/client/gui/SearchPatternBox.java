@@ -88,6 +88,16 @@ public class SearchPatternBox {
         return false;
     }
 
+    public @Nullable String getTooltip(Button button) {
+        if (button == this.matchCaseButton) {
+            return "Match case";
+        }
+        if (button == this.matchWordsButton) {
+            return "Match whole words";
+        }
+        return button == this.useRegexButton ? "Use a regular expression" : null;
+    }
+
     private boolean handleButtonClick(Button button) {
         if (button == this.matchCaseButton) {
             this.matchCase = !this.matchCase;

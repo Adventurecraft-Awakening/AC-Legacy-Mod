@@ -15,6 +15,7 @@ import dev.adventurecraft.awakening.util.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Tesselator;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
@@ -36,6 +37,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
     private final Screen parent;
     private final Map<Button, Runnable> buttons = new HashMap<>();
+    private final Map<Button, String> tooltips = new HashMap<>();
     private int nextButtonX;
 
     private final SearchPatternBox searchPatternBox;
@@ -84,11 +86,14 @@ public class FilePickerWidget extends ScrollableWidget {
     }
 
     /** Adds a button to the left side of the bar above the files. The search box gets smaller if it has to. */
-    public void addButton(String label, Runnable onClick) {
+    public void addButton(String label, @Nullable String tooltip, Runnable onClick) {
         IntRect box = this.searchPatternBox.getBoxRect();
         int width = this.client.font.width(label) + 8;
         var button = new Button(10010 + this.buttons.size(), this.nextButtonX, box.y - 1, width, 18, label);
         this.buttons.put(button, onClick);
+        if (tooltip != null) {
+            this.tooltips.put(button, tooltip);
+        }
         ((List<Button>) this.parent.buttons).add(button);
 
         this.nextButtonX += width + 2;
@@ -288,6 +293,20 @@ public class FilePickerWidget extends ScrollableWidget {
         this.searchPatternBox.render();
 
         this.renderHoverTooltipUnderMouse(mouseLocation);
+    }
+
+    /** The screen draws the buttons, so this has to come after them. */
+    public void renderButtonTooltip(IntPoint mousePoint) {
+        for (Button button : (List<Button>) this.parent.buttons) {
+            String text = this.tooltips.getOrDefault(button, this.searchPatternBox.getTooltip(button));
+            if (text != null && button.isMouseOver(this.client, mousePoint.x, mousePoint.y)) {
+                int width = this.client.font.width(text) + 8;
+                int x = Math.min(mousePoint.x + 8, this.getLayoutRect().right() - width);
+                int y = mousePoint.y + 12;
+                this.fill(x, y, x + width, y + 14, 0xe0000000);
+                this.client.font.drawShadow(text, x + 4, y + 3, Rgba.WHITE);
+            }
+        }
     }
 
     private void renderHoverTooltipUnderMouse(IntPoint mousePoint) {
