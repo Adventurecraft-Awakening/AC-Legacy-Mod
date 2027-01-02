@@ -15,6 +15,7 @@
     "client.gui.components.MixinEditBox",
     "client.gui.screen.MixinScreen",
     "client.gui.screen.MixinSelectWorldScreen",
+    "client.gui.screen.MixinWorldSelectionList",
     "client.gui.screen.container.MixinContainerScreen",
     "client.gui.screen.container.MixinPlayerInventoryScreen",
     "client.gui.screen.ingame.MixinDeathScreen",

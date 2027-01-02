@@ -23,6 +23,7 @@ public abstract class MixinScrollableBaseWidget implements ExScrollableBaseWidge
 
     @Unique private ScrollableWidget rootWidget;
     @Unique private int hoveredEntry = -1;
+    @Unique private int entryWidth = 220;
 
     @Shadow private boolean renderSelection;
     @Shadow private boolean renderHeader;
@@ -88,7 +89,7 @@ public abstract class MixinScrollableBaseWidget implements ExScrollableBaseWidge
                 if (!selected && hoveredEntry != entryIndex) {
                     return;
                 }
-                var rect = new Rect(point.x - 2, point.y - 2, 220, this.entryHeight);
+                var rect = new Rect(point.x - 2, point.y - 2, self.entryWidth, this.entryHeight);
                 var border = new Border(1);
 
                 boolean isHover = !selected && self.hoveredEntry == entryIndex;
@@ -130,7 +131,7 @@ public abstract class MixinScrollableBaseWidget implements ExScrollableBaseWidge
     @Unique
     private void updateLayoutPadding() {
         IntRect layoutRect = this.rootWidget.getLayoutRect();
-        int size = layoutRect.width() / 2 - 110;
+        int size = layoutRect.width() / 2 - this.entryWidth / 2;
         this.rootWidget.setLayoutPadding(new IntBorder(size, size, this.headerHeight + 4, 4));
     }
 
@@ -186,5 +187,16 @@ public abstract class MixinScrollableBaseWidget implements ExScrollableBaseWidge
     @Override
     public void onMouseEvent() {
         this.rootWidget.onMouseEvent();
+    }
+
+    @Override
+    public int getEntryWidth() {
+        return this.entryWidth;
+    }
+
+    @Override
+    public void setEntryWidth(int width) {
+        this.entryWidth = width;
+        this.updateLayoutPadding();
     }
 }

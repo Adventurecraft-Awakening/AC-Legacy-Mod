@@ -1751,7 +1751,8 @@ public abstract class MixinMinecraft implements ExMinecraft {
         this.setScreen(null);
     }
 
-    private File getWorldFolder(String worldName) {
+    @Override
+    public File getWorldFolder(String worldName) {
         File gameFolder = getWorkingDirectory();
         File savesFolder = new File(gameFolder, "saves");
         File worldFolder = new File(savesFolder, worldName);

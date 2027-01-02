@@ -140,7 +140,8 @@ public class AC_GuiMapSelect extends Screen {
                 new IntRect(0, 0, AC_GuiMapSelect.this.width, AC_GuiMapSelect.this.height),
                 36
             );
-            this.setLayoutPadding(new IntBorder(AC_GuiMapSelect.this.width / 2 - 110, 4));
+            int screenWidth = AC_GuiMapSelect.this.width;
+            this.setLayoutPadding(new IntBorder((screenWidth - getWideEntryWidth(screenWidth)) / 2, 4));
             this.setLayoutBorder(new IntBorder(0, 0, 32, 54));
 
             this.maps = AC_GuiMapSelect.this.mapList.getMaps();
@@ -182,14 +183,9 @@ public class AC_GuiMapSelect extends Screen {
             int iconY = (int) entryLocation.y;
             int iconWidth = 32;
             int iconHeight = 32;
+            int entryWidth = this.getContentRect().width();
 
             if (this.selectedEntry == entryIndex || this.hoveredEntry == entryIndex) {
-                int size = 110;
-                int nameWidth = exText.measureText(mapInfo.name, 0).width();
-                int desc1Width = exText.measureText(mapInfo.description1, 0).width();
-                int desc2Width = exText.measureText(mapInfo.description2, 0).width();
-                int textWidth = Math.max(nameWidth, Math.max(desc1Width, desc2Width));
-                int entryWidth = Math.max(size * 2, iconWidth + textWidth + 6);
                 var selectRect = new Rect(iconX - 2, iconY - 2, entryWidth, entryHeight);
 
                 boolean isHover = this.selectedEntry != entryIndex && this.hoveredEntry == entryIndex;
@@ -217,10 +213,11 @@ public class AC_GuiMapSelect extends Screen {
 
             int textY = iconY;
             int textX = iconX + iconWidth;
+            int textWidth = entryWidth - iconWidth - 6;
 
-            exText.drawString(mapInfo.name, textX + 2, textY + 1, 0xFFFFFF, true);
-            exText.drawString(mapInfo.description1, textX + 2, textY + 12, 0x808080, true);
-            exText.drawString(mapInfo.description2, textX + 2, textY + 12 + 10, 0x808080, true);
+            exText.drawString(exText.cutText(mapInfo.name, textWidth), textX + 2, textY + 1, 0xFFFFFF, true);
+            exText.drawString(exText.cutText(mapInfo.description1, textWidth), textX + 2, textY + 12, 0x808080, true);
+            exText.drawString(exText.cutText(mapInfo.description2, textWidth), textX + 2, textY + 12 + 10, 0x808080, true);
         }
     }
 }

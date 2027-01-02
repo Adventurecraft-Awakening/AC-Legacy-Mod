@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.common.AC_CutsceneCamera;
 import dev.adventurecraft.awakening.common.WorldGenProperties;
 import dev.adventurecraft.awakening.common.gui.AC_GuiStore;
 
+import java.io.File;
 import java.net.URL;
 import java.util.concurrent.Executor;
 
@@ -17,6 +18,8 @@ public interface ExMinecraft {
     Level getWorld(String saveName, long seed, String mapName, WorldGenProperties worldGenProps);
 
     void startWorld(String worldName, String saveName, long seed, String mapName);
+
+    File getWorldFolder(String worldName);
 
     String getMapUsed(String worldName);
 
