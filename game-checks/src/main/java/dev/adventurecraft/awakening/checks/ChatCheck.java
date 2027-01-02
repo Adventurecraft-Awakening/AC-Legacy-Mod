@@ -432,9 +432,9 @@ public final class ChatCheck {
             try {
                 call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
                 expect("a_c_ b_".equals(sent[0]), "pasted chars that vanilla refuses aren't sent to a server", sent[0]);
-                sent[0] = null; var box = (AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox"); box.replace(0, box.getLength(), "\r\n");
+                sent[0] = null; var box = (AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox"); box.replace(0, box.getLength(), "→");
                 call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
-                expect(sent[0] == null, "a message of only line breaks isn't sent to a server", sent[0]);
+                expect("_".equals(sent[0]), "chars that vanilla refuses are also replaced in lines from the history", sent[0]);
             }
             finally { mc.player = local; set(CS, suggestions(), "player", local); }
         });

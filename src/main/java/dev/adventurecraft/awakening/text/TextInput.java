@@ -29,7 +29,7 @@ public final class TextInput {
         return SharedConstants.acceptableLetters.indexOf(ch) >= 0;
     }
 
-    /** Joins lines with spaces, and puts an underscore in place of each other char that vanilla servers refuse. */
+    /** Puts a space in place of line breaks and tabs, and an underscore in place of each other char that vanilla servers refuse. */
     public static String toVanillaChat(CharSequence text) {
         var result = new StringBuilder(text.length());
         WHITESPACE.matcher(text).replaceAll(" ").codePoints()
