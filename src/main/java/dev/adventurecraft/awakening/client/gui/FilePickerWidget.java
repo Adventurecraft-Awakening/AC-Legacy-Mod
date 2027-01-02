@@ -550,12 +550,14 @@ public class FilePickerWidget extends ScrollableWidget {
         int textWidth = layoutRect.width() - 10;
         boolean isDetailed = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT);
         List<String> lines = new ArrayList<>();
-        lines.add(FileDisplayUtil.colorizePath(path.getFileName()));
         for (FileColumn column : this.columns) {
             var cell = entry.getCell(column);
-            if (column != FileColumn.NAME && cell != null) {
-                String line = "§7" + column.getLabel() + ": §r" + column.describe(cell);
-                // Titles can be long.
+            if (cell != null) {
+                String text = column == FileColumn.NAME
+                    ? FileDisplayUtil.colorizePath(path.getFileName())
+                    : column.describe(cell);
+                String line = "§7" + column.getLabel() + ": §r" + text;
+                // Names and titles can be long.
                 lines.addAll(isDetailed ? this.wrapText(line, textWidth) : List.of(this.cutText(line, textWidth)));
             }
         }
