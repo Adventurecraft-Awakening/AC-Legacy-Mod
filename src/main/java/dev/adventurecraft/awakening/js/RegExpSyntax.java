@@ -88,7 +88,43 @@ public enum RegExpSyntax {
         if (error.getDescription().startsWith("Unmatched closing")) {
             index++; // The only one that is before its char.
         }
-        index = Math.clamp(index, 0, pattern.length() - 1);
+        index = findParsedChar(pattern, index);
         return JAVA.findMistake(pattern, error.getDescription(), index, index + 1);
+    }
+
+    /**
+     * Finds the char that Java means by an index. It counts code points, and replaces "\Q.*\E" by "\.\*" before it reads
+     * a pattern.
+     *
+     * @return the last char for an index after the end
+     */
+    private static int findParsedChar(String pattern, int index) {
+        int parsed = 0;
+        boolean isQuoted = false;
+        boolean isQuoteStart = false;
+        boolean isEscaped = false;
+        for (int i = 0; i < pattern.length(); ) {
+            if (!isEscaped && pattern.startsWith(isQuoted ? "\\E" : "\\Q", i)) {
+                isQuoted = !isQuoted;
+                isQuoteStart = isQuoted;
+                i += 2;
+                continue;
+            }
+            int c = pattern.codePointAt(i);
+            if (isQuoteStart && c >= '0' && c <= '9') {
+                parsed += 3; // Java writes "\x31" for a "1" there.
+            }
+            else if (isQuoted && c < 128 && !Character.isLetterOrDigit(c)) {
+                parsed++; // The backslash in front of it.
+            }
+            parsed++;
+            if (parsed > index) {
+                return i;
+            }
+            isEscaped = !isQuoted && !isEscaped && c == '\\';
+            isQuoteStart = false;
+            i += Character.charCount(c);
+        }
+        return pattern.length() - 1;
     }
 }

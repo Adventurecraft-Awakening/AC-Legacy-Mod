@@ -16,7 +16,8 @@ class RegExpSyntaxTest {
 
     @Test
     void findsThePieceOfMistakesInJava() {
-        for (String marked : List.of("a«[b-a]»c", "a«)»b", "(a)«\\k<m>»b", "a«{3,1}»b", "a[b[c]]«)»")) {
+        for (String marked : List.of("a«[b-a]»c", "a«)»b", "(a)«\\k<m>»b", "a«{3,1}»b", "a[b[c]]«)»",
+            "a\\Q)\\E«)»", "\\Q1(\\E\\\\Q«)»", "\uD83D\uDE00«)»")) {
             int start = marked.indexOf('«');
             int end = marked.indexOf('»') - 1;
             String pattern = marked.replaceAll("[«»]", "");
