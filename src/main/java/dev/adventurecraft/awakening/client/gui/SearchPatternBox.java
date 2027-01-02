@@ -2,6 +2,7 @@ package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.WrappedText;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.gui.components.ExButton;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -238,8 +239,8 @@ public class SearchPatternBox {
     private void renderMistake(CodeTree.Mistake mistake) {
         IntRect area = this.messageArea;
         var state = ((ExTextRenderer) this.font).createState();
-        var text = new WrappedText(
-            List.of("Regex:"), List.of(AC_EditBox.colorCodes(mistake.message())), state, area.width() - 8, 0);
+        var message = TextLayout.of(Node.text(mistake.message()), StyleSchema.DRAWN);
+        var text = new WrappedText(List.of("Regex:"), List.of(message), state, area.width() - 8, 0);
         int y = this.textBox.getRect().bot() + 4;
 
         var ts = Tesselator.instance;
