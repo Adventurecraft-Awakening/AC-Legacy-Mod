@@ -17,6 +17,8 @@ public class AC_GuiMessage extends ListScreen {
 
     private AC_TileEntityMessage msg;
     private AC_EditBox messageBox;
+    private SoundPicker soundPicker;
+    private Button clearSoundButton;
 
     public AC_GuiMessage(AC_TileEntityMessage msg) {
         this.msg = msg;
@@ -38,19 +40,25 @@ public class AC_GuiMessage extends ListScreen {
         }
 
         var sounds = ((ExWorld) this.msg.level).getSoundList();
-        var picker = new SoundPicker(this, this.getRightHalf(20), "sound", sounds) {
+        this.soundPicker = new SoundPicker(this, this.getRightHalf(20), "sound", sounds) {
             protected @Override void onPicked() {
                 setSound(this.getPickedKey());
             }
         };
-        picker.setPickedKey(this.msg.sound);
-        this.addList(picker);
-        picker.addButton(IconButton.CLEAR, "filePicker.clearSound", picker::pickNone);
+        this.soundPicker.setPickedKey(this.msg.sound);
+        this.addList(this.soundPicker);
+        this.clearSoundButton = this.soundPicker.addButton(IconButton.CLEAR, "filePicker.clearSound");
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        this.clickListButton(button);
+        if (this.clickListButton(button)) {
+            return;
+        }
+
+        if (button == this.clearSoundButton) {
+            this.soundPicker.pickNone();
+        }
     }
 
     private void setSound(String sound) {

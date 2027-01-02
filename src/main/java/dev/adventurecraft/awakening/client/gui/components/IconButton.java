@@ -13,16 +13,10 @@ public class IconButton extends TooltipButton {
     private static final int ICON_SIZE = 16;
 
     private final int icon;
-    private final Runnable onClick;
 
-    public IconButton(int id, int x, int y, int size, int icon, String tooltipKey, Runnable onClick) {
+    public IconButton(int id, int x, int y, int size, int icon, String tooltipKey) {
         super(id, x, y, size, size, "", tooltipKey);
         this.icon = icon;
-        this.onClick = onClick;
-    }
-
-    public void click() {
-        this.onClick.run();
     }
 
     @Override

@@ -135,18 +135,20 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     /**
      * Adds a button to the left side of the bar above the items. The search box gets smaller if it has to.
+     * Clicks on it go to {@link #buttonClicked}, like those on all buttons of the screen.
      *
      * @param icon       one of the constants in {@link IconButton}.
      * @param tooltipKey of the text in the lang file.
      */
-    public void addButton(int icon, String tooltipKey, Runnable onClick) {
+    public Button addButton(int icon, String tooltipKey) {
         IntRect box = this.searchPatternBox.getBoxRect();
-        var button = new IconButton(10010, this.nextButtonX, box.y - 1, 18, icon, tooltipKey, onClick);
+        var button = new IconButton(10010, this.nextButtonX, box.y - 1, 18, icon, tooltipKey);
         ((List<Button>) this.parent.buttons).add(button);
 
         this.nextButtonX += button.width + 2;
         int boxLeft = Math.max(box.x, this.nextButtonX + SearchPatternBox.getButtonsWidth(box.h) + 2);
         this.searchPatternBox.setRect(IntRect.fromEdges(boxLeft, box.top(), box.right(), box.bot()));
+        return button;
     }
 
     @Override

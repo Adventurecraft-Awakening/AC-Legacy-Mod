@@ -1,6 +1,5 @@
 package dev.adventurecraft.awakening.client.gui;
 
-import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.client.gui.components.TooltipButton;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntPoint;
@@ -38,12 +37,8 @@ public abstract class ListScreen extends Screen {
         return this.lists.stream().anyMatch(ListWidget::isSearching);
     }
 
-    /** Whether the button is part of a list, so that the screen must ignore it. */
+    /** Whether a list handled the button, so that the screen must ignore it. */
     protected boolean clickListButton(Button button) {
-        if (button instanceof IconButton iconButton) {
-            iconButton.click();
-            return true;
-        }
         return this.lists.stream().anyMatch(list -> list.buttonClicked(button));
     }
 
