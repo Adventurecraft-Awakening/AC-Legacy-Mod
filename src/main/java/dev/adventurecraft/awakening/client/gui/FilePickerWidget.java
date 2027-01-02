@@ -549,7 +549,7 @@ public class FilePickerWidget extends ScrollableWidget {
         IntRect layoutRect = this.getLayoutRect();
         int textWidth = layoutRect.width() - 10;
         boolean isDetailed = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT);
-        List<String> lines = new ArrayList<>();
+        List<List<String>> items = new ArrayList<>();
         for (FileColumn column : this.columns) {
             var cell = entry.getCell(column);
             if (cell != null) {
@@ -558,21 +558,22 @@ public class FilePickerWidget extends ScrollableWidget {
                     : column.describe(cell);
                 String line = "§7" + column.getLabel() + ": §r" + text;
                 // Names and titles can be long.
-                lines.addAll(isDetailed ? this.wrapText(line, textWidth) : List.of(this.cutText(line, textWidth)));
+                items.add(isDetailed ? this.wrapText(line, textWidth) : List.of(this.cutText(line, textWidth)));
             }
         }
 
         if (isDetailed) {
             String line = "§7Dir: §r" + FileDisplayUtil.colorizePath(path.getParent().normalize());
-            lines.addAll(this.wrapText(line, textWidth));
+            items.add(this.wrapText(line, textWidth));
         }
 
-        int maxWidth = lines.stream().mapToInt(line -> this.client.font.width(line)).max().orElse(0);
+        int maxWidth = items.stream().flatMap(List::stream).mapToInt(line -> this.client.font.width(line)).max().orElse(0);
         if (maxWidth == 0) {
             return;
         }
 
-        int height = 11 * lines.size() + 6;
+        int lineCount = items.stream().mapToInt(List::size).sum();
+        int height = 11 * lineCount + 4 * (items.size() - 1) + 6;
         int x = layoutRect.left(); // Not centered, as it would jump around between files.
         int y = Math.min(mousePoint.y + 4, layoutRect.bot() - height);
 
@@ -587,9 +588,13 @@ public class FilePickerWidget extends ScrollableWidget {
             this.renderFileIcon(renderer, path, new Rect(x - 32, y, size, size));
         }
 
-        int lineIndex = 0;
-        for (String line : lines) {
-            this.client.font.drawShadow(line, x + 5, y + 5 + lineIndex++ * 11, 14540253);
+        int lineY = y + 5;
+        for (List<String> lines : items) {
+            for (String line : lines) {
+                this.client.font.drawShadow(line, x + 5, lineY, 14540253);
+                lineY += 11;
+            }
+            lineY += 4;
         }
     }
 
