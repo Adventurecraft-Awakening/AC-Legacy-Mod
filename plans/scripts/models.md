@@ -73,7 +73,8 @@ They add to the values of a bone, per keyframe (`displayRotation` and `displayPo
 
 ## Left
 
-- **Ask the author of #152** whether an empty `Model` with `add` covers their case, and how they export models today.
+- **#152 is closed** (User, 2027-01-02), with an example of `Model.add` as the reply. Still open: whether that covers its author's case, and
+  how they export models today.
 - **The light of bent models:** the head of a hunched werewolf is nearly black on flat ground, as the light of its bones is read just below the
   floor, even a quarter of a block higher. Reading the light once at the root, for all of its models, would fix it. Not decided (User, 2027-01-01).
 - **A converter:** `scripts/bbmodel_to_script.py` on the local branch `exp/bbmodel-to-script` turns a `.bbmodel` with box UV into a script and its
