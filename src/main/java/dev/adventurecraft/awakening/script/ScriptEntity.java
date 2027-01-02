@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.entity.AC_Particle;
 import dev.adventurecraft.awakening.extension.entity.ExEntity;
 import dev.adventurecraft.awakening.extension.world.entity.EntityClass;
+import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.Mob;
@@ -99,7 +100,11 @@ public class ScriptEntity implements EntityClass, ScopeTransient {
     }
 
     public void setRotation(float yaw, float pitch) {
-        ((ExEntity) this.entity).setRotUnwrapped(yaw, pitch);
+        float prevYaw = this.entity.yRot % 360.0F;
+        this.entity.xRotO = this.entity.xRot;
+        this.entity.setRot(yaw, pitch);
+        // Turn the short way around by moving the previous yaw, as scripts read back the one they set.
+        this.entity.yRotO = MathF.normalizeAngleDelta(prevYaw, this.entity.yRot);
     }
 
     public ScriptVec3 getLookVec() {
