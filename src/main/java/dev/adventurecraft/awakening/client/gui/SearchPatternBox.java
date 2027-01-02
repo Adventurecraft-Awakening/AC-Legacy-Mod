@@ -184,12 +184,26 @@ public class SearchPatternBox {
         try {
             Pattern typed = Pattern.compile(pattern, flags);
             // Only now, so that a mistake is where it was typed.
-            return this.matchWords ? Pattern.compile("\\b(?:" + pattern + ")\\b", flags) : typed;
+            return this.matchWords ? compileWords(pattern, flags) : typed;
         }
         catch (PatternSyntaxException ex) {
             this.mistake = findMistake(ex);
             return null;
         }
+    }
+
+    /** Only finds whole words. The pattern may end in a quote or a comment, which would go on without an end. */
+    private static Pattern compileWords(String pattern, int flags) {
+        PatternSyntaxException mistake = null;
+        for (String end : List.of("", "\\E", "\\E\n")) {
+            try {
+                return Pattern.compile("\\b(?:" + pattern + end + ")\\b", flags);
+            }
+            catch (PatternSyntaxException ex) {
+                mistake = ex; // The pattern itself is fine, so it needs another end.
+            }
+        }
+        throw mistake;
     }
 
     /** Finds the piece that the mistake is in, as Java only tells a position in or after it. */
