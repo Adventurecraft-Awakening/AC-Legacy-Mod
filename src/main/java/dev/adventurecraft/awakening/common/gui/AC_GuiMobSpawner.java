@@ -292,7 +292,9 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         Lighting.turnOn();
         GL11.glPopMatrix();
         GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        GL11.glEnable(GL11.GL_DEPTH_TEST); // Blocks such as fences have several boxes.
         itemRenderer.renderAndDecorateItem(this.font, this.minecraft.textures, item, x + 1, y + 1);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
         Lighting.turnOff();
         if (!this.spawnItemButton.active) {
