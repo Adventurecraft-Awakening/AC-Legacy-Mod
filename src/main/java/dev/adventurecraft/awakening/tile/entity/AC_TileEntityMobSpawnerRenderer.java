@@ -99,18 +99,7 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         if (mob == null) {
             return;
         }
-        // Models are roughly as big as the hitbox, except for these.
-        float size = placeMob(spawner, mob, 1.0F);
-        // The position of carts and blocks is in the middle of their hitbox.
-        double lift = mob.y - mob.bb.y0;
-        if (mob instanceof Ghast) {
-            size = 7.5F;
-        }
-        else if (mob instanceof Squid) {
-            size = 2.0F;
-            lift = 1.25; // Its tentacles hang down.
-        }
-        float scale = Math.min(box.w, box.h) * 0.65F / size;
+        float scale = Math.min(box.w, box.h) * 0.65F / placeMob(spawner, mob, 1.0F);
         double spin = spawner.oSpin + (spawner.spin - spawner.oSpin) * tickTime;
 
         IntRect clip = GLUtil.projectModelViewProj(box.asFloat()).round().asInt();
@@ -133,7 +122,6 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         // From above, and turned to the side while it doesn't spin.
         GL11.glRotatef(20.0F, 1.0F, 0.0F, 0.0F);
         GL11.glRotatef((float) (30.0 + spin * 10.0 % 360.0), 0.0F, 1.0F, 0.0F);
-        GL11.glTranslatef(0.0F, (float) lift, 0.0F);
         EntityRenderDispatcher.INSTANCE.playerRotY = 180.0F;
         drawMob(mob, 1.0F);
         GL11.glPopMatrix();
@@ -147,7 +135,14 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
     private static float placeMob(AC_TileEntityMobSpawner spawner, Entity mob, float minSize) {
         AC_TileEntityMobSpawner.moveWithRiders(mob, spawner.x + 0.5, spawner.y, spawner.z + 0.5, 0.0F);
 
+        // Models are roughly as big as the hitbox, except for these.
         float size = minSize;
+        if (mob instanceof Ghast) {
+            size = 7.5F;
+        }
+        else if (mob instanceof Squid) {
+            size = 2.0F;
+        }
         for (Entity entity = mob; entity != null; entity = entity.rider) {
             float top = (float) (entity.bb.y0 - mob.bb.y0) + entity.bbHeight;
             size = Math.max(size, Math.max(entity.bbWidth, top));
@@ -155,11 +150,17 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         return size;
     }
 
+    /** Draws the mob and its riders, standing on the origin. */
     private static void drawMob(Entity mob, float light) {
+        // The position of carts and blocks is in the middle of their hitbox.
+        double bottom = mob.bb.y0;
+        if (mob instanceof Squid) {
+            bottom -= 1.25; // Its tentacles hang down.
+        }
         for (Entity entity = mob; entity != null; entity = entity.rider) {
             // A spider's eyes leave the color white.
             GL11.glColor3f(light, light, light);
-            EntityRenderDispatcher.INSTANCE.getRenderer(entity).render(entity, 0.0, entity.y - mob.y, 0.0, 0.0F, 1.0F);
+            EntityRenderDispatcher.INSTANCE.getRenderer(entity).render(entity, 0.0, entity.y - bottom, 0.0, 0.0F, 1.0F);
         }
     }
 
