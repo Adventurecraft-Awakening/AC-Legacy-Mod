@@ -195,7 +195,17 @@ public class AsyncMcRegionChunkStorage implements AsyncChunkStorage {
             // drops this data.
             CompoundTag compoundTag = saves.readFailed(x, z);
             if (compoundTag == null) {
-                DataInputStream dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z);
+                DataInputStream dataInputStream;
+                try {
+                    dataInputStream = RegionFileCache.getChunkDataInputStream(storage.basePath, x, z);
+                }
+                catch (UncheckedIOException ex) {
+                    ACMod.LOGGER.error(
+                        "The chunk at {} {} in {} can't be read. It may be damaged, or from a newer version. It is " +
+                            "left as it is on disk; the game shows an empty chunk there, and changes to it are not saved.",
+                        x, z, storage.basePath, ex);
+                    return createPlaceholder(level, x, z);
+                }
                 if (dataInputStream == null) {
                     return null;
                 }

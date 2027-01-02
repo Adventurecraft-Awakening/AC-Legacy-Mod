@@ -39,6 +39,7 @@ lwjgl-sdl = { module = "org.lwjgl:lwjgl-sdl", version.ref = "lwjgl" }
 lwjgl-stb = { module = "org.lwjgl:lwjgl-stb", version.ref = "lwjgl" }
 lwjgl-openal = { module = "org.lwjgl:lwjgl-openal", version.ref = "lwjgl" }
 lwjgl-opengl = { module = "org.lwjgl:lwjgl-opengl", version.ref = "lwjgl" }
+lwjgl-zstd = { module = "org.lwjgl:lwjgl-zstd", version.ref = "lwjgl" }
 
 # Rhino is the JS engine: https://github.com/mozilla/rhino/releases
 # Archived versions: https://www-archive.mozilla.org/rhino/rhino16r2
@@ -68,6 +69,6 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 # The library lists of the build, and of the components of the launcher instance.
 [bundles]
 asm = ["asm-core", "asm-analysis", "asm-commons", "asm-tree", "asm-util"]
-lwjgl = ["lwjgl-core", "lwjgl-sdl", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb"]
+lwjgl = ["lwjgl-core", "lwjgl-sdl", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb", "lwjgl-zstd"]
 babric = ["slf4j-api", "log4j-slf4j", "log4j-api", "log4j-core", "guava", "commons-lang3"]
 adventurecraft = ["fastutil", "rhino", "brigadier"]

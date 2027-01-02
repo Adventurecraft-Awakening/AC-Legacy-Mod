@@ -179,8 +179,9 @@ calls `AC_Blocks.convertACVersion` on its own array, so that method stays.
 4. **Where to expand `Blocks` for saving.** Recommended: in `OldChunkStorage.save` on the main thread, like
    `copyLayer`. It costs one extra pass over 32 KiB per saved chunk (the sweep saves up to 256 per tick);
    measure it on the census flight.
-5. **A 3-bit width** (needs the user). It would save about 520 bytes in each 5–8 section, 13% of layout A's
-   bytes, over the 10% bar set for it. But entries would then span bytes.
+5. **A 3-bit width.** Decided for the format on disk: any width (see Later). Open in memory. It
+   would save about 520 bytes in each 5–8 section, 13% of layout A's bytes, over the 10% bar set for it. But
+   entries would then span bytes.
 6. **Light in sections.** Done: one value for a uniform section, else 2 KiB. Patched values or 1/2-bit
    palettes were ruled out (another 2–5% of light bytes). Sections expanded by edits stay expanded until
    relit or reloaded; revisit if the `W:` line drifts up while playing in one place.
@@ -201,5 +202,32 @@ Step 2 can land before or after any of them.
 ## Later
 
 - Skip random ticks in sections with no tickable palette entry (a proposal).
-- Palettes on disk, possibly with FastLanes-style bit-packing and patching for rare blocks. That changes
-  the save format: version bump, a loader for old saves, and a decision on old clients reading new saves.
+- **Palettes on disk,** possibly with patching for rare blocks. Deferred: for now
+  the option "Improved World Format" (World Settings, off by default) only compresses the flat format with Zstandard.
+  - **Required: leave out empty sections** (user, 2026-12-30): no blocks, meta or block light, and full sky light.
+    Do it once blocks are in sections in memory (step 4), and write the sections directly. Tried before that, by
+    splitting the flat arrays after `OldChunkStorage.save` and joining them before `load`: 2.42 instead of 2.78 KiB
+    per chunk, but only 5% less on disk, for about 16 µs per chunk on the main thread and a format to support for
+    good.
+  - **Required: any bit width** (user, 2026-12-30). Indices take exactly the bits the palette needs (0, 1, 2, 3, 4,
+    5, ...). No minimum of 4 as in modern vanilla, and no rounding up to powers of two.
+  - Measured on 3,005 chunks of a large save with Zstandard 7, palettes of ids and meta combined, KiB per chunk:
+
+    | Layout | Before | Compressed |
+    |---|---|---|
+    | Flat arrays | 80.4 | 2.78 |
+    | Sections, plain ids | 27.8 | 2.26 |
+    | Palette, at least 4 bits | 16.2 | 2.18 |
+    | Palette, 1/2/4/8 bits | 15.7 | 2.18 |
+    | Palette, any width | 14.3 | 2.65 |
+
+  - So any width is the smallest before compression, but 22% larger after it than 1/2/4/8. That comes from 3-bit
+    indices, which 39% of the sections need. Packing them so that they compress well is open; FastLanes-style
+    bit-packing is one candidate.
+  - Reuse Zstandard's encoder and decoder then, for example in a `ThreadLocal` per IO worker (a fixed number of
+    long-lived threads). `ZstdUtil` makes new ones per chunk, which costs about 1 µs of 156 to compress at level 7
+    and 3 µs of 16 to decompress (compared across two runs, not timed on its own). It matters more at level 3 (about
+    25 µs per chunk), with sections compressed one by one, or with a shared dictionary. A real stream gains nothing,
+    since a chunk is in memory as a whole: with zstd-jni, 226 µs against 220 in one call.
+  - Region files round each chunk up to 4 KiB, which hides most of these differences: 1.01 to 1.07 sectors per
+    chunk in all of them. Smaller sectors would have to come first or together.

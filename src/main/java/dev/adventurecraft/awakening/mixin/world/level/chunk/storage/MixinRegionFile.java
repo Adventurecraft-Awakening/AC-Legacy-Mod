@@ -1,16 +1,21 @@
 package dev.adventurecraft.awakening.mixin.world.level.chunk.storage;
 
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.extension.client.options.ExGameOptions;
 import dev.adventurecraft.awakening.util.BufferOutputStream;
+import dev.adventurecraft.awakening.util.ZstdUtil;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.RandomAccessFile;
+import java.io.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.zip.Deflater;
@@ -18,6 +23,13 @@ import java.util.zip.DeflaterOutputStream;
 
 @Mixin(RegionFile.class)
 public abstract class MixinRegionFile {
+
+    private static final int ID_GZIP = 1;
+    private static final int ID_ZLIB = 2;
+    private static final int ID_CUSTOM = 127;
+
+    private static final String NAME_ZSTD = ACMod.MOD_ID + ":zstd";
+    private static final int ZSTD_LEVEL = 7;
 
     @Shadow private RandomAccessFile file;
     @Shadow @Final private int[] offsets;
@@ -32,6 +44,45 @@ public abstract class MixinRegionFile {
 
     @Shadow
     protected abstract void setTime(int x, int z, int seconds);
+
+    @Inject(
+        method = "readChunk",
+        cancellable = true,
+        at = @At(
+            value = "INVOKE_ASSIGN",
+            target = "Ljava/io/RandomAccessFile;readByte()B"))
+    private void createDecompressor(
+        int x, int z,
+        CallbackInfoReturnable<DataInputStream> cir,
+        @Local(ordinal = 5) int length,
+        @Local(ordinal = 6) int id) {
+
+        try {
+            switch (id) {
+                case ID_GZIP, ID_ZLIB -> {
+                    // Read by vanilla.
+                }
+
+                // Check for custom compression ID introduced in 24w05a.
+                case ID_CUSTOM -> {
+                    var byStream = readBytesIntoArray(length);
+                    String idName = DataInputStream.readUTF(new DataInputStream(byStream));
+                    if (!idName.equals(NAME_ZSTD)) {
+                        throw new IOException("Unknown compression name " + idName);
+                    }
+                    byte[] data = ZstdUtil.decompress(byStream.readAllBytes());
+                    cir.setReturnValue(new DataInputStream(new ByteArrayInputStream(data)));
+                }
+
+                default -> throw new IOException("Unknown compression id " + id);
+            }
+        }
+        catch (IOException ex) {
+            // Vanilla would catch it and return null, so the chunk would be generated anew and saved
+            // over the one on disk.
+            throw new UncheckedIOException(ex);
+        }
+    }
 
     /**
      * Throws when the chunk could not be written. Vanilla prints an IOException, and skips a chunk
@@ -85,13 +136,33 @@ public abstract class MixinRegionFile {
         return sector;
     }
 
-    public @Overwrite DataOutputStream open(int x, int z) {
+    public @Overwrite DataOutputStream open(int x, int z) throws IOException {
         if (this.outOfBounds(x, z)) {
             return null;
         }
         var out = ((RegionFile) (Object) this).new ChunkBuffer(x, z);
+        if (((ExGameOptions) Minecraft.instance.options).getImprovedWorldFormat()) {
+            new DataOutputStream(out).writeUTF(NAME_ZSTD);
+            return new DataOutputStream(ZstdUtil.compressTo(out, ZSTD_LEVEL));
+        }
         var deflater = new Deflater(); // TODO: use faster compression level based on saves vs. mapedit?
         var deflaterOut = new DeflaterOutputStream(out, deflater, 512);
         return new DataOutputStream(new BufferOutputStream(deflaterOut, 1024));
+    }
+
+    @ModifyArg(
+        method = "write(I[BI)V",
+        at = @At(value = "INVOKE", target = "Ljava/io/RandomAccessFile;writeByte(I)V"))
+    private int writeCompressionId(int value, @Local(argsOnly = true) byte[] data) {
+        // Not from the option, which may have changed since. The name starts with the high byte of its
+        // length, 0, which zlib data never starts with.
+        return data[0] == 0 ? ID_CUSTOM : value;
+    }
+
+    @Unique
+    private ByteArrayInputStream readBytesIntoArray(int length) throws IOException {
+        var byArray = new byte[length - 1];
+        this.file.readFully(byArray);
+        return new ByteArrayInputStream(byArray);
     }
 }

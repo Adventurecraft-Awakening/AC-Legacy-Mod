@@ -122,6 +122,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Unique public int chatMessageBufferLimit = 1000;
     @Unique public int particleLimit = 1024 * 16;
     @Unique public boolean allowJavaInScript = false;
+    @Unique public volatile boolean improvedWorldFormat = false; // read by the workers that save chunks
     @Unique public float chatWidth = 0.5f;
 
     // Whether a script turned these on, rather than the player with F1 or F5. Never saved.
@@ -486,6 +487,10 @@ public abstract class MixinGameOptions implements ExGameOptions {
             this.ofWeather = !this.ofWeather;
         }
 
+        if (option == OptionOF.IMPROVED_WORLD_FORMAT) {
+            this.improvedWorldFormat = !this.improvedWorldFormat;
+        }
+
         if (option == OptionOF.SKY) {
             this.ofSky = !this.ofSky;
         }
@@ -587,6 +592,9 @@ public abstract class MixinGameOptions implements ExGameOptions {
         }
         else if (option == OptionOF.ALLOW_JAVA_IN_SCRIPT) {
             cir.setReturnValue(this.allowJavaInScript);
+        }
+        else if (option == OptionOF.IMPROVED_WORLD_FORMAT) {
+            cir.setReturnValue(this.improvedWorldFormat);
         }
     }
 
@@ -958,6 +966,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
                 this.particleLimit = Config.limit(this.particleLimit, 0, MAX_PARTICLE_LIMIT);
             }
             case "allowJavaInScript" -> this.allowJavaInScript = Boolean.parseBoolean(value);
+            case "improvedWorldFormat" -> this.improvedWorldFormat = Boolean.parseBoolean(value);
             case "chatWidth" -> this.chatWidth = Float.parseFloat(value);
         }
     }
@@ -1017,6 +1026,7 @@ public abstract class MixinGameOptions implements ExGameOptions {
         writer.println("chatMessageBufferLimit:" + this.chatMessageBufferLimit);
         writer.println("particleLimit:" + this.particleLimit);
         writer.println("allowJavaInScript:" + this.allowJavaInScript);
+        writer.println("improvedWorldFormat:" + this.improvedWorldFormat);
         writer.println("chatWidth:" + this.chatWidth);
     }
 
@@ -1291,6 +1301,11 @@ public abstract class MixinGameOptions implements ExGameOptions {
     @Override
     public boolean getAllowJavaInScript() {
         return this.allowJavaInScript;
+    }
+
+    @Override
+    public boolean getImprovedWorldFormat() {
+        return this.improvedWorldFormat;
     }
 
     @Override

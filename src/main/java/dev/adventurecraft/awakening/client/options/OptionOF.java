@@ -43,5 +43,6 @@ public final class OptionOF {
     public static final Option PARTICLE_LIMIT = ClassTinkerers.getEnum(Option.class, "PARTICLE_LIMIT");
     public static final Option CHAT_MESSAGE_BUFFER_LIMIT = ClassTinkerers.getEnum(Option.class, "CHAT_MESSAGE_BUFFER_LIMIT");
     public static final Option ALLOW_JAVA_IN_SCRIPT = ClassTinkerers.getEnum(Option.class, "ALLOW_JAVA_IN_SCRIPT");
+    public static final Option IMPROVED_WORLD_FORMAT = ClassTinkerers.getEnum(Option.class, "IMPROVED_WORLD_FORMAT");
     public static final Option CHAT_WIDTH = ClassTinkerers.getEnum(Option.class, "CHAT_WIDTH");
 }
