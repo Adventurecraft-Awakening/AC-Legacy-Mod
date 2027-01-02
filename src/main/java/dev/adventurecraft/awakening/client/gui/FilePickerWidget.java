@@ -573,7 +573,7 @@ public class FilePickerWidget extends ScrollableWidget {
         }
 
         int height = 11 * lines.size() + 6;
-        int x = layoutRect.left() + (layoutRect.width() - maxWidth - 10) / 2;
+        int x = layoutRect.left(); // Not centered, as it would jump around between files.
         int y = Math.min(mousePoint.y + 4, layoutRect.bot() - height);
 
         int xEnd = x + maxWidth + 10;
