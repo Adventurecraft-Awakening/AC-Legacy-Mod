@@ -1,12 +1,17 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.client.gui.ListTooltip;
 import dev.adventurecraft.awakening.common.AC_MapInfo;
 import dev.adventurecraft.awakening.common.AC_MapList;
 import dev.adventurecraft.awakening.common.GuiCreateNewMap;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.layout.*;
+import dev.adventurecraft.awakening.text.LineBreaker;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -20,6 +25,7 @@ import org.lwjgl.opengl.GL11;
 
 import java.io.File;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class AC_GuiMapSelect extends Screen {
 
@@ -120,6 +126,7 @@ public class AC_GuiMapSelect extends Screen {
         String title = translation.get(this.saveName == null ? "mapList.editTitle" : "mapList.title");
         this.drawCenteredString(this.font, title, this.width / 2, 16, 16777215);
         super.render(mouseX, mouseY, tickTime);
+        this.listWidget.renderTooltip(mouseX, mouseY);
     }
 
     public void tick() {
@@ -133,6 +140,7 @@ public class AC_GuiMapSelect extends Screen {
         private int selectedEntry = -1;
         private AC_MapInfo selectedMap;
         private List<AC_MapInfo> maps;
+        private final ListTooltip tooltip = new ListTooltip();
 
         public MapListWidget() {
             super(
@@ -204,11 +212,55 @@ public class AC_GuiMapSelect extends Screen {
 
             int textY = iconY;
             int textX = iconX + iconWidth;
-            int textWidth = entryWidth - iconWidth - 6;
+            int textWidth = this.getTextWidth();
 
             exText.drawString(exText.cutText(mapInfo.name, textWidth), textX + 2, textY + 1, 0xFFFFFF, true);
-            exText.drawString(exText.cutText(mapInfo.description1, textWidth), textX + 2, textY + 12, 0x808080, true);
-            exText.drawString(exText.cutText(mapInfo.description2, textWidth), textX + 2, textY + 12 + 10, 0x808080, true);
+            List<String> lines = this.getShownDescription(mapInfo);
+            for (int i = 0; i < lines.size(); i++) {
+                exText.drawString(lines.get(i), textX + 2, textY + 12 + i * 10, 0x808080, true);
+            }
+        }
+
+        private int getTextWidth() {
+            return this.getContentRect().width() - 38; // Without the thumbnail.
+        }
+
+        /** The first two lines as their author broke them, or if they don't fit, all of them wrapped to two lines. */
+        private List<String> getShownDescription(AC_MapInfo map) {
+            var exText = (ExTextRenderer) this.client.font;
+            int width = this.getTextWidth();
+            List<String> lines = map.description.subList(0, Math.min(map.description.size(), 2));
+            if (lines.stream().allMatch(line -> exText.measureText(line).width() <= width)) {
+                return lines;
+            }
+
+            String text = joinLines(map.description);
+            var wrapped = LineBreaker.split(TextLayout.of(Node.text(text), StyleSchema.DRAWN), exText, width);
+            if (wrapped.size() == 1) {
+                return List.of(text);
+            }
+            String first = text.substring(0, wrapped.getFirst().end());
+            return List.of(first, exText.cutText(text.substring(wrapped.get(1).start()), width));
+        }
+
+        private static String joinLines(List<String> lines) {
+            return lines.stream().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.joining(" "));
+        }
+
+        /** Shows the name and the whole description, if the entry leaves out some of it. */
+        private void renderTooltip(int mouseX, int mouseY) {
+            if (!this.tooltip.isVisible(mouseX, mouseY) || this.hoveredEntry < 0) {
+                return;
+            }
+            AC_MapInfo map = this.maps.get(this.hoveredEntry);
+            boolean hasWholeName = this.client.font.width(map.name) <= this.getTextWidth();
+            if (hasWholeName && joinLines(this.getShownDescription(map)).equals(joinLines(map.description))) {
+                return;
+            }
+            IntRect rect = this.getContentRect();
+            String description = String.join("\n", map.description).strip();
+            this.tooltip.draw(
+                AC_GuiMapSelect.this, rect.left(), rect.width(), mouseY, this.getBorderRect().bot(), map.name, description);
         }
     }
 }

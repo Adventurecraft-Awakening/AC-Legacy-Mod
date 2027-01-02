@@ -1,15 +1,11 @@
 package dev.adventurecraft.awakening.mixin.client.gui.screen;
 
+import dev.adventurecraft.awakening.client.gui.ListTooltip;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
-import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.widget.ExScrollableBaseWidget;
-import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.level.storage.ExLevelSummary;
-import dev.adventurecraft.awakening.text.LineBreaker;
-import dev.adventurecraft.awakening.text.StyleSchema;
-import dev.adventurecraft.awakening.text.TextLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,7 +20,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(SelectWorldScreen.class)
@@ -42,9 +37,7 @@ public abstract class MixinSelectWorldScreen extends Screen {
     @Shadow
     private List cachedList;
 
-    @Unique private int lastMouseX;
-    @Unique private int lastMouseY;
-    @Unique private long mouseStillTime;
+    @Unique private final ListTooltip tooltip = new ListTooltip();
 
     @Shadow
     protected abstract String getLevelId(int id);
@@ -113,46 +106,16 @@ public abstract class MixinSelectWorldScreen extends Screen {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void renderWorldTooltip(int mouseX, int mouseY, float tickTime, CallbackInfo ci) {
-        long time = System.currentTimeMillis();
-        if (Math.abs(mouseX - this.lastMouseX) > 5 || Math.abs(mouseY - this.lastMouseY) > 5) {
-            this.lastMouseX = mouseX;
-            this.lastMouseY = mouseY;
-            this.mouseStillTime = time;
-        }
-
-        if (time < this.mouseStillTime + 500) {
-            return;
-        }
         int world = this.list.getEntryAtPosition(mouseX, mouseY);
-        if (world < 0) {
+        if (!this.tooltip.isVisible(mouseX, mouseY) || world < 0) {
             return;
         }
-
         File folder = ((ExMinecraft) this.minecraft).getWorldFolder(this.getLevelId(world));
         int width = ((ExScrollableBaseWidget) this.list).getEntryWidth();
-        var items = new ArrayList<List<String>>();
-        for (String text : new String[]{
-            "§7Name: §r" + this.getLegacyWorldName(world),
-            "§7Dir: §r" + folder.toPath().toAbsolutePath().normalize()}) {
-            var layout = TextLayout.of(Node.text(text), StyleSchema.DRAWN);
-            items.add(LineBreaker.splitPath(layout, (ExTextRenderer) this.font, width - 10)
-                .stream()
-                .map(line -> text.substring(line.start(), line.end()))
-                .toList());
-        }
-
-        int lineCount = items.stream().mapToInt(List::size).sum();
-        int textHeight = 11 * lineCount + 4 * (items.size() - 1) + 6;
         int x = this.width / 2 - width / 2 - 2; // Lines up with the box of the entries.
-        int y = Math.min(mouseY + 4, this.height - 64 - textHeight); // Stays above the buttons.
-        this.fill(x, y, x + width, y + textHeight, 0xe0000000);
-        int lineY = y + 4;
-        for (List<String> lines : items) {
-            for (String line : lines) {
-                this.font.drawShadow(line, x + 5, lineY, 0xdddddd);
-                lineY += 11;
-            }
-            lineY += 4;
-        }
+        this.tooltip.draw(
+            this, x, width, mouseY, this.height - 64,
+            "§7Name: §r" + this.getLegacyWorldName(world),
+            "§7Dir: §r" + folder.toPath().toAbsolutePath().normalize());
     }
 }

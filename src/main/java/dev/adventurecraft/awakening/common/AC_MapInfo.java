@@ -4,26 +4,17 @@ import dev.adventurecraft.awakening.client.gui.Thumbnail;
 
 import javax.annotation.Nullable;
 import java.io.File;
+import java.util.List;
 
 public class AC_MapInfo {
 
-    public String name;
-    public String description1;
-    public String description2;
+    public final String name;
+    public final List<String> description;
     public final Thumbnail thumbnail;
 
-    public AC_MapInfo(String name, String description1, String description2, File directory) {
+    public AC_MapInfo(String name, List<String> description, File directory) {
         this.name = name;
-        this.description1 = description1;
-        this.description2 = description2;
-        if (this.description1 == null) {
-            this.description1 = "";
-        }
-
-        if (this.description2 == null) {
-            this.description2 = "";
-        }
-
+        this.description = description;
         this.thumbnail = createThumbnail(directory);
     }
 
