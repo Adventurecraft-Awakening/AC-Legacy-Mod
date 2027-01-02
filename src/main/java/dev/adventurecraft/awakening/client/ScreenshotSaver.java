@@ -1,7 +1,9 @@
 package dev.adventurecraft.awakening.client;
 
+import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.image.ImageBuffer;
 import dev.adventurecraft.awakening.image.ImageFormat;
+import dev.adventurecraft.awakening.image.ImageResizer;
 import dev.adventurecraft.awakening.image.ImageWriter;
 import org.lwjgl.opengl.GL11;
 
@@ -11,6 +13,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +26,12 @@ import java.util.concurrent.Executors;
  * thread, and the PNG is encoded and written on a background thread.
  */
 public final class ScreenshotSaver {
+
+    /** Of the picture in the folder of a save, as in newer versions of the game. */
+    public static final String ICON_NAME = "icon.png";
+    /** In pixels of the GUI, close to 16:9. */
+    public static final int ICON_WIDTH = 57, ICON_HEIGHT = 32;
+    private static final int ICON_SCALE = 4;
 
     private static final DateTimeFormatter NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
 
@@ -52,12 +61,39 @@ public final class ScreenshotSaver {
         Path dir = gameDir.resolve("screenshots");
         return CompletableFuture.supplyAsync(() -> {
             try {
-                return save(dir, name, image);
+                return save(dir, name, image, false);
             }
             catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
         }, EXECUTOR);
+    }
+
+    /** Replaces the icon of a save with the middle of the framebuffer. Call on the render thread, as {@link #grab}. */
+    public static void saveIcon(Path saveFolder, int width, int height) {
+        int cutWidth = Math.min(width, height * ICON_WIDTH / ICON_HEIGHT);
+        int cutHeight = Math.min(height, width * ICON_HEIGHT / ICON_WIDTH);
+        var image = ImageBuffer.create(cutWidth, cutHeight, ImageFormat.RGBA_U8);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+        GL11.glReadPixels(
+            (width - cutWidth) / 2, (height - cutHeight) / 2, cutWidth, cutHeight,
+            GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, image.getBuffer());
+
+        EXECUTOR.execute(() -> {
+            var pixels = image.getBuffer();
+            for (int i = 3; i < cutWidth * cutHeight * 4; i += 4) {
+                pixels.put(i, (byte) 0xff); // The game leaves any alpha behind.
+            }
+            var icon = ImageBuffer.create(ICON_WIDTH * ICON_SCALE, ICON_HEIGHT * ICON_SCALE, ImageFormat.RGBA_U8);
+            ImageResizer.resize(image, icon);
+
+            try {
+                save(saveFolder, "icon", icon, true);
+            }
+            catch (IOException ex) {
+                ACMod.LOGGER.warn("Failed to save the icon of \"{}\".", saveFolder, ex);
+            }
+        });
     }
 
     /**
@@ -69,14 +105,15 @@ public final class ScreenshotSaver {
     }
 
     /**
-     * Writes the image to {@code <name>.png.tmp}, then moves it to the first free
-     * {@code <name>.png}, {@code <name>_2.png}, and so on. A save killed halfway leaves its
-     * {@code .tmp} file behind, which nothing reads and which is safe to delete.
+     * Writes the image to a {@code .tmp} file, then moves it to {@code <name>.png}, or if that exists
+     * and isn't to be replaced, to the first free {@code <name>_2.png} and so on. A save killed halfway
+     * leaves its {@code .tmp} file behind, which nothing reads and which is safe to delete.
      */
-    private static Path save(Path dir, String name, ImageBuffer image)
+    private static Path save(Path dir, String name, ImageBuffer image, boolean replace)
         throws IOException {
         Files.createDirectories(dir);
-        Path temp = dir.resolve(name + ".png.tmp");
+        // CREATE_NEW and the process id keep two games from writing to the same file.
+        Path temp = dir.resolve(name + "." + ProcessHandle.current().pid() + ".png.tmp");
         // Opened before the try, so a failure to create the file does not delete one we don't own.
         FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         try {
@@ -84,7 +121,9 @@ public final class ScreenshotSaver {
                 // OpenGL reads rows from the bottom up.
                 ImageWriter.writePng(image, channel, true);
             }
-            return moveToFreeName(temp, dir, name);
+            return replace
+                ? Files.move(temp, dir.resolve(name + ".png"), StandardCopyOption.REPLACE_EXISTING)
+                : moveToFreeName(temp, dir, name);
         }
         catch (Throwable ex) {
             try {

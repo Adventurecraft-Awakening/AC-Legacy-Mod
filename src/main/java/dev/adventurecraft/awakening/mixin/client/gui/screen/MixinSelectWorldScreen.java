@@ -1,7 +1,11 @@
 package dev.adventurecraft.awakening.mixin.client.gui.screen;
 
+import dev.adventurecraft.awakening.client.gui.ListTooltip;
+import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.common.gui.AC_GuiMapSelect;
+import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.widget.ExScrollableBaseWidget;
+import dev.adventurecraft.awakening.extension.world.level.storage.ExLevelSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -9,8 +13,14 @@ import net.minecraft.client.gui.screens.SelectWorldScreen;
 import net.minecraft.locale.I18n;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.io.File;
+import java.util.List;
 
 @Mixin(SelectWorldScreen.class)
 public abstract class MixinSelectWorldScreen extends Screen {
@@ -23,6 +33,17 @@ public abstract class MixinSelectWorldScreen extends Screen {
 
     @Shadow
     private SelectWorldScreen.WorldSelectionList list;
+
+    @Shadow
+    private List cachedList;
+
+    @Unique private final ListTooltip tooltip = new ListTooltip();
+
+    @Shadow
+    protected abstract String getLevelId(int id);
+
+    @Shadow
+    protected abstract String getLegacyWorldName(int world);
 
     //@Overwrite TODO: is this needed?
     public void addButtonsX() {
@@ -59,5 +80,42 @@ public abstract class MixinSelectWorldScreen extends Screen {
         if (this.list instanceof ExScrollableBaseWidget scrollable) {
             scrollable.onMouseEvent();
         }
+    }
+
+    /** The list is read again after a world was deleted, or the window resized. */
+    @Inject(method = "sort", at = @At("HEAD"))
+    private void releaseThumbnails(CallbackInfo ci) {
+        if (this.cachedList == null) {
+            return;
+        }
+        for (Object world : this.cachedList) {
+            ((ExLevelSummary) world).releaseThumbnails(this.minecraft.textures);
+        }
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        this.releaseThumbnails(null);
+    }
+
+    @Inject(method = "init", at = @At("TAIL"))
+    private void widenEntries(CallbackInfo ci) {
+        ((ExScrollableBaseWidget) this.list).setEntryWidth(ScrollableWidget.getWideEntryWidth(this.width));
+    }
+
+    @Inject(method = "render", at = @At("TAIL"))
+    private void renderWorldTooltip(int mouseX, int mouseY, float tickTime, CallbackInfo ci) {
+        int world = this.list.getEntryAtPosition(mouseX, mouseY);
+        if (!this.tooltip.isVisible(mouseX, mouseY) || world < 0) {
+            return;
+        }
+        File folder = ((ExMinecraft) this.minecraft).getWorldFolder(this.getLevelId(world));
+        int width = ((ExScrollableBaseWidget) this.list).getEntryWidth();
+        int x = this.width / 2 - width / 2 - 2; // Lines up with the box of the entries.
+        this.tooltip.draw(
+            this, x, width, mouseY, this.height - 64,
+            "§7Name: §r" + this.getLegacyWorldName(world),
+            "§7Dir: §r" + folder.toPath().toAbsolutePath().normalize());
     }
 }

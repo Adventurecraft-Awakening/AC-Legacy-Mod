@@ -25,6 +25,7 @@ import dev.adventurecraft.awakening.text.TextLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.SelectWorldScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
@@ -201,7 +202,7 @@ public final class ChatCheck {
         });
     }
     private static void newSave(String want) {
-        title(); once(() -> press(6)); pickMap(); inWorld("new save");
+        title(); once(() -> press(1)); once(() -> { if (mc.screen instanceof SelectWorldScreen) press(3); }); pickMap(); inWorld("new save");
         once(() -> {
             String name = ((ExWorld) mc.level).getSaveDir().getName();
             expect(name.equals(want), "new save gets the name " + want, name);

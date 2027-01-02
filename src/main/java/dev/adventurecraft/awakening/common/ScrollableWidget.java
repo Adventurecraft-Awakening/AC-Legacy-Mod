@@ -84,6 +84,11 @@ public abstract class ScrollableWidget extends GuiComponent {
         this.edgeShadowHeight = value;
     }
 
+    /** How wide entries with pictures and long texts are. */
+    public static int getWideEntryWidth(int screenWidth) {
+        return Math.min(355, screenWidth - 20); // Leaves space for the scrollbar.
+    }
+
     public Point getLocationRelativeToContent(Point layoutLocation) {
         Point contentOrigin = this.getContentRect().location().asFloat();
         return layoutLocation.sub(contentOrigin).add(this.getScroll());

@@ -50,6 +50,16 @@ public interface ExTextRenderer extends TextMeasurer {
         this.drawString(text, 0, text.length(), x, y, color, hasShadow);
     }
 
+    /** Cuts text that is wider than the space, without counting its style codes. */
+    default String cutText(String text, int maxWidth) {
+        if (this.measureText(text).width() <= maxWidth) {
+            return text;
+        }
+        int space = Math.max(maxWidth - this.measureText("...").width(), 0);
+        int end = this.measureText(text, 0, text.length(), space, false).charCount();
+        return text.substring(0, end) + "...";
+    }
+
     @NotNull TextRendererState createState();
 
     /**

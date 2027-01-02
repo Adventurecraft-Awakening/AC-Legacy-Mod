@@ -38,21 +38,21 @@ public class AC_MapList {
             }
 
             String name = file.getName();
-            String line1 = "";
-            String line2 = "";
-
+            var description = new ArrayList<String>();
             var descFile = new File(file, "description.txt");
             if (descFile.exists()) {
                 try (var reader = new BufferedReader(new FileReader(descFile))) {
-                    line1 = reader.readLine();
-                    line2 = reader.readLine();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        description.add(line.stripTrailing());
+                    }
                 }
                 catch (IOException ex) {
                     ACMod.LOGGER.warn("Failed to read map description \"{}\".", descFile.getPath(), ex);
                 }
             }
 
-            this.maps.add(new AC_MapInfo(name, line1, line2, new File(file, "thumbnail.png")));
+            this.maps.add(new AC_MapInfo(name, description, file));
         }
     }
 
