@@ -6,7 +6,7 @@ AdventureCraft Legacy targets **Minecraft Beta 1.7.3**. The project recommends t
 
 Maps are discovered from the configured maps directory. Without a launcher override, the game uses `../maps` relative to its working directory. Each directory there is treated as a map; `description.txt` (two lines) and `thumbnail.png` are optional metadata.
 
-Starting a map creates a save separately from the source map. Use **New Save** to begin and **Load Save** to resume an existing save.
+Starting a map creates a save separately from the source map. Click **Singleplayer**, then **Create New Save** to begin or **Load Selected Save** to resume an existing save.
 
 ## Developers
 

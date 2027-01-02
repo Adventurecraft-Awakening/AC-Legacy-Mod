@@ -40,12 +40,13 @@ public class AC_GuiMapSelect extends Screen {
     public void init() {
         var ts = I18n.getInstance();
         if (this.saveName == null) {
-            this.buttons.add(new OptionButton(6, this.width / 2 + 5, this.height - 48, ts.get("gui.done")));
-            this.buttons.add(new Button(7, this.width / 2 - 155, this.height - 48, 150, 20, ts.get("mapList.newMap")));
+            this.buttons.add(new OptionButton(6, this.width / 2 + 5, this.height - 52, ts.get("gui.done")));
+            this.buttons.add(new Button(7, this.width / 2 - 155, this.height - 52, 150, 20, ts.get("mapList.newMap")));
         }
         else {
-            this.buttons.add(new OptionButton(6, this.width / 2 - 75, this.height - 48, ts.get("gui.done")));
+            this.buttons.add(new OptionButton(6, this.width / 2 - 75, this.height - 52, ts.get("gui.done")));
         }
+        this.buttons.add(new OptionButton(0, this.width / 2 - 75, this.height - 28, ts.get("gui.cancel")));
 
         this.listWidget = new MapListWidget();
 
@@ -98,6 +99,9 @@ public class AC_GuiMapSelect extends Screen {
         else if (button.id == 7) {
             this.minecraft.setScreen(new GuiCreateNewMap(this));
         }
+        else if (button.id == 0) {
+            this.minecraft.setScreen(this.parent);
+        }
     }
 
     @Override
@@ -113,7 +117,8 @@ public class AC_GuiMapSelect extends Screen {
         this.listWidget.render(new IntPoint(mouseX, mouseY), tickTime);
 
         var translation = I18n.getInstance();
-        this.drawCenteredString(this.font, translation.get("mapList.title"), this.width / 2, 16, 16777215);
+        String title = translation.get(this.saveName == null ? "mapList.editTitle" : "mapList.title");
+        this.drawCenteredString(this.font, title, this.width / 2, 16, 16777215);
         super.render(mouseX, mouseY, tickTime);
     }
 
@@ -137,7 +142,7 @@ public class AC_GuiMapSelect extends Screen {
             );
             int screenWidth = AC_GuiMapSelect.this.width;
             this.setLayoutPadding(new IntBorder((screenWidth - getWideEntryWidth(screenWidth)) / 2, 4));
-            this.setLayoutBorder(new IntBorder(0, 0, 32, 54));
+            this.setLayoutBorder(new IntBorder(0, 0, 32, 64));
 
             this.maps = AC_GuiMapSelect.this.mapList.getMaps();
         }

@@ -30,8 +30,10 @@ public abstract class MixinTitleScreen extends Screen {
         this.splash = "A Minecraft Total Conversion!";
         I18n ts = I18n.getInstance();
         int y = this.height / 4 + 48;
-        this.buttons.add(new Button(6, this.width / 2 - 100, y, "New Save"));
-        this.buttons.add(new Button(1, this.width / 2 - 100, y + 22, "Load Save"));
+        this.buttons.add(new Button(1, this.width / 2 - 100, y, ts.get("menu.singleplayer")));
+        this.multiplayerButton = new Button(2, this.width / 2 - 100, y + 22, ts.get("menu.multiplayer"));
+        this.multiplayerButton.active = false; // Not ready yet.
+        this.buttons.add(this.multiplayerButton);
         this.buttons.add(new Button(7, this.width / 2 - 100, y + 44, "Craft a Map"));
 
         if (this.minecraft.appletMode) {
@@ -40,10 +42,6 @@ public abstract class MixinTitleScreen extends Screen {
             this.buttons.add(new Button(0, this.width / 2 - 100, y + 88 + 11, 98, 20, ts.get("menu.options")));
             this.buttons.add(new Button(4, this.width / 2 + 2, y + 88 + 11, 98, 20, ts.get("menu.quit")));
         }
-
-        if (this.minecraft.user == null) {
-            this.multiplayerButton.active = false;
-        }
     }
 
     @Overwrite
@@ -51,15 +49,14 @@ public abstract class MixinTitleScreen extends Screen {
         if (button.id == 0) {
             this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options));
         } else if (button.id == 1) {
-            this.minecraft.setScreen(new SelectWorldScreen(this));
+            boolean hasSaves = !this.minecraft.getLevelSource().getLevelList().isEmpty();
+            this.minecraft.setScreen(hasSaves ? new SelectWorldScreen(this) : new AC_GuiMapSelect(this, ""));
         } else if (button.id == 2) {
             this.minecraft.setScreen(new JoinMultiplayerScreen(this));
         } else if (button.id == 3) {
             this.minecraft.setScreen(new TexturePackSelectScreen(this));
         } else if (button.id == 4) {
             this.minecraft.stop();
-        } else if (button.id == 6) {
-            this.minecraft.setScreen(new AC_GuiMapSelect(this, ""));
         } else if (button.id == 7) {
             this.minecraft.setScreen(new AC_GuiMapSelect(this, null));
         }

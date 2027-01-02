@@ -1,6 +1,10 @@
 
 mapList.title=Select a Map to Play
+mapList.editTitle=Select a Map to Edit
 mapList.newMap=New Map
+
+selectWorld.select=Load Selected Save
+selectWorld.create=Create New Save
 
 ## File picker tooltips
 filePicker.reloadScripts=Reload scripts
