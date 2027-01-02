@@ -75,20 +75,20 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
         return mob;
     }
 
-    /** Like the vanilla spawner, but shrinks big mobs to fit and draws no shadow. */
+    /** Like the vanilla spawner, but shrinks big mobs to fit, keeps them in the middle and draws no shadow. */
     private void renderMob(AC_TileEntityMobSpawner spawner, double x, double y, double z, float tickTime) {
         Entity mob = this.getMob(spawner);
         if (mob == null) {
             return;
         }
-        float scale = 0.4375F * 2.0F / placeMob(spawner, mob, 2.0F);
+        float scale = 0.8F / placeMob(spawner, mob, 2.0F);
         double spin = spawner.oSpin + (spawner.spin - spawner.oSpin) * tickTime;
         GL11.glPushMatrix();
-        GL11.glTranslatef((float) x + 0.5F, (float) y + 0.4F, (float) z + 0.5F);
+        GL11.glTranslatef((float) x + 0.5F, (float) y + 0.5F, (float) z + 0.5F);
         GL11.glRotatef((float) (spin * 10.0 % 360.0), 0.0F, 1.0F, 0.0F);
         GL11.glRotatef(-30.0F, 1.0F, 0.0F, 0.0F);
-        GL11.glTranslatef(0.0F, -0.4F, 0.0F);
         GL11.glScalef(scale, scale, scale);
+        GL11.glTranslatef(0.0F, getHeight(mob) / -2.0F, 0.0F);
         drawMob(mob, spawner.level.getBrightness(spawner.x, spawner.y, spawner.z));
         GL11.glPopMatrix();
     }
@@ -135,19 +135,30 @@ public class AC_TileEntityMobSpawnerRenderer extends TileEntityRenderer {
     private static float placeMob(AC_TileEntityMobSpawner spawner, Entity mob, float minSize) {
         AC_TileEntityMobSpawner.moveWithRiders(mob, spawner.x + 0.5, spawner.y, spawner.z + 0.5, 0.0F);
 
-        // Models are roughly as big as the hitbox, except for these.
-        float size = minSize;
         if (mob instanceof Ghast) {
-            size = 7.5F;
+            return 7.5F; // Bigger than its hitbox.
         }
-        else if (mob instanceof Squid) {
-            size = 2.0F;
-        }
+        float size = Math.max(minSize, getHeight(mob));
         for (Entity entity = mob; entity != null; entity = entity.rider) {
-            float top = (float) (entity.bb.y0 - mob.bb.y0) + entity.bbHeight;
-            size = Math.max(size, Math.max(entity.bbWidth, top));
+            size = Math.max(size, entity.bbWidth);
         }
         return size;
+    }
+
+    /** The height of the mob with its riders. Half of it is the middle of what {@link #drawMob} draws. */
+    private static float getHeight(Entity mob) {
+        // Models are roughly as tall as the hitbox, except for these.
+        if (mob instanceof Squid) {
+            return 2.0F;
+        }
+        if (mob instanceof Ghast) {
+            return 5.5F; // Less than its size, as its tentacles reach below its feet.
+        }
+        float height = 0.0F;
+        for (Entity entity = mob; entity != null; entity = entity.rider) {
+            height = Math.max(height, (float) (entity.bb.y0 - mob.bb.y0) + entity.bbHeight);
+        }
+        return height;
     }
 
     /** Draws the mob and its riders, standing on the origin. */
