@@ -148,6 +148,16 @@ class TextLayoutTest {
     }
 
     @Test
+    void layoutInheritsStyles() {
+        StyleRule bold = StyleRule.of(Style.BOLD, true);
+        TextLayout layout = legacy(Node.text("a§cb"));
+        assertEquals(
+            List.of(span("a", bold), span("b", RED_STYLE.with(Style.BOLD, true))),
+            spans(layout(layout.withStyle(bold)))
+        );
+    }
+
+    @Test
     void partKeepsItsStyles() {
         TextLayout layout = legacy(Node.text("ab§ccd§ref"));
         assertEquals(List.of(span("b", PLAIN), span("cd", RED_STYLE), span("e", PLAIN)), spans(layout.part(1, 5)));

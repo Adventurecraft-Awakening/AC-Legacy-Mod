@@ -20,6 +20,8 @@ public interface Style {
     BoolProperty BOLD = StyleProperty.ofBoolean("bold", false);
     BoolProperty ITALIC = StyleProperty.ofBoolean("italic", false);
     BoolProperty UNDERLINED = StyleProperty.ofBoolean("underlined", false);
+    /** The color of the line under the text, or null for that of the text. */
+    IntProperty UNDERLINE_COLOR = StyleProperty.ofOptionalInt("underline-color");
     BoolProperty STRIKETHROUGH = StyleProperty.ofBoolean("strikethrough", false);
     BoolProperty OBFUSCATED = StyleProperty.ofBoolean("obfuscated", false);
     /** What clicking the text opens. The chat log writes it; the chat itself ignores it for now. */

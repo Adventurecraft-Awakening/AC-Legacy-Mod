@@ -5,6 +5,8 @@ import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.Style;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
@@ -32,6 +34,8 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     private static final int HEADER_HEIGHT = 12;
     private static final int CELL_PADDING = 4;
     private static final int ARROW_WIDTH = 8;
+    private static final StyleRule MATCH_STYLE =
+        StyleRule.of(Style.UNDERLINED, true).with(Style.UNDERLINE_COLOR, ChatFormat.DARK_AQUA.color());
     private static final int MIN_COLUMN_WIDTH = 20;
     /** Columns are left out rather than making the names narrower than this, unless the user does. */
     private static final int MIN_NAME_WIDTH = 100;
@@ -52,7 +56,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     private final List<T> storageList = new ArrayList<>();
     private final List<T> displayList = new ArrayList<>();
-    /** The names of the items that match the search, with the matches colored. */
+    /** The names of the items that match the search, with the matches underlined. */
     private final Map<T, TextLayout> matchedNames = new IdentityHashMap<>();
 
     private final Screen parent;
@@ -483,7 +487,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         int last = 0;
         while (matcher.find()) {
             name.part(last, matcher.start()).display(out);
-            out.write(matcher.group(), ChatFormat.DARK_AQUA.toStyle());
+            out.display(name.part(matcher.start(), matcher.end()), MATCH_STYLE);
             last = matcher.end();
         }
 

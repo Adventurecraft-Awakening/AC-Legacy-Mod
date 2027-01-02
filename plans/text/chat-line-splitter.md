@@ -16,9 +16,9 @@ Code: [TextLayout](../../src/main/java/dev/adventurecraft/awakening/text/TextLay
 
 ## Later, each its own change
 
-- **Bold, italic, underline, strikethrough** in
+- **Bold, italic, strikethrough** in
   [TextRendererState](../../src/main/java/dev/adventurecraft/awakening/common/TextRendererState.java).
-  `StyleSchema.DRAWN` must keep them too. Bold changes the width, so
+  `StyleSchema.DRAWN` must keep them too, as it does underlines. Bold changes the width, so
   [TextMeasurer](../../src/main/java/dev/adventurecraft/awakening/text/TextMeasurer.java) needs the span's
   style.
 - **ExceptionNode over several lines,** with its causes and stack frames.

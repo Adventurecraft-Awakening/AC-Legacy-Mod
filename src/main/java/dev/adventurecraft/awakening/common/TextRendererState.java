@@ -7,16 +7,20 @@ import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.text.StyleBatch;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.text.TextMeasurer;
+import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 public final class TextRendererState implements TextMeasurer {
@@ -33,6 +37,12 @@ public final class TextRendererState implements TextMeasurer {
     private int activeShadow;
 
     private float shadowOffsetX, shadowOffsetY;
+
+    /** The lines under the text so far. They have no texture, so they are drawn after it. */
+    private final List<Line> lines = new ArrayList<>();
+
+    private record Line(Rect rect, int color) {
+    }
 
     public TextRendererState(Font font) {
         this.font = font;
@@ -117,6 +127,15 @@ public final class TextRendererState implements TextMeasurer {
         Tesselator ts = this.assertBegun();
         ts.end();
         this.tesselator = null;
+
+        if (!this.lines.isEmpty()) {
+            DrawUtil.beginFill(ts);
+            for (Line line : this.lines) {
+                DrawUtil.fillRect(ts, line.rect, line.color);
+            }
+            DrawUtil.endFill(ts);
+            this.lines.clear();
+        }
     }
 
     public TextRect drawText(CharSequence text, int start, int end, float x, float y) {
@@ -234,7 +253,20 @@ public final class TextRendererState implements TextMeasurer {
             }
             this.resetFormat();
 
-            width += this.drawText(layout.text(), from, to, x + width, y, false, true).width();
+            int spanWidth = this.drawText(layout.text(), from, to, x + width, y, false, true).width();
+            if (styles.get(span, Style.UNDERLINED)) {
+                int lineColor = this.activeColor;
+                int lineShadow = this.activeShadow;
+                if (!styles.isNull(span, Style.UNDERLINE_COLOR)) {
+                    lineColor = Rgba.withAlpha(styles.get(span, Style.UNDERLINE_COLOR), alpha);
+                    lineShadow = ExTextRenderer.getShadowColor(lineColor);
+                }
+                var line = new Rect(x + width, y + 8, spanWidth, 1);
+                var shadow = new Rect(line.x + this.shadowOffsetX, line.y + this.shadowOffsetY, line.w, line.h);
+                this.lines.add(new Line(shadow, lineShadow));
+                this.lines.add(new Line(line, lineColor));
+            }
+            width += spanWidth;
             from = to;
         }
         return new TextRect(end - start, width);
