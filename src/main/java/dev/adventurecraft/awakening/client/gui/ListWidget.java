@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
-import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
@@ -379,13 +378,14 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     /**
      * Cuts the text if it is wider than the space.
      *
-     * @return the width of the text, at most the space
+     * @return the width of the text that is drawn
      */
     private static int drawCell(
         TextRendererState state, TextLayout text, int x, float y, int space, boolean alignRight, int color
     ) {
-        int width = Math.min(state.measure(text), space);
-        SuggestionPopup.drawText(state, text, alignRight ? x + space - width : x, y, space, color);
+        text = state.cut(text, space);
+        int width = state.measure(text);
+        state.drawText(text, alignRight ? x + space - width : x, y, color);
         return width;
     }
 

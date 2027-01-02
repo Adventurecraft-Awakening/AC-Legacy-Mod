@@ -1,7 +1,6 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
 import com.mojang.brigadier.suggestion.Suggestion;
-import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -41,9 +40,6 @@ public final class SuggestionPopup {
     /** The color of text that has no color of its own, in the details and in the result below the box. */
     public static final int DETAIL_COLOR = Rgba.fromRgb8(0xa8, 0xa8, 0xa8);
     public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 224);
-
-    private static final TextLayout ELLIPSIS =
-        TextLayout.of(Node.text("...", ChatFormat.GRAY.toStyle()), StyleSchema.DRAWN);
 
     private List<? extends Suggestion> items = List.of();
     private Function<? super Suggestion, Row> describer;
@@ -231,10 +227,10 @@ public final class SuggestionPopup {
         for (int row = 0; row < rows; row++) {
             Row content = this.getRow(this.scroll + row);
             int y = top + PADDING / 2 + row * ROW_HEIGHT;
-            drawText(state, content.name, x, y, nameWidth, NAME_COLOR);
+            state.drawText(state.cut(content.name, nameWidth), x, y, NAME_COLOR);
 
             int cutWidth = Math.max(0, detailWidth - state.measure(content.count));
-            drawText(state, content.detail, detailX, y, cutWidth, DETAIL_COLOR);
+            state.drawText(state.cut(content.detail, cutWidth), detailX, y, DETAIL_COLOR);
             int countX = detailX + Math.min(state.measure(content.detail), cutWidth);
             state.drawText(content.count, countX, y, DETAIL_COLOR);
         }
@@ -284,21 +280,5 @@ public final class SuggestionPopup {
         var handle = new IntRect(track.x, track.y + offset, track.w, length);
         DrawUtil.fillRect(ts, track.asFloat(), Rgba.fromRgb8(0x30, 0x30, 0x30));
         DrawUtil.fillRect(ts, handle.asFloat(), Rgba.fromRgb8(0xb0, 0xb0, 0xb0));
-    }
-
-    /** Cuts the text to the width, and ends it with a gray "..." then. */
-    public static void drawText(
-        TextRendererState state, TextLayout text, float x, float y, int maxWidth, int color
-    ) {
-        if (state.measure(text) <= maxWidth) {
-            state.drawText(text, x, y, color);
-            return;
-        }
-        String chars = text.text();
-        int end = state.fitLiteral(chars, 0, maxWidth - state.measure(ELLIPSIS));
-        if (end > 0) {
-            x += state.drawText(text, 0, end, x, y, color).width();
-            state.drawText(ELLIPSIS, x, y, color);
-        }
     }
 }

@@ -2,7 +2,6 @@ package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.chat.ChatFormat;
-import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
@@ -141,7 +140,7 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
         int lineY = y + 5;
         for (List<TextLayout> lines : items) {
             for (TextLayout line : lines) {
-                SuggestionPopup.drawText(state, line, x + 5, lineY, textWidth, Rgba.fromRgb8(0xdd, 0xdd, 0xdd));
+                state.drawText(state.cut(line, textWidth), x + 5, lineY, Rgba.fromRgb8(0xdd, 0xdd, 0xdd));
                 lineY += 11;
             }
             lineY += 4;

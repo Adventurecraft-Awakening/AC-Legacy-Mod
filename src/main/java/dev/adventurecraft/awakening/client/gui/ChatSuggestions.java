@@ -637,7 +637,7 @@ final class ChatSuggestions {
         TextRendererState state = ((ExTextRenderer) font).createState();
         this.fillBackground(bottom - ROW_HEIGHT, bottom, Math.min(state.measure(text), maxWidth));
         state.begin(Tesselator.instance);
-        SuggestionPopup.drawText(state, text, this.box.getValueRenderPoint().x, bottom - 10, maxWidth, color);
+        state.drawText(state.cut(text, maxWidth), this.box.getValueRenderPoint().x, bottom - 10, color);
         state.end();
     }
 

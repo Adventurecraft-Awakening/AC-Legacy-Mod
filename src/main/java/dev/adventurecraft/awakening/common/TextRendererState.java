@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -18,6 +20,9 @@ import org.lwjgl.opengl.GL11;
 import java.util.Objects;
 
 public final class TextRendererState implements TextMeasurer {
+
+    private static final TextLayout ELLIPSIS =
+        TextLayout.of(Node.text("...", ChatFormat.GRAY.toStyle()), StyleSchema.DRAWN);
 
     private final Font font;
     private @Nullable Tesselator tesselator;
@@ -65,20 +70,22 @@ public final class TextRendererState implements TextMeasurer {
         return new TextRect(end - start, width);
     }
 
-    /** Finds the end of the chars from {@code start} that fit the width, measured like {@link #measureLiteral}. */
-    public int fitLiteral(CharSequence text, int start, int maxWidth) {
-        int width = 0;
-        for (int i = start; i < text.length(); i++) {
-            width += this.measureLiteral(text, i, i + 1);
-            if (width > maxWidth) {
-                return i;
-            }
-        }
-        return text.length();
-    }
-
     public int measure(TextLayout layout) {
         return this.measureLiteral(layout.text(), 0, layout.text().length());
+    }
+
+    /** Cuts text that is wider than the space, and ends it with a gray "..." if that fits. */
+    public TextLayout cut(TextLayout layout, int maxWidth) {
+        if (this.measure(layout) <= maxWidth) {
+            return layout;
+        }
+        int space = maxWidth - this.measure(ELLIPSIS);
+        if (space < 0) {
+            return layout.part(0, 0);
+        }
+        String text = layout.text();
+        int end = this.measureLiteral(text, 0, text.length(), space, false).charCount();
+        return TextLayout.of(ListNode.of(layout.part(0, end), ELLIPSIS), StyleSchema.DRAWN);
     }
 
     public void bindTexture() {
