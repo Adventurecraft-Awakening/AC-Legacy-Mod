@@ -30,7 +30,7 @@ public class LayoutFormatter extends Formatter {
     }
 
     /** Appends a part of a run in the current style. */
-    protected final void append(CharSequence text, int start, int end) {
+    public final void append(CharSequence text, int start, int end) {
         if (start == end) {
             return; // A span is never empty.
         }

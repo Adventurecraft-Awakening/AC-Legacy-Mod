@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.text.ByteSizeFormat;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
+import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -15,33 +16,30 @@ import java.time.Duration;
 
 public final class FileDisplayUtil {
 
-    /** The path with its separators and its extension in other colors. */
-    public static TextLayout colorizePath(StringBuilder path, String separator) {
-        var out = new LayoutFormatter(StyleSchema.DRAWN);
-
+    /** Writes the path with its separators and its extension in other colors. */
+    public static void colorizePath(CharSequence path, String separator, LayoutFormatter out) {
         int start = 0;
         int end;
-        while ((end = path.indexOf(separator, start)) != -1) {
-            out.write(path.substring(start, end));
+        while ((end = StringUtils.indexOf(path, separator, start)) != -1) {
+            out.append(path, start, end);
             out.write(separator, ChatFormat.GRAY.toStyle());
             start = end + separator.length();
         }
 
-        int extension = path.lastIndexOf(".");
+        int extension = StringUtils.lastIndexOf(path, '.');
         if (extension < start) { // Folders can have dots too.
             extension = path.length();
         }
-        out.write(path.substring(start, extension));
-        out.write(path.substring(extension), ChatFormat.YELLOW.toStyle());
-        return out.build();
-    }
-
-    public static TextLayout colorizePath(CharSequence path, String separator) {
-        return colorizePath(new StringBuilder(path), separator);
+        out.append(path, start, extension);
+        int pushed = ChatFormat.YELLOW.push(out);
+        out.append(path, extension, path.length());
+        out.pop(pushed);
     }
 
     public static TextLayout colorizePath(Path path) {
-        return colorizePath(path.toString(), path.getFileSystem().getSeparator());
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        colorizePath(path.toString(), path.getFileSystem().getSeparator(), out);
+        return out.build();
     }
 
     /** With at most three digits. */
