@@ -13,9 +13,11 @@ import dev.adventurecraft.awakening.common.gui.AC_GuiScriptStats;
 import dev.adventurecraft.awakening.common.gui.AC_GuiTextureAtlas;
 import dev.adventurecraft.awakening.common.gui.AC_GuiWorldConfig;
 import dev.adventurecraft.awakening.commands.DataCommand;
+import dev.adventurecraft.awakening.dom.ArrayListNode;
 import dev.adventurecraft.awakening.dom.ExceptionNode;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.ExInGameHud;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
@@ -39,7 +41,8 @@ import static dev.adventurecraft.awakening.common.CommandUtils.*;
 
 public class ServerCommands {
 
-    public static final String DESCRIPTION_COLOR = "§e";
+    private static final StyleRule HEADER_STYLE = ChatFormat.DARK_GREEN.toStyle();
+    private static final StyleRule DESCRIPTION_STYLE = ChatFormat.YELLOW.toStyle();
 
     /** The command that runs a script. Its argument is code, which chat has its own suggestions for. */
     public static final String EVAL = "eval";
@@ -646,7 +649,8 @@ public class ServerCommands {
 
         var usageMap = dispatcher.getSmartUsage(dispatcher.getRoot(), source);
         int pageCount = (usageMap.size() + commandsPerPage - 1) / commandsPerPage;
-        ((ExInGameHud) client.gui).addMessage(Node.text(String.format("§2Help page %d out of %d:", currentPage + 1, pageCount)));
+        ((ExInGameHud) client.gui).addMessage(
+            Node.text(String.format("Help page %d out of %d:", currentPage + 1, pageCount), HEADER_STYLE));
 
         int logCount = usageMap
             .keySet()
@@ -654,16 +658,12 @@ public class ServerCommands {
             .skip((long) currentPage * commandsPerPage)
             .limit(commandsPerPage)
             .map(node -> {
-                var lines = new ArrayList<String>();
+                var lines = new ArrayList<Node>();
                 var stack = new ArrayDeque<CommandNode<ServerCommandSource>>();
                 stack.push(node);
 
-                String message = "/" + prettifyUsage(usageMap.get(node));
-                String description = descriptions.getDescription(stack);
-                if (!description.isEmpty()) {
-                    message += DESCRIPTION_COLOR + " - " + description;
-                }
-                lines.add(message);
+                Node usage = ListNode.of(Node.text("/"), colorizeUsage(usageMap.get(node)));
+                lines.add(withDescription(usage, descriptions.getDescription(stack)));
 
                 for (var child : node.getChildren()) {
                     stack.push(child);
@@ -671,7 +671,7 @@ public class ServerCommands {
                     stack.pop();
                 }
 
-                ((ExInGameHud) client.gui).addMessage(Node.text(String.join("\n", lines)));
+                ((ExInGameHud) client.gui).addMessage(joinLines(lines));
                 return 1;
             })
             .reduce(0, Integer::sum);
@@ -682,7 +682,7 @@ public class ServerCommands {
         Deque<CommandNode<ServerCommandSource>> nodeStack,
         CommandDescriptions descriptions,
         String prefix,
-        List<String> output
+        List<Node> output
     ) {
         var node = nodeStack.peek();
         for (var child : node.getChildren()) {
@@ -693,14 +693,47 @@ public class ServerCommands {
 
         String description = descriptions.getDescription(nodeStack);
         if (!description.isEmpty()) {
-            String message = prefix + "§f" + prettifyUsage(node.getUsageText());
-            message += DESCRIPTION_COLOR + " - " + description;
-            output.add(message);
+            Node usage = ListNode.of(Node.text(prefix), colorizeUsage(node.getUsageText()));
+            output.add(withDescription(usage, description));
         }
     }
 
-    private static String prettifyUsage(String value) {
-        return value.replace("<", "§a<§7").replace(":", "§r:§3").replace(">", "§a>§f");
+    /** Colors the arguments in a usage, such as {@code <page:int>}. */
+    private static Node colorizeUsage(String usage) {
+        var out = new ArrayListNode();
+        StyleRule style = StyleRule.EMPTY;
+        int start = 0;
+        for (int i = 0; i < usage.length(); i++) {
+            char c = usage.charAt(i);
+            if (c != '<' && c != ':' && c != '>') {
+                continue;
+            }
+            out.add(Node.text(usage.substring(start, i), style));
+            out.add(Node.text(c, c == ':' ? StyleRule.EMPTY : ChatFormat.GREEN.toStyle()));
+            style = switch (c) {
+                case '<' -> ChatFormat.GRAY.toStyle();
+                case ':' -> ChatFormat.DARK_AQUA.toStyle();
+                default -> StyleRule.EMPTY;
+            };
+            start = i + 1;
+        }
+        out.add(Node.text(usage.substring(start), style));
+        return out;
+    }
+
+    private static Node withDescription(Node usage, String description) {
+        return description.isEmpty() ? usage : ListNode.of(usage, Node.text(" - " + description, DESCRIPTION_STYLE));
+    }
+
+    private static Node joinLines(List<Node> lines) {
+        var out = new ArrayListNode();
+        for (Node line : lines) {
+            if (!out.isEmpty()) {
+                out.add(Node.text("\n"));
+            }
+            out.add(line);
+        }
+        return out;
     }
 
     public static int cmdHelp(
@@ -711,35 +744,32 @@ public class ServerCommands {
     ) {
         var source = context.getSource();
         var client = source.getClient();
-        var lines = new ArrayList<String>();
+        var lines = new ArrayList<Node>();
         int result;
 
         var stack = new ArrayDeque<CommandNode<ServerCommandSource>>();
         findNode(dispatcher.getRoot(), Arrays.asList(path.split(" ")), stack);
 
         if (!stack.isEmpty()) {
-            String rootDesc = descriptions.getDescription(stack);
-            String rootDescC = !rootDesc.isEmpty() ? DESCRIPTION_COLOR + " - " + rootDesc : "";
-            lines.add(String.format("§2Command help for \"§f%s§2\"%s", path, rootDescC));
+            Node header = ListNode.of(
+                Node.text("Command help for \"", HEADER_STYLE), Node.text(path), Node.text("\"", HEADER_STYLE));
+            lines.add(withDescription(header, descriptions.getDescription(stack)));
 
             var usageMap = dispatcher.getSmartUsage(stack.peek(), source);
             result = usageMap.keySet().stream().map(node -> {
                 stack.push(node);
-                String line = prettifyUsage(usageMap.get(node));
-                String description = descriptions.getDescription(stack);
-                if (!description.isEmpty()) {
-                    line += DESCRIPTION_COLOR + " - " + description;
-                }
-                lines.add(line);
+                lines.add(withDescription(colorizeUsage(usageMap.get(node)), descriptions.getDescription(stack)));
                 stack.pop();
                 return 1;
             }).reduce(0, Integer::sum);
         }
         else {
-            lines.add(String.format("§cNo command node for \"§f%s§c\"", path));
+            StyleRule error = ChatFormat.RED.toStyle();
+            lines.add(ListNode.of(
+                Node.text("No command node for \"", error), Node.text(path), Node.text("\"", error)));
             result = 0;
         }
-        ((ExInGameHud) client.gui).addMessage(Node.text(String.join("§r\n", lines)));
+        ((ExInGameHud) client.gui).addMessage(joinLines(lines));
         return result;
     }
 
