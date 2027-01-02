@@ -66,6 +66,16 @@ class LineBreakerTest {
         assertEquals("(aa b, cc", lines(layout, width).getFirst());
     }
 
+    @Test
+    void breaksPathsAfterSlashes() {
+        var layout = TextLayout.of(Node.text("Dir: /aa/bbbb/cc dd/ee"), SCHEMA);
+        int width = MEASURER.measureText("Dir: /aa/b", 0, 10).width();
+        var lines = LineBreaker.splitPath(layout, MEASURER, width).stream()
+            .map(line -> layout.text().substring(line.start(), line.end()))
+            .toList();
+        assertEquals(List.of("Dir: /aa/", "bbbb/cc", "dd/ee"), lines);
+    }
+
     static List<String> lines(String text, int maxWidth) {
         return lines(TextLayout.of(Node.text(text), SCHEMA), maxWidth);
     }

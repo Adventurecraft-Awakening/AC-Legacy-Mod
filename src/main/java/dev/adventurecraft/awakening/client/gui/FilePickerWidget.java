@@ -347,7 +347,7 @@ public class FilePickerWidget extends ScrollableWidget {
     /** Breaks text that is wider than the space into lines. Styles end with their line. */
     private List<String> wrapText(String text, int maxWidth) {
         var layout = TextLayout.of(Node.text(text), StyleSchema.DRAWN);
-        return LineBreaker.split(layout, (ExTextRenderer) this.client.font, maxWidth)
+        return LineBreaker.splitPath(layout, (ExTextRenderer) this.client.font, maxWidth)
             .stream()
             .map(line -> text.substring(line.start(), line.end()))
             .toList();

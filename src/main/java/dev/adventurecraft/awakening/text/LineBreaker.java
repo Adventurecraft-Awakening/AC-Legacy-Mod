@@ -27,6 +27,21 @@ public final class LineBreaker {
         int maxWidth,
         boolean preferCommas
     ) {
+        return split(layout, measurer, maxWidth, preferCommas, false);
+    }
+
+    /** Breaks after slashes too, as a path without spaces would be one long word. */
+    public static List<TextLine> splitPath(TextLayout layout, TextMeasurer measurer, int maxWidth) {
+        return split(layout, measurer, maxWidth, false, true);
+    }
+
+    private static List<TextLine> split(
+        TextLayout layout,
+        TextMeasurer measurer,
+        int maxWidth,
+        boolean preferCommas,
+        boolean breakAfterSlashes
+    ) {
         String text = layout.text();
         int length = text.length();
         var lines = new ArrayList<TextLine>();
@@ -75,7 +90,14 @@ public final class LineBreaker {
                 if (space < 0) {
                     space = findLastSpace(text, lineStart, pos, false);
                 }
-                if (space >= 0) {
+                int slash = breakAfterSlashes ? findLastSlash(text, lineStart, pos) : -1;
+                if (slash > space) {
+                    lineEnd = slash + 1;
+                    pos = lineEnd;
+                    span = firstSpan;
+                    width = measure(layout, measurer, firstSpan, lineStart, lineEnd);
+                }
+                else if (space >= 0) {
                     lineEnd = space;
                     pos = space + 1;
                     // The rest of the gap would indent the next line, or be a line of its own before a newline.
@@ -101,6 +123,15 @@ public final class LineBreaker {
             space--; // Not lastIndexOf, which goes on to the start of the text.
         }
         return space > start && !text.substring(start, space).isBlank() ? space : -1;
+    }
+
+    /** Finds the last slash or backslash before the end, or -1. */
+    private static int findLastSlash(String text, int start, int end) {
+        int slash = end - 1;
+        while (slash >= start && text.charAt(slash) != '/' && text.charAt(slash) != '\\') {
+            slash--;
+        }
+        return slash >= start ? slash : -1;
     }
 
     private static int measure(TextLayout layout, TextMeasurer measurer, int span, int start, int end) {
