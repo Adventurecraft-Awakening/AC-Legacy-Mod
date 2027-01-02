@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.client.gui;
 import dev.adventurecraft.awakening.ACMod;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -12,6 +13,9 @@ import dev.adventurecraft.awakening.filesystem.FileIconRenderer;
 import dev.adventurecraft.awakening.image.ImageFormat;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.*;
+import dev.adventurecraft.awakening.text.LineBreaker;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -340,6 +344,15 @@ public class FilePickerWidget extends ScrollableWidget {
         return text.substring(0, end) + "...";
     }
 
+    /** Breaks text that is wider than the space into lines. Styles end with their line. */
+    private List<String> wrapText(String text, int maxWidth) {
+        var layout = TextLayout.of(Node.text(text), StyleSchema.DRAWN);
+        return LineBreaker.split(layout, (ExTextRenderer) this.client.font, maxWidth)
+            .stream()
+            .map(line -> text.substring(line.start(), line.end()))
+            .toList();
+    }
+
     @Override
     protected void renderEntry(Tesselator ts, int entryIndex, Point entryLocation, int entryHeight) {
         var exText = (ExTextRenderer) this.client.font;
@@ -534,18 +547,22 @@ public class FilePickerWidget extends ScrollableWidget {
         Path path = entry.file();
 
         IntRect layoutRect = this.getLayoutRect();
+        int textWidth = layoutRect.width() - 10;
+        boolean isDetailed = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT);
         List<String> lines = new ArrayList<>();
         lines.add(FileDisplayUtil.colorizePath(path.getFileName()));
         for (FileColumn column : this.columns) {
             var cell = entry.getCell(column);
             if (column != FileColumn.NAME && cell != null) {
                 String line = "§7" + column.getLabel() + ": §r" + column.describe(cell);
-                lines.add(this.cutText(line, layoutRect.width() - 10)); // Titles can be long.
+                // Titles can be long.
+                lines.addAll(isDetailed ? this.wrapText(line, textWidth) : List.of(this.cutText(line, textWidth)));
             }
         }
 
-        if (Keyboard.isKeyDown(Keyboard.KEY_LSHIFT)) {
-            lines.add("§7Dir: §r" + FileDisplayUtil.colorizePath(path.getParent().normalize()));
+        if (isDetailed) {
+            String line = "§7Dir: §r" + FileDisplayUtil.colorizePath(path.getParent().normalize());
+            lines.addAll(this.wrapText(line, textWidth));
         }
 
         int maxWidth = lines.stream().mapToInt(line -> this.client.font.width(line)).max().orElse(0);
