@@ -17,13 +17,7 @@ import java.time.ZoneId;
 import java.util.Date;
 
 /** What a {@link FilePickerWidget} shows about files, and can sort them by. */
-public enum FileColumn {
-    NAME("Name", "") {
-        @Override
-        public Cell read(Path path) {
-            return new Cell(path.getFileName().toString(), 0);
-        }
-    },
+public enum FileColumn implements ListColumn<FileItem> {
     /** Of sounds and music. */
     TITLE("Title", null) {
         @Override
@@ -114,6 +108,7 @@ public enum FileColumn {
         this.widestText = widestText;
     }
 
+    @Override
     public String getLabel() {
         return this.label;
     }
@@ -122,8 +117,8 @@ public enum FileColumn {
         return this.widestText == null;
     }
 
-    /** Of the usual texts, to choose a width without reading any files. Null if it is only in the tooltip. */
-    public @Nullable String getWidestText() {
+    @Override
+    public String getWidestText() {
         return this.widestText;
     }
 
@@ -140,7 +135,8 @@ public enum FileColumn {
         return value == null ? null : new Cell(value, 0);
     }
 
-    /** @param order the number to sort by. */
-    public record Cell(String text, long order) {
+    @Override
+    public @Nullable Cell getCell(FileItem item) {
+        return item.getCell(this);
     }
 }

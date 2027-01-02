@@ -1,6 +1,8 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.entity.AC_EntityNPC;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityNpcPath;
 import dev.adventurecraft.awakening.extension.entity.ExMob;
@@ -8,12 +10,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 
-public class AC_GuiNPC extends FilePickerScreen {
+import java.nio.file.Path;
+
+public class AC_GuiNPC extends ListScreen {
 
     private AC_EntityNPC npc;
     private EditBox npcName;
     private EditBox chatMsg;
     private int selectedID = 0;
+    private FilePickerWidget skinPicker;
+    private ScriptPicker scriptPicker;
     private Button setOnCreated;
     private Button setOnUpdate;
     private Button setOnPathReached;
@@ -75,14 +81,18 @@ public class AC_GuiNPC extends FilePickerScreen {
 
             this.buttons.add(new Button(0, 4, 184, 160, 18, "Player Skin"));
 
-            this.addFilePicker(
-                20,
-                IMAGE_COLUMNS,
-                this.getMapFiles("npc"),
-                path -> "/npc/" + getFileName(path),
-                this.npc::getTexture,
-                this::setSkin
-            );
+            this.skinPicker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+                protected @Override String getKey(Path file) {
+                    return "/npc/" + super.getKey(file);
+                }
+
+                protected @Override void onPicked() {
+                    setSkin(this.getPickedKey());
+                }
+            };
+            this.skinPicker.setFolder("npc");
+            this.skinPicker.setPickedKey(this.npc.getTexture());
+            this.addList(this.skinPicker);
         }
         else if (this.page == 1) {
             this.selectedID = 0;
@@ -102,7 +112,13 @@ public class AC_GuiNPC extends FilePickerScreen {
             this.buttons.add(this.setOnInteraction);
             this.resetScriptNames();
 
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
+                }
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         }
     }
 
@@ -118,7 +134,7 @@ public class AC_GuiNPC extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button btn) {
-        if (this.clickPickerButton(btn)) {
+        if (this.clickListButton(btn)) {
             return;
         }
 
@@ -163,12 +179,14 @@ public class AC_GuiNPC extends FilePickerScreen {
             }
             else if (btn.id == 0) {
                 this.setSkin("/mob/char.png");
+                this.skinPicker.setPickedKey(this.npc.getTexture());
             }
         }
         else if (this.page == 1) {
             if (btn.id < 6) {
                 this.selectedID = btn.id;
                 this.resetScriptNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         }
 

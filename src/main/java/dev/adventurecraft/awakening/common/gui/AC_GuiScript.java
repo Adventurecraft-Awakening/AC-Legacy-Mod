@@ -1,16 +1,18 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityScript;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 
-public class AC_GuiScript extends FilePickerScreen {
+public class AC_GuiScript extends ListScreen {
     AC_TileEntityScript script;
     Button setOnTrigger;
     Button setOnDetrigger;
     Button setOnUpdate;
     int selectedID;
+    private ScriptPicker scriptPicker;
 
     public AC_GuiScript(AC_TileEntityScript var1) {
         this.script = var1;
@@ -29,7 +31,13 @@ public class AC_GuiScript extends FilePickerScreen {
         this.buttons.add(this.setOnDetrigger);
         this.buttons.add(this.setOnUpdate);
 
-        this.addScriptPicker(0, this::getScriptFile, this::updateScriptFile);
+        this.scriptPicker = new ScriptPicker(this, this.getRightHalf(0)) {
+            protected @Override void onPicked() {
+                updateScriptFile(this.getPickedKey());
+            }
+        };
+        this.scriptPicker.setPickedKey(this.getScriptFile());
+        this.addList(this.scriptPicker);
     }
 
     private void resetNames() {
@@ -47,13 +55,14 @@ public class AC_GuiScript extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button var1) {
-        if (this.clickPickerButton(var1)) {
+        if (this.clickListButton(var1)) {
             return;
         }
 
         if (var1.id < 3) {
             this.selectedID = var1.id;
             this.resetNames();
+            this.scriptPicker.setPickedKey(this.getScriptFile());
         }
     }
 

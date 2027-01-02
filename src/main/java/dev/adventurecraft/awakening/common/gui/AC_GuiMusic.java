@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.SoundPicker;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMusic;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -8,12 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.world.level.Level;
 
-public class AC_GuiMusic extends FilePickerScreen {
+public class AC_GuiMusic extends ListScreen {
 
     private Level world;
     private AC_TileEntityMusic music;
     private GuiSlider2 fadeOut;
     private GuiSlider2 fadeIn;
+    private SoundPicker musicPicker;
 
     public AC_GuiMusic(Level world, AC_TileEntityMusic entity) {
         this.world = world;
@@ -24,13 +26,13 @@ public class AC_GuiMusic extends FilePickerScreen {
         super.init();
 
         this.buttons.add(new Button(0, 4, 60, 150, 18, "Stop Music"));
-        this.addSoundPicker(
-            0,
-            "music",
-            ((ExWorld) this.world).getMusicList(),
-            () -> this.music.musicName,
-            name -> this.music.musicName = name
-        );
+        this.musicPicker = new SoundPicker(this, this.getRightHalf(0), "music", ((ExWorld) this.world).getMusicList()) {
+            protected @Override void onPicked() {
+                music.musicName = this.getPickedKey();
+            }
+        };
+        this.musicPicker.setPickedKey(this.music.musicName);
+        this.addList(this.musicPicker);
 
         this.fadeOut = new GuiSlider2(200, 4, 16, 10, String.format("Fade Out: %d", this.music.fadeOut), (float) this.music.fadeOut / 5000.0F);
         this.fadeIn = new GuiSlider2(201, 4, 38, 10, String.format("Fade In: %d", this.music.fadeIn), (float) this.music.fadeIn / 5000.0F);
@@ -39,12 +41,12 @@ public class AC_GuiMusic extends FilePickerScreen {
     }
 
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 
         if (button.id == 0) {
-            this.music.musicName = "";
+            this.musicPicker.pickNone();
         }
     }
 

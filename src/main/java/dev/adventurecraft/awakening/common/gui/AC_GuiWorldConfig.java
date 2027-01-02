@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.LightHelper;
 import dev.adventurecraft.awakening.extension.client.render.ExWorldEventRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -14,12 +15,13 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.world.level.Level;
 
-public class AC_GuiWorldConfig extends FilePickerScreen {
+public class AC_GuiWorldConfig extends ListScreen {
 
     private int page = 0;
     private final Level world;
     private EditBox playerName;
     int selectedID = 0;
+    private ScriptPicker scriptPicker;
     private Button setOnNewSave;
     private Button setOnLoad;
     private Button setOnUpdate;
@@ -87,7 +89,13 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
             this.buttons.add(this.setOnLoad);
             this.buttons.add(this.setOnUpdate);
 
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
+                }
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         } else if (this.page == 2) {
             for (int i = 0; i < 16; ++i) {
                 String value = this.numFormat.format(this.lightLevels[i]);
@@ -107,7 +115,7 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 
@@ -132,6 +140,7 @@ public class AC_GuiWorldConfig extends FilePickerScreen {
             if (button.id < 3) {
                 this.selectedID = button.id;
                 this.resetScriptNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         } else if (this.page == 2) {
             if (button.id == this.applyLightButton.id) {

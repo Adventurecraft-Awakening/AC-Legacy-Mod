@@ -225,7 +225,7 @@ public abstract class ScrollableWidget extends GuiComponent {
 
         if (buttonIndex != -1) {
             if (this.dragDistance == -1.0) {
-                if (borderRect.containsY(mousePoint.y)) {
+                if (borderRect.contains(mousePoint)) {
                     boolean doDragging = buttonIndex == 0;
 
                     long currentMillis = System.currentTimeMillis();

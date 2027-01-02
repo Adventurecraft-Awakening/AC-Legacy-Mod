@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.SoundPicker;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -10,12 +11,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import org.lwjgl.input.Keyboard;
 
-public class AC_GuiMessage extends FilePickerScreen {
+public class AC_GuiMessage extends ListScreen {
 
     private static final String MESSAGE_LABEL = "Message:";
 
     private AC_TileEntityMessage msg;
     private AC_EditBox messageBox;
+    private SoundPicker soundPicker;
+    private Button clearSoundButton;
 
     public AC_GuiMessage(AC_TileEntityMessage msg) {
         this.msg = msg;
@@ -36,19 +39,26 @@ public class AC_GuiMessage extends FilePickerScreen {
             this.messageBox.setRect(rect);
         }
 
-        this.addSoundPicker(
-            20,
-            "sound",
-            ((ExWorld) this.msg.level).getSoundList(),
-            () -> this.msg.sound,
-            this::setSound
-        );
-        this.addPickerButton(IconButton.CLEAR, "filePicker.clearSound", () -> this.setSound(""));
+        var sounds = ((ExWorld) this.msg.level).getSoundList();
+        this.soundPicker = new SoundPicker(this, this.getRightHalf(20), "sound", sounds) {
+            protected @Override void onPicked() {
+                setSound(this.getPickedKey());
+            }
+        };
+        this.soundPicker.setPickedKey(this.msg.sound);
+        this.addList(this.soundPicker);
+        this.clearSoundButton = this.soundPicker.addButton(IconButton.CLEAR, "filePicker.clearSound");
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        this.clickPickerButton(button);
+        if (this.clickListButton(button)) {
+            return;
+        }
+
+        if (button == this.clearSoundButton) {
+            this.soundPicker.pickNone();
+        }
     }
 
     private void setSound(String sound) {

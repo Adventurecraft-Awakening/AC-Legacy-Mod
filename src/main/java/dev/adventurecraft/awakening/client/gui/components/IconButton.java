@@ -1,11 +1,10 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
 import org.lwjgl.opengl.GL11;
 
 /** A button with a white icon of {@code gui/editor.png}, drawn in the colors of button text. */
-public class IconButton extends Button {
+public class IconButton extends TooltipButton {
 
     // Columns in the texture.
     public static final int RELOAD = 0;
@@ -15,8 +14,8 @@ public class IconButton extends Button {
 
     private final int icon;
 
-    public IconButton(int id, int x, int y, int size, int icon) {
-        super(id, x, y, size, size, "");
+    public IconButton(int id, int x, int y, int size, int icon, String tooltipKey) {
+        super(id, x, y, size, size, "", tooltipKey);
         this.icon = icon;
     }
 

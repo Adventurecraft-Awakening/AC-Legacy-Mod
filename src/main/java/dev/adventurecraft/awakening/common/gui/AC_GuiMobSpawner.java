@@ -1,6 +1,9 @@
 package dev.adventurecraft.awakening.common.gui;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.ListItem;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
+import dev.adventurecraft.awakening.client.gui.ListWidget;
+import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
@@ -23,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-public class AC_GuiMobSpawner extends FilePickerScreen {
+public class AC_GuiMobSpawner extends ListScreen {
 
     private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
     private static final ItemRenderer itemRenderer = new ItemRenderer();
@@ -38,6 +41,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
     Button setOnDetrigger;
     Button setOnUpdate;
     int selectedID;
+    private ScriptPicker scriptPicker;
 
     public AC_GuiMobSpawner(AC_TileEntityMobSpawner entity) {
         this.mobSpawner = entity;
@@ -141,13 +145,14 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             for (String desc : EntityDescriptions.getDescriptions()) {
                 names.add(desc + " (Scripted)");
             }
-            this.addNamePicker(
-                20,
-                names,
-                name -> NAME_SUFFIX.matcher(name).replaceFirst("§7$0"),
-                () -> this.mobSpawner.entityID,
-                name -> this.mobSpawner.entityID = name
-            );
+            var list = new ListWidget<MobItem>(this, this.getRightHalf(20), 16, List.of()) {
+                protected @Override void onPicked() {
+                    mobSpawner.entityID = this.getPickedKey();
+                }
+            };
+            list.setItems(names.stream().map(MobItem::of).toList());
+            list.setPickedKey(this.mobSpawner.entityID);
+            this.addList(list);
         }
         else if (this.displayScreen == 1) {
             buttons.add(new Button(52, this.width / 2, 22, buttonWidth, 18, getDropItemMsg(this.mobSpawner.dropItem)));
@@ -169,13 +174,19 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             buttons.add(this.setOnUpdate);
 
             // TODO: do not recreate widget
-            this.addScriptPicker(20, this::getScriptFile, this::updateScriptFile);
+            this.scriptPicker = new ScriptPicker(this, this.getRightHalf(20)) {
+                protected @Override void onPicked() {
+                    updateScriptFile(this.getPickedKey());
+                }
+            };
+            this.scriptPicker.setPickedKey(this.getScriptFile());
+            this.addList(this.scriptPicker);
         }
     }
 
     @Override
     protected void buttonClicked(Button button) {
-        if (this.clickPickerButton(button)) {
+        if (this.clickListButton(button)) {
             return;
         }
 
@@ -233,6 +244,7 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
             if (this.displayScreen == 3) {
                 this.selectedID = button.id - 61;
                 this.resetNames();
+                this.scriptPicker.setPickedKey(this.getScriptFile());
             }
         }
         else if (button.id >= 70 && button.id < 120) {
@@ -420,5 +432,16 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         entityTypes.add("Wolf (Tame)");
         entityTypes.add("Zombie");
         entityTypes.add("ZombiePistol");
+    }
+
+    private record MobItem(String name, String displayName) implements ListItem {
+
+        static MobItem of(String name) {
+            return new MobItem(name, NAME_SUFFIX.matcher(name).replaceFirst("§7$0"));
+        }
+
+        public @Override String key() {
+            return this.name;
+        }
     }
 }

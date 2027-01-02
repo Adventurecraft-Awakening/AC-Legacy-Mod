@@ -2,13 +2,14 @@ package dev.adventurecraft.awakening.common.gui;
 
 import java.util.ArrayList;
 
-import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
+import dev.adventurecraft.awakening.client.gui.FilePickerWidget;
+import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityEffect;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 
-public class AC_GuiEffect extends FilePickerScreen {
+public class AC_GuiEffect extends ListScreen {
 
     private static final float MAX_PARTICLES_PER_SPAWN = 1000;
     private static final float MAX_TICKS_BETWEEN_SPAWNS = 100;
@@ -33,6 +34,7 @@ public class AC_GuiEffect extends FilePickerScreen {
     private GuiSlider2 fogB;
     private GuiSlider2 fogStart;
     private GuiSlider2 fogEnd;
+    private FilePickerWidget overlayPicker;
     private int page = 0;
 
     private static ArrayList<String> particleTypes = new ArrayList<>();
@@ -144,14 +146,14 @@ public class AC_GuiEffect extends FilePickerScreen {
 
                     this.buttons.add(var9);
                     this.buttons.add(new Button(1, 4, 40, var1, 18, "Remove Overlay"));
-                    this.addFilePicker(
-                        20,
-                        IMAGE_COLUMNS,
-                        this.getMapFiles("overlays"),
-                        FilePickerScreen::getFileName,
-                        () -> this.effect.overlay,
-                        overlay -> this.effect.overlay = overlay
-                    );
+                    this.overlayPicker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.IMAGE_COLUMNS) {
+                        protected @Override void onPicked() {
+                            effect.overlay = this.getPickedKey();
+                        }
+                    };
+                    this.overlayPicker.setFolder("overlays");
+                    this.overlayPicker.setPickedKey(this.effect.overlay);
+                    this.addList(this.overlayPicker);
                 } else if (this.page == 3) {
                     var9 = new Button(0, 4, 20, var1, 18, "Replace Textures");
                     if (!this.effect.replaceTextures && this.effect.revertTextures) {
@@ -161,14 +163,14 @@ public class AC_GuiEffect extends FilePickerScreen {
                     }
 
                     this.buttons.add(var9);
-                    this.addFilePicker(
-                        20,
-                        FILE_COLUMNS,
-                        this.getMapFiles("textureReplacement"),
-                        FilePickerScreen::getFileName,
-                        () -> this.effect.textureReplacement,
-                        replacement -> this.effect.textureReplacement = replacement
-                    );
+                    var picker = new FilePickerWidget(this, this.getRightHalf(20), FilePickerWidget.FILE_COLUMNS) {
+                        protected @Override void onPicked() {
+                            effect.textureReplacement = this.getPickedKey();
+                        }
+                    };
+                    picker.setFolder("textureReplacement");
+                    picker.setPickedKey(this.effect.textureReplacement);
+                    this.addList(picker);
                 }
             }
         }
@@ -176,7 +178,7 @@ public class AC_GuiEffect extends FilePickerScreen {
     }
 
     protected void buttonClicked(Button btn) {
-        if (this.clickPickerButton(btn)) {
+        if (this.clickListButton(btn)) {
             return;
         }
 
@@ -221,7 +223,7 @@ public class AC_GuiEffect extends FilePickerScreen {
                         btn.message = "Don't Change Overlay";
                     }
                 } else if (btn.id == 1) {
-                    e.overlay = "";
+                    this.overlayPicker.pickNone();
                 }
             } else if (this.page == 3) {
                 if (btn.id == 0) {
