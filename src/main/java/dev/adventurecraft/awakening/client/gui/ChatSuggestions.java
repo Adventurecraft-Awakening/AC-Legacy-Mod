@@ -201,12 +201,12 @@ final class ChatSuggestions {
                 }
                 // The first word is colored with the slash.
                 int start = written == 0 ? 0 : ServerCommandSource.COMMAND_PROMPT.length() + part.getRange().getStart();
-                out.write(text.substring(written, start));
+                out.write(text, written, start);
                 CodeColors.write(out, text.substring(start, end), colorOf(part.getNode(), context.getArguments()));
                 written = end;
             }
         }
-        out.write(text.substring(written, to));
+        out.write(text, written, to);
     }
 
     private static int colorOf(
@@ -637,7 +637,7 @@ final class ChatSuggestions {
         TextRendererState state = ((ExTextRenderer) font).createState();
         this.fillBackground(bottom - ROW_HEIGHT, bottom, Math.min(state.measure(text), maxWidth));
         state.begin(Tesselator.instance);
-        SuggestionPopup.drawText(state, text, this.box.getValueRenderPoint().x, bottom - 10, maxWidth, color);
+        state.drawText(state.cut(text, maxWidth), this.box.getValueRenderPoint().x, bottom - 10, color);
         state.end();
     }
 

@@ -1,7 +1,11 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.common.TextRendererState;
+import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -31,6 +35,8 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
     public static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.SIZE, FileColumn.MODIFIED);
     public static final List<FileColumn> IMAGE_COLUMNS = List.of(
         FileColumn.DIMENSIONS, FileColumn.IMAGE_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
+
+    private static final StyleRule LABEL_STYLE = ChatFormat.GRAY.toStyle();
 
     private final List<FileColumn> columns;
 
@@ -73,20 +79,19 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
         }
     }
 
-    /** Breaks text that is wider than the space into lines. Styles end with their line. */
-    private List<String> wrapText(String text, int maxWidth) {
-        var layout = TextLayout.of(Node.text(text), StyleSchema.DRAWN);
-        return LineBreaker.splitPath(layout, (ExTextRenderer) this.client.font, maxWidth)
+    /** Names and titles can be long, so they are wrapped, or cut when they are drawn. */
+    private static List<TextLayout> getTooltipLines(
+        TextRendererState state, String label, Node text, int maxWidth, boolean isWrapped
+    ) {
+        var labelNode = Node.text(label + ": ", LABEL_STYLE);
+        var layout = TextLayout.of(ListNode.of(labelNode, text), StyleSchema.DRAWN);
+        if (!isWrapped) {
+            return List.of(layout);
+        }
+        return LineBreaker.splitPath(layout, state::measureLiteral, maxWidth)
             .stream()
-            .map(line -> text.substring(line.start(), line.end()))
+            .map(line -> layout.part(line.start(), line.end()))
             .toList();
-    }
-
-    /** Names and titles can be long, so they are cut, or wrapped. */
-    private List<String> getTooltipLines(String label, String text, boolean isWrapped) {
-        String line = "§7" + label + ": §r" + text;
-        int width = this.getLayoutRect().width() - 10;
-        return isWrapped ? this.wrapText(line, width) : List.of(this.cutText(line, width));
     }
 
     @Override
@@ -94,20 +99,25 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
         Path path = item.file();
         IntRect layoutRect = this.getLayoutRect();
         boolean isDetailed = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT);
-        List<List<String>> items = new ArrayList<>();
-        items.add(this.getTooltipLines("Name", item.displayName(), isDetailed));
+        int textWidth = layoutRect.width() - 10;
+        TextRendererState state = ((ExTextRenderer) this.client.font).createState();
+        List<List<TextLayout>> items = new ArrayList<>();
+        items.add(getTooltipLines(state, "Name", item.displayName(), textWidth, isDetailed));
         for (FileColumn column : this.columns) {
             var cell = item.getCell(column);
             if (cell != null) {
-                items.add(this.getTooltipLines(column.getLabel(), column.describe(cell), isDetailed));
+                var text = Node.text(column.describe(cell));
+                items.add(getTooltipLines(state, column.getLabel(), text, textWidth, isDetailed));
             }
         }
 
         if (isDetailed) {
-            items.add(this.getTooltipLines("Dir", FileDisplayUtil.colorizePath(path.getParent().normalize()), true));
+            var folder = FileDisplayUtil.colorizePath(path.getParent().normalize());
+            items.add(getTooltipLines(state, "Dir", folder, textWidth, true));
         }
 
-        int maxWidth = items.stream().flatMap(List::stream).mapToInt(line -> this.client.font.width(line)).max().orElse(0);
+        int widest = items.stream().flatMap(List::stream).mapToInt(state::measure).max().orElse(0);
+        int maxWidth = Math.min(widest, textWidth);
         if (maxWidth == 0) {
             return;
         }
@@ -128,14 +138,17 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
             this.renderFileIcon(renderer, path, new Rect(x - 32, y, size, size));
         }
 
+        state.setShadowOffset(1, 1);
+        state.begin(Tesselator.instance);
         int lineY = y + 5;
-        for (List<String> lines : items) {
-            for (String line : lines) {
-                this.client.font.drawShadow(line, x + 5, lineY, 14540253);
+        for (List<TextLayout> lines : items) {
+            for (TextLayout line : lines) {
+                state.drawText(state.cut(line, textWidth), x + 5, lineY, Rgba.fromRgb8(0xdd, 0xdd, 0xdd));
                 lineY += 11;
             }
             lineY += 4;
         }
+        state.end();
     }
 
     private void renderFileIcon(FileIconRenderer renderer, Path path, Rect rect) {

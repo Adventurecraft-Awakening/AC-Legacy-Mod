@@ -1,23 +1,32 @@
 package dev.adventurecraft.awakening.common;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.ListNode;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.dom.Style;
 import dev.adventurecraft.awakening.extension.client.render.ExTesselator;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
+import dev.adventurecraft.awakening.layout.Rect;
 import dev.adventurecraft.awakening.text.StyleBatch;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.text.TextMeasurer;
+import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.Tesselator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 public final class TextRendererState implements TextMeasurer {
+
+    private static final TextLayout ELLIPSIS =
+        TextLayout.of(Node.text("...", ChatFormat.GRAY.toStyle()), StyleSchema.DRAWN);
 
     private final Font font;
     private @Nullable Tesselator tesselator;
@@ -28,6 +37,12 @@ public final class TextRendererState implements TextMeasurer {
     private int activeShadow;
 
     private float shadowOffsetX, shadowOffsetY;
+
+    /** The lines under the text so far. They have no texture, so they are drawn after it. */
+    private final List<Line> lines = new ArrayList<>();
+
+    private record Line(Rect rect, int color) {
+    }
 
     public TextRendererState(Font font) {
         this.font = font;
@@ -50,20 +65,37 @@ public final class TextRendererState implements TextMeasurer {
         return width;
     }
 
-    /** Finds the end of the chars from {@code start} that fit the width, measured like {@link #measureLiteral}. */
-    public int fitLiteral(CharSequence text, int start, int maxWidth) {
+    /** Like {@link #measureText}, but for a {@link TextLayout}. */
+    public TextRect measureLiteral(CharSequence text, int start, int end, long maxWidth, boolean newLines) {
         int width = 0;
-        for (int i = start; i < text.length(); i++) {
+        for (int i = start; i < end; i++) {
+            if (newLines && text.charAt(i) == '\n') {
+                return new TextRect(i + 1 - start, width); // It ends the line, so it needs no room.
+            }
             width += this.measureLiteral(text, i, i + 1);
             if (width > maxWidth) {
-                return i;
+                return new TextRect(i - start, width);
             }
         }
-        return text.length();
+        return new TextRect(end - start, width);
     }
 
     public int measure(TextLayout layout) {
         return this.measureLiteral(layout.text(), 0, layout.text().length());
+    }
+
+    /** Cuts text that is wider than the space, and ends it with a gray "..." if that fits. */
+    public TextLayout cut(TextLayout layout, int maxWidth) {
+        if (this.measure(layout) <= maxWidth) {
+            return layout;
+        }
+        int space = maxWidth - this.measure(ELLIPSIS);
+        if (space < 0) {
+            return layout.part(0, 0);
+        }
+        String text = layout.text();
+        int end = this.measureLiteral(text, 0, text.length(), space, false).charCount();
+        return TextLayout.of(ListNode.of(layout.part(0, end), ELLIPSIS), StyleSchema.DRAWN);
     }
 
     public void bindTexture() {
@@ -95,6 +127,15 @@ public final class TextRendererState implements TextMeasurer {
         Tesselator ts = this.assertBegun();
         ts.end();
         this.tesselator = null;
+
+        if (!this.lines.isEmpty()) {
+            DrawUtil.beginFill(ts);
+            for (Line line : this.lines) {
+                DrawUtil.fillRect(ts, line.rect, line.color);
+            }
+            DrawUtil.endFill(ts);
+            this.lines.clear();
+        }
     }
 
     public TextRect drawText(CharSequence text, int start, int end, float x, float y) {
@@ -212,7 +253,20 @@ public final class TextRendererState implements TextMeasurer {
             }
             this.resetFormat();
 
-            width += this.drawText(layout.text(), from, to, x + width, y, false, true).width();
+            int spanWidth = this.drawText(layout.text(), from, to, x + width, y, false, true).width();
+            if (styles.get(span, Style.UNDERLINED)) {
+                int lineColor = this.activeColor;
+                int lineShadow = this.activeShadow;
+                if (!styles.isNull(span, Style.UNDERLINE_COLOR)) {
+                    lineColor = Rgba.withAlpha(styles.get(span, Style.UNDERLINE_COLOR), alpha);
+                    lineShadow = ExTextRenderer.getShadowColor(lineColor);
+                }
+                var line = new Rect(x + width, y + 8, spanWidth, 1);
+                var shadow = new Rect(line.x + this.shadowOffsetX, line.y + this.shadowOffsetY, line.w, line.h);
+                this.lines.add(new Line(shadow, lineShadow));
+                this.lines.add(new Line(line, lineColor));
+            }
+            width += spanWidth;
             from = to;
         }
         return new TextRect(end - start, width);

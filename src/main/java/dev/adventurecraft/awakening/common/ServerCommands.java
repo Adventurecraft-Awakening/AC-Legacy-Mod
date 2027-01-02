@@ -43,6 +43,10 @@ public class ServerCommands {
 
     private static final StyleRule HEADER_STYLE = ChatFormat.DARK_GREEN.toStyle();
     private static final StyleRule DESCRIPTION_STYLE = ChatFormat.YELLOW.toStyle();
+    private static final StyleRule ERROR_STYLE = ChatFormat.RED.toStyle();
+    private static final StyleRule BRACKET_STYLE = ChatFormat.GREEN.toStyle();
+    private static final StyleRule ARGUMENT_STYLE = ChatFormat.GRAY.toStyle();
+    private static final StyleRule TYPE_STYLE = ChatFormat.DARK_AQUA.toStyle();
 
     /** The command that runs a script. Its argument is code, which chat has its own suggestions for. */
     public static final String EVAL = "eval";
@@ -300,7 +304,7 @@ public class ServerCommands {
     private static int failChatHistory(CommandContext<ServerCommandSource> context, String action, IOException ex) {
         ((ExInGameHud) context.getSource().getClient().gui).addMessage(ListNode.of(
             Node.text("Failed to " + action + ": "), new ExceptionNode(ex)
-        ).withStyle(ChatFormat.RED.toStyle())); // Also logs it.
+        ).withStyle(ERROR_STYLE)); // Also logs it.
         return 0;
     }
 
@@ -709,10 +713,10 @@ public class ServerCommands {
                 continue;
             }
             out.add(Node.text(usage.substring(start, i), style));
-            out.add(Node.text(c, c == ':' ? StyleRule.EMPTY : ChatFormat.GREEN.toStyle()));
+            out.add(Node.text(c, c == ':' ? StyleRule.EMPTY : BRACKET_STYLE));
             style = switch (c) {
-                case '<' -> ChatFormat.GRAY.toStyle();
-                case ':' -> ChatFormat.DARK_AQUA.toStyle();
+                case '<' -> ARGUMENT_STYLE;
+                case ':' -> TYPE_STYLE;
                 default -> StyleRule.EMPTY;
             };
             start = i + 1;
@@ -764,9 +768,8 @@ public class ServerCommands {
             }).reduce(0, Integer::sum);
         }
         else {
-            StyleRule error = ChatFormat.RED.toStyle();
             lines.add(ListNode.of(
-                Node.text("No command node for \"", error), Node.text(path), Node.text("\"", error)));
+                Node.text("No command node for \"", ERROR_STYLE), Node.text(path), Node.text("\"", ERROR_STYLE)));
             result = 0;
         }
         ((ExInGameHud) client.gui).addMessage(joinLines(lines));

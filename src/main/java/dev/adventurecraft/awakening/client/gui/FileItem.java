@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.FileDisplayUtil;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,7 +15,7 @@ public final class FileItem implements ListItem {
 
     private final Path file;
     private final String name;
-    private final String displayName;
+    private final TextLayout displayName;
     private final String key;
     private final Map<FileColumn, ListColumn.Cell> cells = new EnumMap<>(FileColumn.class);
 
@@ -35,7 +36,7 @@ public final class FileItem implements ListItem {
     }
 
     @Override
-    public String displayName() {
+    public TextLayout displayName() {
         return this.displayName;
     }
 

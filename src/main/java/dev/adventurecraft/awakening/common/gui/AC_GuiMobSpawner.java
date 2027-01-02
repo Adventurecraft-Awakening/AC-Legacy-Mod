@@ -1,15 +1,20 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.ListItem;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.ListWidget;
 import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.GuiSlider2;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawnerRenderer;
 import net.minecraft.client.Lighting;
@@ -29,6 +34,7 @@ import java.util.regex.Pattern;
 public class AC_GuiMobSpawner extends ListScreen {
 
     private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
+    private static final StyleRule SUFFIX_STYLE = ChatFormat.GRAY.toStyle();
     private static final ItemRenderer itemRenderer = new ItemRenderer();
 
     private AC_TileEntityMobSpawner mobSpawner;
@@ -434,10 +440,15 @@ public class AC_GuiMobSpawner extends ListScreen {
         entityTypes.add("ZombiePistol");
     }
 
-    private record MobItem(String name, String displayName) implements ListItem {
+    private record MobItem(String name, TextLayout displayName) implements ListItem {
 
         static MobItem of(String name) {
-            return new MobItem(name, NAME_SUFFIX.matcher(name).replaceFirst("§7$0"));
+            var suffix = NAME_SUFFIX.matcher(name);
+            int end = suffix.find() ? suffix.start() : name.length();
+            var out = new LayoutFormatter(StyleSchema.DRAWN);
+            out.write(name, 0, end);
+            out.write(name, end, name.length(), SUFFIX_STYLE);
+            return new MobItem(name, out.build());
         }
 
         public @Override String key() {

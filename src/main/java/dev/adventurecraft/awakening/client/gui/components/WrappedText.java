@@ -1,6 +1,5 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
-import dev.adventurecraft.awakening.common.TextRect;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.js.CodeColors;
 import dev.adventurecraft.awakening.text.LineBreaker;
@@ -44,10 +43,7 @@ public final class WrappedText {
             .max().orElse(0);
         int x = labelWidth == 0 ? 0 : labelWidth + LABEL_GAP;
         // Codes such as "§c" are shown in these texts, so they need room.
-        TextMeasurer measurer = (text, start, end, lineWidth, newLines) -> {
-            int fit = Math.min(end, state.fitLiteral(text, start, (int) Math.min(lineWidth, Integer.MAX_VALUE)));
-            return new TextRect(fit - start, state.measureLiteral(text, start, fit));
-        };
+        TextMeasurer measurer = state::measureLiteral;
         for (int i = 0; i < texts.size(); i++) {
             TextLayout text = texts.get(i);
             String label = labels.isEmpty() ? "" : labels.get(i);

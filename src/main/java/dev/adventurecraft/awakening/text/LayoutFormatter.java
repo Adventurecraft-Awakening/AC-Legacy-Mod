@@ -24,8 +24,8 @@ public class LayoutFormatter extends Formatter {
         return this.text.length();
     }
 
-    protected @Override Walk accept(CharSequence text) {
-        this.append(text, 0, text.length());
+    protected @Override Walk accept(CharSequence text, int start, int end) {
+        this.append(text, start, end);
         return Walk.CONTINUE;
     }
 

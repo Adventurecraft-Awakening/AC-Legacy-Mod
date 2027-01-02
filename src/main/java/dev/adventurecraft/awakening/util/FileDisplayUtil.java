@@ -1,6 +1,13 @@
 package dev.adventurecraft.awakening.util;
 
+import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.Formatter;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.text.ByteSizeFormat;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
+import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -11,33 +18,31 @@ import java.time.Duration;
 
 public final class FileDisplayUtil {
 
-    public static StringBuilder colorizePath(StringBuilder path, String separator) {
-        final String separatorStyle = "§7";
-        final String extensionStyle = "§e";
-        final String resetStyle = "§r";
-        
-        int offset = 0;
-        while ((offset = path.indexOf(separator, offset)) != -1) {
-            path.insert(offset, separatorStyle);
-            offset += separatorStyle.length() + separator.length();
+    private static final StyleRule SEPARATOR_STYLE = ChatFormat.GRAY.toStyle();
+    private static final StyleRule EXTENSION_STYLE = ChatFormat.YELLOW.toStyle();
 
-            path.insert(offset, resetStyle);
-            offset += resetStyle.length();
+    /** Writes the path with its separators and its extension in other colors. */
+    public static void colorizePath(CharSequence path, String separator, Formatter out) {
+        int start = 0;
+        int end;
+        while ((end = StringUtils.indexOf(path, separator, start)) != -1) {
+            out.write(path, start, end);
+            out.write(separator, SEPARATOR_STYLE);
+            start = end + separator.length();
         }
 
-        int extensionIndex = path.lastIndexOf(".");
-        if (extensionIndex > path.lastIndexOf(separator)) { // Folders can have dots too.
-            path.insert(extensionIndex, extensionStyle);
+        int extension = StringUtils.lastIndexOf(path, '.');
+        if (extension < start) { // Folders can have dots too.
+            extension = path.length();
         }
-        return path;
+        out.write(path, start, extension);
+        out.write(path, extension, path.length(), EXTENSION_STYLE);
     }
 
-    public static String colorizePath(CharSequence path, String separator) {
-        return colorizePath(new StringBuilder(path), separator).toString();
-    }
-
-    public static String colorizePath(Path path) {
-        return colorizePath(path.toString(), path.getFileSystem().getSeparator());
+    public static TextLayout colorizePath(Path path) {
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        colorizePath(path.toString(), path.getFileSystem().getSeparator(), out);
+        return out.build();
     }
 
     /** With at most three digits. */

@@ -41,6 +41,10 @@ public final class StyleBatch {
         this.size = batch.size;
     }
 
+    StyleSchema schema() {
+        return this.schema;
+    }
+
     /** The number of rows. */
     public int size() {
         return this.size;
@@ -91,7 +95,7 @@ public final class StyleBatch {
     }
 
     /**
-     * Pushes the values of a row. One that is null is left out, so it is inherited.
+     * Pushes the values of a row. Initial ones, such as null, are left out, so they are inherited.
      *
      * @return the count to pop.
      */
@@ -99,7 +103,7 @@ public final class StyleBatch {
         int pushed = 0;
         for (int i = 0; i < this.columns.length; i++) {
             StyleProperty<?> property = this.schema.property(i);
-            if (!this.columns[i].isNull(row, property)) {
+            if (!this.columns[i].matches(row, property, Style.INITIAL)) {
                 f.push(property, this.columns[i], row);
                 pushed++;
             }

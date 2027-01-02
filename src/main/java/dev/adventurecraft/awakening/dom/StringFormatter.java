@@ -20,17 +20,17 @@ final class StringFormatter extends Formatter {
         this.limit = limit;
     }
 
-    protected @Override Walk accept(CharSequence text) {
+    protected @Override Walk accept(CharSequence text, int start, int end) {
         int rem = this.limit - this.builder.length();
         if (rem <= 0) {
             // The builder may have been longer than the limit before the walk.
             return Walk.STOP;
         }
-        if (text.length() > rem) {
-            this.builder.append(text, 0, rem);
+        if (end - start > rem) {
+            this.builder.append(text, start, start + rem);
             return Walk.STOP;
         }
-        this.builder.append(text);
+        this.builder.append(text, start, end);
         return Walk.CONTINUE;
     }
 }

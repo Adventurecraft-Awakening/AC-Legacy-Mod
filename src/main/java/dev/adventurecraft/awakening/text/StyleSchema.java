@@ -10,7 +10,8 @@ import java.util.List;
 public final class StyleSchema {
 
     /** The properties that the game draws; a change in another one starts no span. */
-    public static final StyleSchema DRAWN = new StyleSchema(List.of(Style.COLOR, Style.SHADOW_COLOR));
+    public static final StyleSchema DRAWN =
+        new StyleSchema(List.of(Style.COLOR, Style.SHADOW_COLOR, Style.UNDERLINED, Style.UNDERLINE_COLOR));
 
     private final StyleProperty<?>[] properties;
 

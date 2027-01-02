@@ -121,6 +121,13 @@ class TextLayoutTest {
     }
 
     @Test
+    void codesOutsideOfTheWrittenPartAreIgnored() {
+        var out = new LegacyFormatter(SCHEMA, false);
+        out.write("§ca§cb", 2, 4);
+        assertEquals(List.of(span("a", PLAIN)), spans(out.build()));
+    }
+
+    @Test
     void codesHoldUntilTheNextOrReset() {
         Node node = Node.text("§cred §agreen§r plain");
         assertEquals(
@@ -145,6 +152,24 @@ class TextLayoutTest {
         StyleRule bold = StyleRule.of(Style.BOLD, true).with(Style.SHADOW_COLOR, 0);
         TextLayout layout = legacy(ListNode.of(Node.text("a§cb"), Node.text("c", bold), Node.text("d")));
         assertEquals(spans(layout), spans(layout(layout)));
+    }
+
+    @Test
+    void layoutInheritsStyles() {
+        StyleRule bold = StyleRule.of(Style.BOLD, true);
+        TextLayout layout = legacy(Node.text("a§cb"));
+        assertEquals(
+            List.of(span("a", bold), span("b", RED_STYLE.with(Style.BOLD, true))),
+            spans(layout(layout.withStyle(bold)))
+        );
+    }
+
+    @Test
+    void partKeepsItsStyles() {
+        TextLayout layout = legacy(Node.text("ab§ccd§ref"));
+        assertEquals(List.of(span("b", PLAIN), span("cd", RED_STYLE), span("e", PLAIN)), spans(layout.part(1, 5)));
+        assertEquals(List.of(span("d", RED_STYLE)), spans(layout.part(3, 4)));
+        assertEquals(0, layout.part(6, 6).spanCount());
     }
 
     @Test
