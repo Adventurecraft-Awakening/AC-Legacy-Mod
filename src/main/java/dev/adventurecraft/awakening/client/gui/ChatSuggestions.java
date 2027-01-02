@@ -590,17 +590,12 @@ final class ChatSuggestions {
 
     /** Draws a line under each mistake in the code. */
     private void renderLines(Font font, List<CodeTree.Mistake> mistakes) {
-        CharSequence text = this.box.getValueSpan();
-        IntPoint point = this.box.getValueRenderPoint();
         TextRendererState state = ((ExTextRenderer) font).createState();
         var ts = Tesselator.instance;
         DrawUtil.beginFill(ts);
         for (CodeTree.Mistake mistake : mistakes) {
-            int start = this.codeStart + mistake.start();
-            int left = point.x + state.measureLiteral(text, 0, start);
-            int right = left + state.measureLiteral(text, start, this.codeStart + mistake.end());
-            var line = IntRect.fromEdges(left, point.y + 9, right, point.y + 10);
-            DrawUtil.fillRect(ts, line.asFloat(), CodeColors.ERROR);
+            this.box.underline(
+                ts, state, this.codeStart + mistake.start(), this.codeStart + mistake.end(), CodeColors.ERROR);
         }
         DrawUtil.endFill(ts);
     }
@@ -625,7 +620,8 @@ final class ChatSuggestions {
     /** @return the upper edge of the hint */
     private int renderHint(Font font, int bottom, int maxWidth) {
         TextRendererState state = ((ExTextRenderer) font).createState();
-        var text = new WrappedText(List.of(this.hint.getCounter()), List.of(this.hint.getText()), state, maxWidth);
+        var text = new WrappedText(
+            List.of(this.hint.getCounter()), List.of(this.hint.getText()), state, maxWidth, WrappedText.INDENT);
 
         int top = bottom - text.height() - 2;
         this.fillBackground(top, bottom, text.width());

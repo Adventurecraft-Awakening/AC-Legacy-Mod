@@ -1,13 +1,20 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
+import dev.adventurecraft.awakening.client.gui.components.WrappedText;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.gui.components.ExButton;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.js.CodeColors;
+import dev.adventurecraft.awakening.js.CodeTree;
+import dev.adventurecraft.awakening.js.RegExpSyntax;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
@@ -25,6 +32,7 @@ public class SearchPatternBox {
 
     private final AC_EditBox textBox; // TODO: use AC_ValueBox<Pattern>
     private final Font font;
+    private final IntRect messageArea;
     private final Button matchCaseButton;
     private final Button matchWordsButton;
     private final Button useRegexButton;
@@ -36,11 +44,13 @@ public class SearchPatternBox {
 
     private boolean dirty;
     private @Nullable Pattern pattern;
-    private @Nullable PatternSyntaxException syntaxError;
+    private @Nullable CodeTree.Mistake mistake;
 
-    public SearchPatternBox(Screen parent, IntRect layoutRect) {
+    /** @param messageArea whose width messages below the box fill */
+    public SearchPatternBox(Screen parent, IntRect layoutRect, IntRect messageArea) {
         this.textBox = new AC_EditBox(layoutRect, "");
         this.font = ((ExScreen) parent).getFont();
+        this.messageArea = messageArea;
 
         this.matchCaseButton = new Button(10001, 0, 0, "");
         this.matchWordsButton = new Button(10002, 0, 0, "");
@@ -127,8 +137,8 @@ public class SearchPatternBox {
     public void render() {
         this.textBox.render(this.font);
 
-        if (this.syntaxError != null) {
-            this.renderSyntaxError(this.syntaxError);
+        if (this.mistake != null) {
+            this.renderMistake(this.mistake);
         }
     }
 
@@ -138,12 +148,23 @@ public class SearchPatternBox {
             if (text == null) {
                 text = "";
             }
-            this.refresh();
+            this.mistake = null;
             this.refreshButtonLabels();
             this.pattern = this.compilePattern(text);
+            this.textBox.setHighlighter(this::highlight); // The colors depend on the toggle.
             this.dirty = false;
         }
         return this.pattern;
+    }
+
+    /** Colors regular expressions like in chat. */
+    private TextLayout highlight(String text) {
+        if (!this.useRegex) {
+            return AC_EditBox.colorCodes(text);
+        }
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
+        RegExpSyntax.JAVA.highlight(text, 0, text.length(), out);
+        return out.build();
     }
 
     private @Nullable Pattern compilePattern(String pattern) {
@@ -154,9 +175,6 @@ public class SearchPatternBox {
         if (!this.useRegex) {
             pattern = Pattern.quote(pattern);
         }
-        if (this.matchWords) {
-            pattern = "\\b" + pattern + "\\b";
-        }
 
         int flags = 0;
         if (!this.matchCase) {
@@ -164,16 +182,28 @@ public class SearchPatternBox {
         }
 
         try {
-            return Pattern.compile(pattern, flags);
+            Pattern typed = Pattern.compile(pattern, flags);
+            // Only now, so that a mistake is where it was typed.
+            return this.matchWords ? compileWords(pattern, flags) : typed;
         }
         catch (PatternSyntaxException ex) {
-            this.syntaxError = ex;
-
-            var box = this.textBox;
-            box.setActiveTextColor(Rgba.fromRgb8(0xff, 0, 0));
-            box.setInactiveTextColor(Rgba.fromRgb8(0x8f, 0, 0));
+            this.mistake = RegExpSyntax.findMistake(ex);
             return null;
         }
+    }
+
+    /** Only finds whole words. The pattern may end in a quote or a comment, which would go on without an end. */
+    private static Pattern compileWords(String pattern, int flags) {
+        PatternSyntaxException mistake = null;
+        for (String end : List.of("", "\\E", "\\E\n")) {
+            try {
+                return Pattern.compile("\\b(?:" + pattern + end + ")\\b", flags);
+            }
+            catch (PatternSyntaxException ex) {
+                mistake = ex; // The pattern itself is fine, so it needs another end.
+            }
+        }
+        throw mistake;
     }
 
     private void setButtonLabel(Button button, boolean enabled, String message) {
@@ -187,36 +217,28 @@ public class SearchPatternBox {
         this.setButtonLabel(this.useRegexButton, this.useRegex, ".*");
     }
 
-    private void refresh() {
-        this.syntaxError = null;
-        this.textBox.resetTextColor();
-    }
+    private void renderMistake(CodeTree.Mistake mistake) {
+        IntRect area = this.messageArea;
+        var state = ((ExTextRenderer) this.font).createState();
+        var message = TextLayout.of(Node.text(mistake.message()), StyleSchema.DRAWN);
+        var text = new WrappedText(List.of("Regex:"), List.of(message), state, area.width() - 8, 0);
+        int y = this.textBox.getRect().bot() + 4;
 
-    private void renderSyntaxError(PatternSyntaxException error) {
-        var text = new StringBuilder();
-        text.append(error.getDescription());
+        var ts = Tesselator.instance;
+        DrawUtil.beginFill(ts);
 
-        int index = error.getIndex();
-        if (index >= 0) {
-            text.append(" near index ");
-            text.append(index);
-        }
-
-        var rect = this.textBox.getRect();
-        var font = (ExTextRenderer) this.font;
-
-        int textWidth = font.measureText(text, 0).width();
-        int x = rect.x + rect.w - textWidth - 4;
-        int y = rect.y + rect.h + 4;
+        int length = this.textBox.getLength(); // The text can be newer than the mistake.
+        this.textBox.underline(
+            ts, state, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
 
         // Over the header of the columns.
-        var ts = Tesselator.instance;
-        var back = IntRect.fromEdges(x - 4, y - 2, rect.right(), y + 10);
-        DrawUtil.beginFill(ts);
+        var back = IntRect.fromEdges(area.left(), y - 2, area.right(), y + text.height());
         DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
         DrawUtil.endFill(ts);
 
-        font.drawString(text, x, y, CodeColors.ERROR, true);
+        state.begin(ts);
+        text.draw(state, area.left() + 4, y, 0, text.height(), CodeColors.ERROR);
+        state.end();
     }
 
     public boolean isActive() {

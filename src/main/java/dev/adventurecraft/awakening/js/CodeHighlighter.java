@@ -7,22 +7,12 @@ import org.mozilla.javascript.ast.*;
 
 import java.util.ArrayDeque;
 import java.util.function.ToIntFunction;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Colors a script while walking its tree, whose nodes come in the order of the text. The text between them, such as
  * keywords and comments, is written on the way to the next one.
  */
 public final class CodeHighlighter implements NodeVisitor {
-
-    /** The pieces of a regular expression that aren't plain text. Rhino's own parser doesn't tell where they are. */
-    static final Pattern REGEXP_PIECE = Pattern.compile("""
-        (?<set> \\[ (?: \\\\. | [^\\]\\\\] )*+ ]? | \\. )
-        | (?<escape> \\\\ (?: u\\{\\w*} | u\\w{4} | x\\w{2} | c\\w | [pP]\\{[^}]*} | k<\\w*> | \\d+ | . ) )
-        | (?<repeat> (?: [*+?] | \\{\\d+(?:,\\d*)?} ) \\?? )
-        | (?<group> \\( (?: \\?(?: [:=!] | <[=!] | <\\w*> ) )? | [)|^$] )
-        """, Pattern.COMMENTS);
 
     private final CodeTree tree;
     private final String source;
@@ -103,15 +93,10 @@ public final class CodeHighlighter implements NodeVisitor {
     }
 
     private void writeRegExp(int to) {
-        Matcher matcher = REGEXP_PIECE.matcher(this.source).region(Math.min(this.written, to), to);
-        while (matcher.find()) {
-            this.write(matcher.start(), CodeColors.REGEXP);
-            this.write(matcher.end(), matcher.start("set") >= 0 ? CodeColors.REGEXP_SET
-                : matcher.start("escape") >= 0 ? CodeColors.REGEXP_ESCAPE
-                : matcher.start("repeat") >= 0 ? CodeColors.NUMBER
-                : CodeColors.KEYWORD);
+        if (to > this.written) {
+            RegExpSyntax.JS.highlight(this.source, this.written, to, this.out);
+            this.written = to;
         }
-        this.write(to, CodeColors.REGEXP);
     }
 
     /** Writes text that has no nodes: comments, keywords and punctuation. */

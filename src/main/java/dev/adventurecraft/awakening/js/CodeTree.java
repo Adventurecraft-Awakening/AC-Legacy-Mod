@@ -15,7 +15,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
-import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -203,17 +202,15 @@ public record CodeTree(String source, AstRoot root, int openText, List<Mistake> 
         }
         catch (EcmaError error) {
             String piece = error.lineSource(); // From MixinNativeRegExp. Not every error is about one.
-            if (piece != null) {
-                int patternEnd = start + 1 + pattern.length();
-                start += error.columnNumber();
-                end = start + piece.length();
-                // Rhino may stop inside a piece, such as before the "]" of "[b-a]".
-                Matcher pieces = CodeHighlighter.REGEXP_PIECE.matcher(this.source).region(start, patternEnd);
-                while (pieces.find() && pieces.start() < end) {
-                    end = Math.max(end, pieces.end());
-                }
+            if (piece == null) {
+                mistakes.add(new Mistake(error.getErrorMessage(), start, end));
+                return;
             }
-            mistakes.add(new Mistake(error.getErrorMessage(), start, end));
+            int pieceStart = error.columnNumber() - 1;
+            Mistake mistake = RegExpSyntax.JS.findMistake(
+                pattern, error.getErrorMessage(), pieceStart, pieceStart + piece.length());
+            int patternStart = start + 1;
+            mistakes.add(new Mistake(mistake.message, patternStart + mistake.start, patternStart + mistake.end));
         }
     }
 

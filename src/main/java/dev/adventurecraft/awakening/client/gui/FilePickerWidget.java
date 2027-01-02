@@ -32,6 +32,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -105,7 +106,7 @@ public class FilePickerWidget extends ScrollableWidget {
         this.onPick = onPick;
         this.setLayoutBorder(new IntBorder(0, 0, BAR_HEIGHT + HEADER_HEIGHT, 0));
         this.setLayoutPadding(this.getLayoutPadding().add(new IntBorder(0, this.getScrollbarWidth(), 0, 0)));
-        this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect));
+        this.searchPatternBox = new SearchPatternBox(parent, createPatternBoxRect(layoutRect), layoutRect);
         this.layoutColumns();
     }
 
@@ -146,6 +147,9 @@ public class FilePickerWidget extends ScrollableWidget {
             this.onPick.accept(entry.savedValue());
         }
         else if (buttonIndex == 1) {
+            if (entry.file() == null) {
+                return;
+            }
             try {
                 DesktopUtil.browseFileDirectory(entry.file());
             }
@@ -426,10 +430,21 @@ public class FilePickerWidget extends ScrollableWidget {
 
     /** Shows these files instead. */
     public void setFiles(List<Path> files) {
+        this.setEntries(files.stream().map(file -> new Entry(file, this.toValue.apply(file))).toList());
+    }
+
+    /**
+     * Shows names of something other than files. Each is its own value.
+     *
+     * @param colorize adds style codes to a name.
+     */
+    public void setNames(List<String> names, UnaryOperator<String> colorize) {
+        this.setEntries(names.stream().map(name -> new Entry(name, colorize)).toList());
+    }
+
+    private void setEntries(List<Entry> entries) {
         this.storageList.clear();
-        for (Path file : files) {
-            this.storageList.add(new Entry(file, this.toValue.apply(file)));
-        }
+        this.storageList.addAll(entries);
         this.sortFiles();
     }
 
@@ -460,7 +475,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
         // TODO: colorize path before match styling?
 
-        final String fileName = entry.file().getFileName().toString();
+        final String fileName = entry.getName();
         matcher.reset(fileName);
 
         int last = 0;
@@ -545,6 +560,9 @@ public class FilePickerWidget extends ScrollableWidget {
     public void renderHoverTooltip(int entryIndex, IntPoint mousePoint) {
         Entry entry = this.getActiveList().get(entryIndex);
         Path path = entry.file();
+        if (path == null) {
+            return;
+        }
 
         IntRect layoutRect = this.getLayoutRect();
         int textWidth = layoutRect.width() - 10;
@@ -651,15 +669,31 @@ public class FilePickerWidget extends ScrollableWidget {
         return this.displayList;
     }
 
+    /** A file, or only a name. */
     public static class Entry {
-        private final Path file;
+        private final @Nullable Path file;
+        private final String name;
         private final String savedValue;
+        private final @Nullable UnaryOperator<String> colorize;
         private final Map<FileColumn, FileColumn.Cell> cells = new EnumMap<>(FileColumn.class);
         private String displayName;
 
         public Entry(Path file, String savedValue) {
             this.file = file;
+            this.name = file.getFileName().toString();
             this.savedValue = savedValue;
+            this.colorize = null;
+        }
+
+        public Entry(String name, UnaryOperator<String> colorize) {
+            this.file = null;
+            this.name = name;
+            this.savedValue = name;
+            this.colorize = colorize;
+        }
+
+        public String getName() {
+            return this.name;
         }
 
         /** Reads the file the first time, so only ask for files that are visible or need sorting. */
@@ -671,6 +705,9 @@ public class FilePickerWidget extends ScrollableWidget {
         }
 
         private @Nullable FileColumn.Cell readCell(FileColumn column) {
+            if (this.file == null) {
+                return column == FileColumn.NAME ? new FileColumn.Cell(this.name, 0) : null;
+            }
             try {
                 return column.read(this.file);
             }
@@ -692,7 +729,7 @@ public class FilePickerWidget extends ScrollableWidget {
             return cell == null ? Long.MIN_VALUE : cell.order();
         }
 
-        public Path file() {
+        public @Nullable Path file() {
             return this.file;
         }
 
@@ -703,7 +740,9 @@ public class FilePickerWidget extends ScrollableWidget {
 
         public String getDisplayName() {
             if (this.displayName == null) {
-                this.displayName = FileDisplayUtil.colorizePath(this.file.getFileName());
+                this.displayName = this.file == null
+                    ? this.colorize.apply(this.name)
+                    : FileDisplayUtil.colorizePath(this.file.getFileName());
             }
             return this.displayName;
         }

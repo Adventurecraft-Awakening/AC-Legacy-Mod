@@ -3,24 +3,37 @@ package dev.adventurecraft.awakening.common.gui;
 import dev.adventurecraft.awakening.client.gui.FilePickerScreen;
 import dev.adventurecraft.awakening.common.GuiSlider2;
 import dev.adventurecraft.awakening.item.AC_Items;
+import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
+import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawnerRenderer;
+import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.tileentity.TileEntityRenderDispatcher;
+import net.minecraft.world.ItemInstance;
 import net.minecraft.world.item.Item;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class AC_GuiMobSpawner extends FilePickerScreen {
+
+    private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
+    private static final ItemRenderer itemRenderer = new ItemRenderer();
 
     private AC_TileEntityMobSpawner mobSpawner;
     private static ArrayList<String> entityTypes = new ArrayList<>();
     private GuiSlider2 spawnCountSlider;
     private GuiSlider2 respawnSlider;
     private int displayScreen;
+    private Button spawnItemButton;
     Button setOnTrigger;
     Button setOnDetrigger;
     Button setOnUpdate;
@@ -83,9 +96,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         buttons.add(new Button(59, 4 + 2 * (4 + width), 0, width, 18, "Select Triggers"));
         buttons.add(new Button(60, 4 + 3 * (4 + width), 0, width, 18, "Select Scripts"));
 
-        // The file picker takes the right half, while the other pages need their height.
-        boolean isStacked = this.displayScreen == 3;
-        int rightX = isStacked ? 4 : this.width / 2;
         int buttonWidth = Math.min(this.width / 2 - 8, 200);
 
         this.spawnCountSlider = new GuiSlider2(
@@ -101,8 +111,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
 
         this.respawnSlider = new GuiSlider2(
             51,
-            rightX,
-            isStacked ? 84 : 62,
+            4,
+            84,
             10,
             "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay)),
             (float) this.mobSpawner.respawnDelay / 12000.0F
@@ -110,49 +120,42 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.respawnSlider.width = buttonWidth;
         buttons.add(this.respawnSlider);
 
-        int typeY = isStacked ? 106 : 22;
-        buttons.add(new Button(53, rightX, typeY, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
+        buttons.add(new Button(53, 4, 106, buttonWidth, 18, getSpawnOnTypeMsg(this.mobSpawner)));
 
         var button55 = new Button(
             55,
-            rightX,
-            isStacked ? 126 : 42,
+            4,
+            126,
             buttonWidth,
             18,
             formatSpawnVec(this.mobSpawner.minSpawnVec, this.mobSpawner.maxSpawnVec)
         );
         buttons.add(button55);
 
-        int scriptIdOffset = 120;
-
         if (this.displayScreen == 0) {
-            buttons.add(new Button(56, 2, 84, 200, 14, getSpawnMsg(this.mobSpawner.spawnID)));
+            this.spawnItemButton = new Button(
+                56, 4, 148, buttonWidth - 20, 18, getSpawnMsg(this.mobSpawner.spawnID));
+            buttons.add(this.spawnItemButton);
 
-            int id = 0;
-            for (String type : entityTypes) {
-                int x = 2 + (width + 4) * (id % 4);
-                int y = (id / 4 + 1) * 14 + 84;
-                buttons.add(new Button(id + scriptIdOffset, x, y, width, 13, type));
-                ++id;
-            }
-
+            List<String> names = new ArrayList<>(entityTypes);
             for (String desc : EntityDescriptions.getDescriptions()) {
-                int x = 2 + (width + 4) * (id % 4);
-                int y = (id / 4 + 1) * 14 + 84;
-                buttons.add(new Button(id + scriptIdOffset, x, y, width, 13, desc + " (Scripted)"));
-                ++id;
+                names.add(desc + " (Scripted)");
             }
+            this.addNamePicker(
+                20,
+                names,
+                name -> NAME_SUFFIX.matcher(name).replaceFirst("§7$0"),
+                () -> this.mobSpawner.entityID,
+                name -> this.mobSpawner.entityID = name
+            );
         }
         else if (this.displayScreen == 1) {
-            buttons.add(new Button(52, 4, 84, 200, 18, getDropItemMsg(this.mobSpawner.dropItem)));
+            buttons.add(new Button(52, this.width / 2, 22, buttonWidth, 18, getDropItemMsg(this.mobSpawner.dropItem)));
         }
         else if (this.displayScreen == 2) {
             for (int triggerId = 0; triggerId < 8; ++triggerId) {
                 String msg = getTriggerButtonMsg(triggerId, this.mobSpawner.isTriggerSet(triggerId));
-                var button70 = triggerId < 4
-                    ? new Button(70 + triggerId, 4, 84 + triggerId * 19, 200, 18, msg)
-                    : new Button(70 + triggerId, this.width / 2, 84 + (triggerId - 4) * 19, 200, 18, msg);
-                buttons.add(button70);
+                buttons.add(new Button(70 + triggerId, this.width / 2, 22 + triggerId * 20, buttonWidth, 18, msg));
             }
         }
         else if (this.displayScreen == 3) {
@@ -232,11 +235,6 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
                 this.resetNames();
             }
         }
-        else if (button.id >= 120) {
-            if (this.displayScreen == 0) {
-                this.mobSpawner.entityID = button.message;
-            }
-        }
         else if (button.id >= 70 && button.id < 120) {
             if (this.displayScreen == 2) {
                 int triggerId = button.id - 70;
@@ -256,6 +254,8 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
     @Override
     public void render(int mouseX, int mouseY, float tickTime) {
         this.fill(0, 0, this.width, this.height, Integer.MIN_VALUE);
+        this.renderMob(tickTime);
+
         int color = 14737632;
         this.drawString(this.font, String.format("Entity Spawn: %s", this.mobSpawner.entityID), 4, 22, color);
         this.drawString(this.font, String.format("Entities Alive: %d", this.mobSpawner.getNumAlive()), 4, 32, color);
@@ -273,7 +273,51 @@ public class AC_GuiMobSpawner extends FilePickerScreen {
         this.mobSpawner.respawnDelay = (int) (this.respawnSlider.sliderValue * 12000.0F + 0.5F);
         this.respawnSlider.message = "Respawn Delay: %ss".formatted(formatDelay(this.mobSpawner.respawnDelay));
 
+        if (this.displayScreen == 0) {
+            this.spawnItemButton.active = this.mobSpawner.usesSpawnItem();
+            this.renderHeldItem(4 + Math.min(this.width / 2 - 8, 200) - 18, 148);
+        }
         super.render(mouseX, mouseY, tickTime);
+    }
+
+    /** Shows what the button for the item to spawn would take. */
+    private void renderHeldItem(int x, int y) {
+        this.fill(x, y, x + 18, y + 18, 0xff404040);
+        ItemInstance item = this.minecraft.player.inventory.getSelected();
+        if (item == null) {
+            return;
+        }
+        GL11.glPushMatrix();
+        GL11.glRotatef(120.0F, 1.0F, 0.0F, 0.0F);
+        Lighting.turnOn();
+        GL11.glPopMatrix();
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        GL11.glEnable(GL11.GL_DEPTH_TEST); // Blocks such as fences have several boxes.
+        itemRenderer.renderAndDecorateItem(this.font, this.minecraft.textures, item, x + 1, y + 1);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        Lighting.turnOff();
+        if (!this.spawnItemButton.active) {
+            this.fill(x, y, x + 18, y + 18, 0xa0404040);
+        }
+    }
+
+    private void renderMob(float tickTime) {
+        // Below the buttons on the left, or next to the text at the top if there is no space.
+        int y = switch (this.displayScreen) {
+            case 0 -> 170;
+            case 3 -> 216;
+            default -> 148;
+        };
+        int width = Math.min(this.width / 2 - 8, 200);
+        var box = new IntRect(4, y, width, this.height - y - 4);
+        if (box.h < 50) {
+            box = new IntRect(4 + width - 40, 22, 40, 38);
+        }
+        this.fill(box.left(), box.top(), box.right(), box.bot(), 0x80000000);
+
+        var renderer = TileEntityRenderDispatcher.instance.getRenderer(this.mobSpawner);
+        ((AC_TileEntityMobSpawnerRenderer) renderer).renderMobInMenu(this.mobSpawner, box, tickTime);
     }
 
     @Override
