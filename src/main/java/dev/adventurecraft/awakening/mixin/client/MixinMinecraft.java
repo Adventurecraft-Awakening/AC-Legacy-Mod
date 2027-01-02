@@ -687,6 +687,27 @@ public abstract class MixinMinecraft implements ExMinecraft {
         catch (Exception e) {
             ACMod.LOGGER.error("Failed to save the level on exit", e);
         }
+        this.saveLevelIcon();
+    }
+
+    @Override
+    public void saveLevelIcon() {
+        File folder = this.level == null || this.isOnline() ? null : ((ExWorld) this.level).getSaveDir();
+        if (folder == null) {
+            return; // On a server, or while editing a map.
+        }
+        try {
+            // The last frame has the pause menu, so draw one without it.
+            this.gameRenderer.render(1.0F, 0L);
+            if (!this.options.hideGui) {
+                this.gui.render(1.0F, false, 0, 0);
+            }
+            ScreenshotSaver.saveIcon(folder.toPath(), this.width, this.height);
+        }
+        catch (RuntimeException e) {
+            // Leaving the level matters more than its picture.
+            ACMod.LOGGER.error("Failed to take a screenshot for the list of worlds", e);
+        }
     }
 
     /**

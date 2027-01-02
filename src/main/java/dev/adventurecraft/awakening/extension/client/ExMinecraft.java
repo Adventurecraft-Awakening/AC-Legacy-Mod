@@ -25,6 +25,9 @@ public interface ExMinecraft {
 
     void saveMapUsed(String worldName, String mapName);
 
+    /** Takes the screenshot that the list of worlds shows next to the open save. */
+    void saveLevelIcon();
+
     void loadSoundFromDir(String id, URL url);
 
     double getFrameTime();

@@ -52,7 +52,7 @@ public class AC_MapList {
                 }
             }
 
-            this.maps.add(new AC_MapInfo(name, line1, line2, new File(file, "thumbnail.png")));
+            this.maps.add(new AC_MapInfo(name, line1, line2, file));
         }
     }
 

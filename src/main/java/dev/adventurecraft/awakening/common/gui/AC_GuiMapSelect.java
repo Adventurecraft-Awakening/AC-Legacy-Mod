@@ -20,13 +20,8 @@ import org.lwjgl.opengl.GL11;
 
 import java.io.File;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class AC_GuiMapSelect extends Screen {
-
-    // TODO: make executor static for loading textures in any Screen?
-    private static final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     protected Screen parent;
     private String saveName;
@@ -62,7 +57,7 @@ public class AC_GuiMapSelect extends Screen {
         super.removed();
 
         for (AC_MapInfo info : this.listWidget.maps) {
-            info.releaseTexture(this.minecraft.textures);
+            info.thumbnail.release(this.minecraft.textures);
         }
     }
 
@@ -182,7 +177,6 @@ public class AC_GuiMapSelect extends Screen {
             int iconX = (int) entryLocation.x + 2;
             int iconY = (int) entryLocation.y;
             int iconWidth = 32;
-            int iconHeight = 32;
             int entryWidth = this.getContentRect().width();
 
             if (this.selectedEntry == entryIndex || this.hoveredEntry == entryIndex) {
@@ -201,15 +195,7 @@ public class AC_GuiMapSelect extends Screen {
                 GL11.glDisable(GL11.GL_BLEND);
             }
 
-            if (mapInfo.bindTexture(this.client.textures, executor)) {
-                ts.begin();
-                ts.color(0xffffff);
-                ts.vertexUV(iconX, iconY + iconHeight, 0.0D, 0.0D, 1.0D);
-                ts.vertexUV(iconX + iconWidth, iconY + iconHeight, 0.0D, 1.0D, 1.0D);
-                ts.vertexUV(iconX + iconWidth, iconY, 0.0D, 1.0D, 0.0D);
-                ts.vertexUV(iconX, iconY, 0.0D, 0.0D, 0.0D);
-                ts.end();
-            }
+            mapInfo.thumbnail.draw(this.client.textures, iconX, iconY, 32, 32);
 
             int textY = iconY;
             int textX = iconX + iconWidth;

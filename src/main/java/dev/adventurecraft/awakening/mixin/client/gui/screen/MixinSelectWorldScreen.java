@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.extension.client.gui.widget.ExScrollableBaseWidget;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
+import dev.adventurecraft.awakening.extension.world.level.storage.ExLevelSummary;
 import dev.adventurecraft.awakening.text.LineBreaker;
 import dev.adventurecraft.awakening.text.StyleSchema;
 import dev.adventurecraft.awakening.text.TextLayout;
@@ -37,6 +38,9 @@ public abstract class MixinSelectWorldScreen extends Screen {
 
     @Shadow
     private SelectWorldScreen.WorldSelectionList list;
+
+    @Shadow
+    private List cachedList;
 
     @Unique private int lastMouseX;
     @Unique private int lastMouseY;
@@ -83,6 +87,23 @@ public abstract class MixinSelectWorldScreen extends Screen {
         if (this.list instanceof ExScrollableBaseWidget scrollable) {
             scrollable.onMouseEvent();
         }
+    }
+
+    /** The list is read again after a world was deleted, or the window resized. */
+    @Inject(method = "sort", at = @At("HEAD"))
+    private void releaseThumbnails(CallbackInfo ci) {
+        if (this.cachedList == null) {
+            return;
+        }
+        for (Object world : this.cachedList) {
+            ((ExLevelSummary) world).releaseThumbnails(this.minecraft.textures);
+        }
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        this.releaseThumbnails(null);
     }
 
     @Inject(method = "init", at = @At("TAIL"))
