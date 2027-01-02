@@ -4,6 +4,7 @@ import dev.adventurecraft.awakening.chat.LegacyFormatter;
 import dev.adventurecraft.awakening.client.gui.EditSelection;
 import dev.adventurecraft.awakening.client.gui.TextInputArea;
 import dev.adventurecraft.awakening.common.ClipboardHandler;
+import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
@@ -441,8 +442,7 @@ public class AC_EditBox extends GuiComponent {
     }
 
     /** Draws a line under a part of the text, between {@link DrawUtil#beginFill} and {@link DrawUtil#endFill}. */
-    public void underline(Tesselator ts, Font font, int start, int end, int color) {
-        var state = ((ExTextRenderer) font).createState();
+    public void underline(Tesselator ts, TextRendererState state, int start, int end, int color) {
         IntPoint point = this.getValueRenderPoint();
         int left = point.x + state.measureLiteral(this.value, 0, start);
         int right = left + state.measureLiteral(this.value, start, end);

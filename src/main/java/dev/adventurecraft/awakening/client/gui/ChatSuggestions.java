@@ -590,11 +590,12 @@ final class ChatSuggestions {
 
     /** Draws a line under each mistake in the code. */
     private void renderLines(Font font, List<CodeTree.Mistake> mistakes) {
+        TextRendererState state = ((ExTextRenderer) font).createState();
         var ts = Tesselator.instance;
         DrawUtil.beginFill(ts);
         for (CodeTree.Mistake mistake : mistakes) {
             this.box.underline(
-                ts, font, this.codeStart + mistake.start(), this.codeStart + mistake.end(), CodeColors.ERROR);
+                ts, state, this.codeStart + mistake.start(), this.codeStart + mistake.end(), CodeColors.ERROR);
         }
         DrawUtil.endFill(ts);
     }

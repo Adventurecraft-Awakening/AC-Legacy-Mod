@@ -229,7 +229,7 @@ public class SearchPatternBox {
 
         int length = this.textBox.getLength(); // The text can be newer than the mistake.
         this.textBox.underline(
-            ts, this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
+            ts, state, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
 
         // Over the header of the columns.
         var back = IntRect.fromEdges(area.left(), y - 2, area.right(), y + text.height());
