@@ -6,6 +6,7 @@ import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.ListWidget;
 import dev.adventurecraft.awakening.client.gui.ScriptPicker;
 import dev.adventurecraft.awakening.common.GuiSlider2;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.item.AC_Items;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
@@ -33,6 +34,7 @@ import java.util.regex.Pattern;
 public class AC_GuiMobSpawner extends ListScreen {
 
     private static final Pattern NAME_SUFFIX = Pattern.compile("(\\(Scripted\\)|Size: \\d+)$");
+    private static final StyleRule SUFFIX_STYLE = ChatFormat.GRAY.toStyle();
     private static final ItemRenderer itemRenderer = new ItemRenderer();
 
     private AC_TileEntityMobSpawner mobSpawner;
@@ -445,7 +447,7 @@ public class AC_GuiMobSpawner extends ListScreen {
             int end = suffix.find() ? suffix.start() : name.length();
             var out = new LayoutFormatter(StyleSchema.DRAWN);
             out.write(name.substring(0, end));
-            out.write(name.substring(end), ChatFormat.GRAY.toStyle());
+            out.write(name.substring(end), SUFFIX_STYLE);
             return new MobItem(name, out.build());
         }
 

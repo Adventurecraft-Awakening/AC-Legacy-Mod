@@ -34,6 +34,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     private static final int HEADER_HEIGHT = 12;
     private static final int CELL_PADDING = 4;
     private static final int ARROW_WIDTH = 8;
+    private static final StyleRule COUNT_STYLE = ChatFormat.GRAY.toStyle();
     private static final StyleRule MATCH_STYLE =
         StyleRule.of(Style.UNDERLINED, true).with(Style.UNDERLINE_COLOR, ChatFormat.DARK_AQUA.color());
     private static final int MIN_COLUMN_WIDTH = 20;
@@ -348,7 +349,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
             var label = new LayoutFormatter(StyleSchema.DRAWN);
             label.write(column.getLabel());
             if (i == 0) {
-                label.write(" (" + this.getCountText() + ")", ChatFormat.GRAY.toStyle());
+                label.write(" (" + this.getCountText() + ")", COUNT_STYLE);
             }
             int space = width - CELL_PADDING * 2 - (isSorted ? ARROW_WIDTH : 0);
             state.begin(Tesselator.instance);

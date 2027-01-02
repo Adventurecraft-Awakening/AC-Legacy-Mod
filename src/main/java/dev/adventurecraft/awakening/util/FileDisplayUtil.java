@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.util;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.text.ByteSizeFormat;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
 import dev.adventurecraft.awakening.text.StyleSchema;
@@ -16,13 +17,15 @@ import java.time.Duration;
 
 public final class FileDisplayUtil {
 
+    private static final StyleRule SEPARATOR_STYLE = ChatFormat.GRAY.toStyle();
+
     /** Writes the path with its separators and its extension in other colors. */
     public static void colorizePath(CharSequence path, String separator, LayoutFormatter out) {
         int start = 0;
         int end;
         while ((end = StringUtils.indexOf(path, separator, start)) != -1) {
             out.append(path, start, end);
-            out.write(separator, ChatFormat.GRAY.toStyle());
+            out.write(separator, SEPARATOR_STYLE);
             start = end + separator.length();
         }
 

@@ -5,6 +5,7 @@ import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.ListNode;
 import dev.adventurecraft.awakening.dom.Node;
+import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.extension.client.ExTextureManager;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
@@ -34,6 +35,8 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
     public static final List<FileColumn> FILE_COLUMNS = List.of(FileColumn.SIZE, FileColumn.MODIFIED);
     public static final List<FileColumn> IMAGE_COLUMNS = List.of(
         FileColumn.DIMENSIONS, FileColumn.IMAGE_FORMAT, FileColumn.SIZE, FileColumn.MODIFIED);
+
+    private static final StyleRule LABEL_STYLE = ChatFormat.GRAY.toStyle();
 
     private final List<FileColumn> columns;
 
@@ -80,7 +83,7 @@ public abstract class FilePickerWidget extends ListWidget<FileItem> {
     private static List<TextLayout> getTooltipLines(
         TextRendererState state, String label, Node text, int maxWidth, boolean isWrapped
     ) {
-        var labelNode = Node.text(label + ": ", ChatFormat.GRAY.toStyle());
+        var labelNode = Node.text(label + ": ", LABEL_STYLE);
         var layout = TextLayout.of(ListNode.of(labelNode, text), StyleSchema.DRAWN);
         if (!isWrapped) {
             return List.of(layout);
