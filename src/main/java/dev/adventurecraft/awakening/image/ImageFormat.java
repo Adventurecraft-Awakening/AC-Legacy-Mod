@@ -108,6 +108,11 @@ public final class ImageFormat {
         return (int) bytes;
     }
 
+    /** Such as "RGBA". */
+    public String channelNames() {
+        return String.join("", this.channels.stream().map(Channel::shortName).toList());
+    }
+
     public String toShortString() {
         return String.join("_", this.channels.stream().map(Channel::toShortName).toList());
     }

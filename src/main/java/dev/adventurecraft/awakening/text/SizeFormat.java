@@ -67,7 +67,7 @@ public abstract class SizeFormat extends Format {
 
     private static Number getScaledValue(Number value, double log, int base) {
         int fLog = (int) Math.floor(log);
-        if (fLog == 0) {
+        if (fLog <= 0) { // The logarithm of 0 is negative infinity.
             return value;
         }
 
