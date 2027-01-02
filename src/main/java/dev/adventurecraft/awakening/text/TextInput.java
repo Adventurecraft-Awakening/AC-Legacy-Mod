@@ -30,11 +30,11 @@ public final class TextInput {
     }
 
     /** Puts a space in place of line breaks and tabs, and an underscore in place of each other char that vanilla servers refuse. */
-    public static String toVanillaChat(CharSequence text) {
+    public static StringBuilder toVanillaChat(CharSequence text) {
         var result = new StringBuilder(text.length());
         WHITESPACE.matcher(text).replaceAll(" ").codePoints()
             .forEach(ch -> result.appendCodePoint(isAllowedByVanilla(ch) ? ch : '_'));
-        return result.toString();
+        return result;
     }
 
     /** The length without {@code §} codes. A {@code §} at the end isn't counted either, so that its code can follow. */

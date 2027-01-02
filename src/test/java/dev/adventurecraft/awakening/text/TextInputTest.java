@@ -21,7 +21,7 @@ class TextInputTest {
     /** A single other char gets the player disconnected. */
     @Test
     void vanillaServersGetOnlyTheirChars() {
-        assertEquals("_a _b_ c d_é_'_", TextInput.toVanillaChat("§a\r\n`b`\n\n\tc d→é’'😀"));
+        assertEquals("_a _b_ c d_é_'_", TextInput.toVanillaChat("§a\r\n`b`\n\n\tc d→é’'😀").toString());
     }
 
     @Test
