@@ -23,7 +23,7 @@ public final class FileDisplayUtil {
         }
 
         int extensionIndex = path.lastIndexOf(".");
-        if (extensionIndex != -1) {
+        if (extensionIndex > path.lastIndexOf(separator)) { // Folders can have dots too.
             path.insert(extensionIndex, extensionStyle);
         }
         return path;
