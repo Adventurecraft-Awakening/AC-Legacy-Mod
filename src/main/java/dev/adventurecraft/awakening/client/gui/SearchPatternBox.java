@@ -8,8 +8,8 @@ import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.js.CodeColors;
-import dev.adventurecraft.awakening.js.CodeHighlighter;
 import dev.adventurecraft.awakening.js.CodeTree;
+import dev.adventurecraft.awakening.js.RegExpSyntax;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
@@ -25,7 +25,6 @@ import net.minecraft.locale.I18n;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -164,7 +163,7 @@ public class SearchPatternBox {
             return AC_EditBox.colorCodes(text);
         }
         var out = new LayoutFormatter(StyleSchema.DRAWN);
-        CodeHighlighter.highlightRegExp(text, 0, text.length(), CodeHighlighter.JAVA_REGEXP_PIECE, out);
+        RegExpSyntax.JAVA.highlight(text, 0, text.length(), out);
         return out.build();
     }
 
@@ -188,7 +187,7 @@ public class SearchPatternBox {
             return this.matchWords ? compileWords(pattern, flags) : typed;
         }
         catch (PatternSyntaxException ex) {
-            this.mistake = findMistake(ex);
+            this.mistake = RegExpSyntax.findMistake(ex);
             return null;
         }
     }
@@ -205,24 +204,6 @@ public class SearchPatternBox {
             }
         }
         throw mistake;
-    }
-
-    /** Finds the piece that the mistake is in, as Java only tells a position in or after it. */
-    private static CodeTree.Mistake findMistake(PatternSyntaxException error) {
-        String pattern = error.getPattern();
-        int index = error.getIndex();
-        if (error.getDescription().startsWith("Unmatched closing")) {
-            index++; // The only one that is before its char.
-        }
-        index = Math.clamp(index, 0, pattern.length() - 1);
-
-        Matcher pieces = CodeHighlighter.JAVA_REGEXP_PIECE.matcher(pattern);
-        while (pieces.find()) {
-            if (pieces.start() <= index && index < pieces.end()) {
-                return new CodeTree.Mistake(error.getDescription(), pieces.start(), pieces.end());
-            }
-        }
-        return new CodeTree.Mistake(error.getDescription(), index, index + 1);
     }
 
     private void setButtonLabel(Button button, boolean enabled, String message) {
