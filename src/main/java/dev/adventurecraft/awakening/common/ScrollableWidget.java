@@ -3,6 +3,7 @@ package dev.adventurecraft.awakening.common;
 import dev.adventurecraft.awakening.layout.*;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.util.DrawUtil;
+import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ScreenSizeCalculator;
 import net.minecraft.client.gui.GuiComponent;
@@ -271,9 +272,15 @@ public abstract class ScrollableWidget extends GuiComponent {
         }
         double lerpFactor = this.isUsingScrollbar ? 45 : 25;
         double deltaTime = ((ExMinecraft) this.client).getFrameTime();
-        this.lerpScroll = this.lerpScroll.lerp(this.targetScroll, lerpFactor * deltaTime);
+        if (Math.abs(this.targetScroll.y - this.lerpScroll.y) * guiScale < 0.5) {
+            // Stop here, as rounding errors of more steps would flicker between two pixels.
+            this.lerpScroll = this.targetScroll;
+        }
+        else {
+            this.lerpScroll = this.lerpScroll.lerp(this.targetScroll, lerpFactor * deltaTime);
+        }
         // Whole pixels of the screen keep text and textures sharp.
-        this.scroll = new Point(this.lerpScroll.x, Math.round(this.lerpScroll.y * guiScale) / (double) guiScale);
+        this.scroll = new Point(this.lerpScroll.x, MathF.round(this.lerpScroll.y, guiScale));
         if (!this.isScrolling) {
             this.clampTargetScroll(totalHeight);
         }
