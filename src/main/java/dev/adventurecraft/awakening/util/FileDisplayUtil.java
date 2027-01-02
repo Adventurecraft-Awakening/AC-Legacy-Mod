@@ -16,26 +16,32 @@ import java.time.Duration;
 public final class FileDisplayUtil {
 
     /** The path with its separators and its extension in other colors. */
-    public static TextLayout colorizePath(Path path) {
-        String text = path.toString();
-        String separator = path.getFileSystem().getSeparator();
+    public static TextLayout colorizePath(StringBuilder path, String separator) {
         var out = new LayoutFormatter(StyleSchema.DRAWN);
 
         int start = 0;
         int end;
-        while ((end = text.indexOf(separator, start)) != -1) {
-            out.write(text.substring(start, end));
+        while ((end = path.indexOf(separator, start)) != -1) {
+            out.write(path.substring(start, end));
             out.write(separator, ChatFormat.GRAY.toStyle());
             start = end + separator.length();
         }
 
-        int extension = text.lastIndexOf('.');
+        int extension = path.lastIndexOf(".");
         if (extension < start) { // Folders can have dots too.
-            extension = text.length();
+            extension = path.length();
         }
-        out.write(text.substring(start, extension));
-        out.write(text.substring(extension), ChatFormat.YELLOW.toStyle());
+        out.write(path.substring(start, extension));
+        out.write(path.substring(extension), ChatFormat.YELLOW.toStyle());
         return out.build();
+    }
+
+    public static TextLayout colorizePath(CharSequence path, String separator) {
+        return colorizePath(new StringBuilder(path), separator);
+    }
+
+    public static TextLayout colorizePath(Path path) {
+        return colorizePath(path.toString(), path.getFileSystem().getSeparator());
     }
 
     /** With at most three digits. */
