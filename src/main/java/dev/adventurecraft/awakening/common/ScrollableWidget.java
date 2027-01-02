@@ -3,7 +3,9 @@ package dev.adventurecraft.awakening.common;
 import dev.adventurecraft.awakening.layout.*;
 import dev.adventurecraft.awakening.extension.client.ExMinecraft;
 import dev.adventurecraft.awakening.util.DrawUtil;
+import dev.adventurecraft.awakening.util.MathF;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.ScreenSizeCalculator;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.Tesselator;
@@ -109,32 +111,35 @@ public abstract class ScrollableWidget extends GuiComponent {
         }
 
         if (!this.isUsingScrollbar && this.isScrolling) {
-            // Drag with more and more friction
-            double maxY = this.getTotalContentHeight() - this.layoutPadding.height();
-            if (maxY < 0) {
-                maxY /= 2;
-            }
-            if (this.targetScroll.y >= maxY) {
-                double delta = this.targetScroll.y - maxY + amount;
-                amount = amount / (1.0 + (delta * delta) / this.entryHeight);
-            }
-            else {
-                double minY = Math.min(maxY, 0.0f);
-                if (this.targetScroll.y < minY) {
-                    double delta = minY - this.targetScroll.y - amount;
-                    amount = amount / (1.0 + (delta * delta) / this.entryHeight);
-                }
-            }
+            // Drag with more and more friction past the ends. It depends on the whole distance
+            // that the mouse moved past the end, so speed and frame rate make no difference.
+            double maxY = this.getMaxScroll(this.getTotalContentHeight());
+            double minY = Math.min(maxY, 0);
+
+            double stretch = this.targetScroll.y - Math.clamp(this.targetScroll.y, minY, maxY);
+            double mouseY = this.targetScroll.y + stretch * stretch * stretch / (3.0 * this.entryHeight) + amount;
+            double end = Math.clamp(mouseY, minY, maxY);
+            this.targetScroll = new Point(this.targetScroll.x, end + this.getStretch(mouseY - end));
+            return;
         }
         this.targetScroll = this.targetScroll.add(0, amount);
     }
 
+    /** Solves {@code stretch + stretch^3 / (3 * entryHeight) = distance}, which slows down by 1 / (1 + stretch^2 / entryHeight). */
+    private double getStretch(double distance) {
+        double a = 1.5 * this.entryHeight * distance;
+        double b = Math.sqrt(a * a + Math.pow(this.entryHeight, 3));
+        return Math.cbrt(a + b) + Math.cbrt(a - b);
+    }
+
     private Point clampTargetScroll(Point scroll, double totalHeight) {
+        return scroll.clamp(Point.zero, new Point(0, this.getMaxScroll(totalHeight)));
+    }
+
+    /** Negative if the content is shorter than the widget, which centers it. */
+    protected double getMaxScroll(double totalHeight) {
         double maxY = totalHeight - this.getBorderRect().height();
-        if (maxY < 0) {
-            maxY /= 2;
-        }
-        return scroll.clamp(Point.zero, new Point(0, maxY));
+        return maxY < 0 ? maxY / 2 : maxY;
     }
 
     private void clampTargetScroll(double totalHeight) {
@@ -160,8 +165,8 @@ public abstract class ScrollableWidget extends GuiComponent {
     }
 
     public void onMouseEvent() {
-        int mouseScrollYDelta = Mouse.getEventDWheel();
-        this.moveContent(-(double) mouseScrollYDelta * this.entryHeight);
+        float mouseScrollYDelta = Mouse.getEventDWheelf();
+        this.moveContent(-mouseScrollYDelta * this.entryHeight);
     }
 
     public IntRect getBorderRect() {
@@ -194,6 +199,10 @@ public abstract class ScrollableWidget extends GuiComponent {
             this.scroll = this.targetScroll;
             this.firstFrame = false;
         }
+
+        int guiScale = new ScreenSizeCalculator(this.client.options, this.client.width, this.client.height).guiScale;
+        // Like mousePoint.y, but with fractions. Only good for distances, as screens can move the widget.
+        double dragY = (this.client.height - Mouse.getYf()) / guiScale;
 
         int buttonIndex = -1;
         for (int i = 0; i < Mouse.getButtonCount(); i++) {
@@ -242,16 +251,16 @@ public abstract class ScrollableWidget extends GuiComponent {
                     else {
                         this.scrollAmount = 1.0;
                     }
-                    this.dragDistance = doDragging ? (double) mousePoint.y : -2.0;
+                    this.dragDistance = doDragging ? dragY : -2.0;
                 }
                 else {
                     this.dragDistance = -2.0;
                 }
             }
             else if (buttonIndex == 0 && this.dragDistance >= 0.0) {
-                this.moveContent(-((double) mousePoint.y - this.dragDistance) * this.scrollAmount);
-                this.dragDistance = mousePoint.y;
                 this.isScrolling = true;
+                this.moveContent(-(dragY - this.dragDistance) * this.scrollAmount);
+                this.dragDistance = dragY;
             }
         }
         else {
@@ -266,8 +275,15 @@ public abstract class ScrollableWidget extends GuiComponent {
         }
         double lerpFactor = this.isUsingScrollbar ? 45 : 25;
         double deltaTime = ((ExMinecraft) this.client).getFrameTime();
-        this.lerpScroll = this.lerpScroll.lerp(this.targetScroll, lerpFactor * deltaTime);
-        this.scroll = this.lerpScroll.round();
+        if (Math.abs(this.targetScroll.y - this.lerpScroll.y) * guiScale < 0.5) {
+            // Stop here, as rounding errors of more steps would flicker between two pixels.
+            this.lerpScroll = this.targetScroll;
+        }
+        else {
+            this.lerpScroll = this.lerpScroll.lerp(this.targetScroll, lerpFactor * deltaTime);
+        }
+        // Whole pixels of the screen keep text and textures sharp.
+        this.scroll = new Point(this.lerpScroll.x, MathF.round(this.lerpScroll.y, guiScale));
         if (!this.isScrolling) {
             this.clampTargetScroll(totalHeight);
         }
@@ -294,7 +310,11 @@ public abstract class ScrollableWidget extends GuiComponent {
         Rect contentBackRect = IntRect.fromEdges(this.layoutRect, borderRect).asFloat();
         this.renderContentBackground(ts, contentBackRect, this.scroll);
 
-        Point entryLocation = contentRect.location().asFloat().sub(this.scroll);
+        // Entries are drawn at whole GUI pixels, so the matrix moves them by the rest.
+        Point wholeScroll = this.scroll.floor();
+        Point entryLocation = contentRect.location().asFloat().sub(wholeScroll);
+        GL11.glPushMatrix();
+        GL11.glTranslated(0, wholeScroll.y - this.scroll.y, 0);
         this.beforeEntryRender(ts, mousePoint, entryLocation);
 
         for (int entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
@@ -304,6 +324,7 @@ public abstract class ScrollableWidget extends GuiComponent {
             }
             this.renderEntry(ts, entryIndex, new Point(entryLocation.x, entryY), this.entryHeight);
         }
+        GL11.glPopMatrix();
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glEnable(GL11.GL_BLEND);
