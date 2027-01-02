@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.client.gui.components;
 
 import com.mojang.brigadier.suggestion.Suggestion;
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.common.TextRendererState;
 import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
@@ -41,7 +42,8 @@ public final class SuggestionPopup {
     public static final int DETAIL_COLOR = Rgba.fromRgb8(0xa8, 0xa8, 0xa8);
     public static final int BACKGROUND_COLOR = Rgba.withAlpha(Rgba.BLACK, 224);
 
-    private static final TextLayout ELLIPSIS = TextLayout.of(Node.text("..."), StyleSchema.DRAWN);
+    private static final TextLayout ELLIPSIS =
+        TextLayout.of(Node.text("...", ChatFormat.GRAY.toStyle()), StyleSchema.DRAWN);
 
     private List<? extends Suggestion> items = List.of();
     private Function<? super Suggestion, Row> describer;
@@ -284,7 +286,7 @@ public final class SuggestionPopup {
         DrawUtil.fillRect(ts, handle.asFloat(), Rgba.fromRgb8(0xb0, 0xb0, 0xb0));
     }
 
-    /** Cuts the text to the width. */
+    /** Cuts the text to the width, and ends it with a gray "..." then. */
     public static void drawText(
         TextRendererState state, TextLayout text, float x, float y, int maxWidth, int color
     ) {
