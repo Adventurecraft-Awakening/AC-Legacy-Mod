@@ -80,7 +80,7 @@ public enum FileColumn {
             return new Cell(format.channelNames() + ", " + format.bitDepth() + " bits per channel", 0);
         }
     },
-    SIZE("Size", "999.9 kB") {
+    SIZE("Size", "9.99 MB") {
         @Override
         public Cell read(Path path) throws IOException {
             long size = Files.size(path);

@@ -2,6 +2,9 @@ package dev.adventurecraft.awakening.util;
 
 import dev.adventurecraft.awakening.text.ByteSizeFormat;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.time.Duration;
@@ -37,11 +40,13 @@ public final class FileDisplayUtil {
         return colorizePath(path.toString(), path.getFileSystem().getSeparator());
     }
 
-    /** With at most one digit after the point. */
+    /** With at most three digits. */
     public static String shortLength(long length) {
+        // Rounded before choosing the unit, so that 999,950 bytes are "1 MB" and not "1,000 kB".
+        long rounded = BigDecimal.valueOf(length).round(new MathContext(3, RoundingMode.HALF_UP)).longValue();
         var format = NumberFormat.getInstance();
-        format.setMaximumFractionDigits(1);
-        return new ByteSizeFormat(format, 1000).format(length);
+        format.setMaximumFractionDigits(2);
+        return new ByteSizeFormat(format, 1000).format(rounded);
     }
 
     /** Such as "4.2 s", "3:07" and "1:02:45". */

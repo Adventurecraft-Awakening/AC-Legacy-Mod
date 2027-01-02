@@ -22,4 +22,11 @@ class FileDisplayUtilTest {
         assertEquals("1:00:00", format(3_599_500));
         assertEquals("1:02:05", format(3_725_000));
     }
+
+    @Test
+    void sizesRoundUpToTheNextUnit() {
+        assertEquals("566 kB", FileDisplayUtil.shortLength(565_600));
+        assertEquals("999 kB", FileDisplayUtil.shortLength(999_499));
+        assertEquals("1 MB", FileDisplayUtil.shortLength(999_500));
+    }
 }
