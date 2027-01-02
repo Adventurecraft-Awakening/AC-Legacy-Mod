@@ -111,32 +111,35 @@ public abstract class ScrollableWidget extends GuiComponent {
         }
 
         if (!this.isUsingScrollbar && this.isScrolling) {
-            // Drag with more and more friction
-            double maxY = this.getTotalContentHeight() - this.layoutPadding.height();
-            if (maxY < 0) {
-                maxY /= 2;
-            }
-            if (this.targetScroll.y >= maxY) {
-                double delta = this.targetScroll.y - maxY + amount;
-                amount = amount / (1.0 + (delta * delta) / this.entryHeight);
-            }
-            else {
-                double minY = Math.min(maxY, 0.0f);
-                if (this.targetScroll.y < minY) {
-                    double delta = minY - this.targetScroll.y - amount;
-                    amount = amount / (1.0 + (delta * delta) / this.entryHeight);
-                }
-            }
+            // Drag with more and more friction past the ends. It depends on the whole distance
+            // that the mouse moved past the end, so speed and frame rate make no difference.
+            double maxY = this.getMaxScroll(this.getTotalContentHeight());
+            double minY = Math.min(maxY, 0);
+
+            double stretch = this.targetScroll.y - Math.clamp(this.targetScroll.y, minY, maxY);
+            double mouseY = this.targetScroll.y + stretch * stretch * stretch / (3.0 * this.entryHeight) + amount;
+            double end = Math.clamp(mouseY, minY, maxY);
+            this.targetScroll = new Point(this.targetScroll.x, end + this.getStretch(mouseY - end));
+            return;
         }
         this.targetScroll = this.targetScroll.add(0, amount);
     }
 
+    /** Solves {@code stretch + stretch^3 / (3 * entryHeight) = distance}, which slows down by 1 / (1 + stretch^2 / entryHeight). */
+    private double getStretch(double distance) {
+        double a = 1.5 * this.entryHeight * distance;
+        double b = Math.sqrt(a * a + Math.pow(this.entryHeight, 3));
+        return Math.cbrt(a + b) + Math.cbrt(a - b);
+    }
+
     private Point clampTargetScroll(Point scroll, double totalHeight) {
+        return scroll.clamp(Point.zero, new Point(0, this.getMaxScroll(totalHeight)));
+    }
+
+    /** Negative if the content is shorter than the widget, which centers it. */
+    protected double getMaxScroll(double totalHeight) {
         double maxY = totalHeight - this.getBorderRect().height();
-        if (maxY < 0) {
-            maxY /= 2;
-        }
-        return scroll.clamp(Point.zero, new Point(0, maxY));
+        return maxY < 0 ? maxY / 2 : maxY;
     }
 
     private void clampTargetScroll(double totalHeight) {
@@ -255,9 +258,9 @@ public abstract class ScrollableWidget extends GuiComponent {
                 }
             }
             else if (buttonIndex == 0 && this.dragDistance >= 0.0) {
+                this.isScrolling = true;
                 this.moveContent(-(dragY - this.dragDistance) * this.scrollAmount);
                 this.dragDistance = dragY;
-                this.isScrolling = true;
             }
         }
         else {
