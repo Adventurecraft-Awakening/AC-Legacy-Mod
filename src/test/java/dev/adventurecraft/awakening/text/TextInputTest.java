@@ -18,6 +18,12 @@ class TextInputTest {
         assertFalse(TextInput.isAllowed('\n'));
     }
 
+    /** A single other char gets the player disconnected. */
+    @Test
+    void vanillaServersGetOnlyTheirChars() {
+        assertEquals("_a _b_ c d_é_'_", TextInput.toVanillaChat("§a\r\n`b`\n\n\tc d→é’'😀").toString());
+    }
+
     @Test
     void codesDoNotCount() {
         assertEquals("§40123456§a789abcde§b", TextInput.cutWithoutCodes("§40123456§a789abcde§bf", 15));

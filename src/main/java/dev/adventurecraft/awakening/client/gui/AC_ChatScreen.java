@@ -1,13 +1,13 @@
 package dev.adventurecraft.awakening.client.gui;
 
 import dev.adventurecraft.awakening.ACMod;
-import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.components.AC_EditBox;
 import dev.adventurecraft.awakening.extension.world.ExWorld;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.IntBorder;
 import dev.adventurecraft.awakening.layout.IntPoint;
 import dev.adventurecraft.awakening.layout.IntRect;
+import dev.adventurecraft.awakening.text.TextInput;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -112,10 +112,20 @@ public class AC_ChatScreen extends Screen {
         if (this.messageBox == null) {
             this.messageBox = new AC_EditBox(rect, "") {
                 protected @Override boolean isAllowed(char ch) {
-                    if (ch == ChatFormat.CODE_PREFIX || ch == '`') {
-                        return !AC_ChatScreen.this.suggestions.isOnVanillaServer();
+                    if (AC_ChatScreen.this.suggestions.isOnVanillaServer()) {
+                        return TextInput.isAllowedByVanilla(ch);
                     }
-                    return super.isAllowed(ch);
+                    return ch == '`' || super.isAllowed(ch);
+                }
+
+                /** Pasted text, lines from the history, suggestions and names that were clicked. */
+                public @Override void append(CharSequence text, int start, int end) {
+                    if (AC_ChatScreen.this.suggestions.isOnVanillaServer()) {
+                        text = TextInput.toVanillaChat(text.subSequence(start, end));
+                        start = 0;
+                        end = text.length();
+                    }
+                    super.append(text, start, end);
                 }
             };
             this.messageBox.setActive(true);
@@ -156,13 +166,6 @@ public class AC_ChatScreen extends Screen {
         }
 
         if (!this.minecraft.isCommand(text)) {
-            if (this.suggestions.isOnVanillaServer()) {
-                // Pasted, or from the history.
-                text = text.replace(String.valueOf(ChatFormat.CODE_PREFIX), "").trim();
-                if (text.isEmpty()) {
-                    return;
-                }
-            }
             this.minecraft.player.chat(text);
         }
     }

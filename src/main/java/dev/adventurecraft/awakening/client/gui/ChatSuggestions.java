@@ -491,7 +491,7 @@ final class ChatSuggestions {
             int end = this.typedEnd >= 0 ? this.typedEnd : this.offset + range.getEnd();
             this.box.replace(start, end, suggestion.getText());
             this.typed = suggestion;
-            this.typedEnd = start + suggestion.getText().length();
+            this.typedEnd = this.box.getSelectionOrFull().end(); // Less than the whole suggestion if the box is full.
         }
     }
 

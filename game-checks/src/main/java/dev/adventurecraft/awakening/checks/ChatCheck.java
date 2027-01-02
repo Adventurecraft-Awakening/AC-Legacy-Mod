@@ -427,14 +427,14 @@ public final class ChatCheck {
             var remote = new MultiplayerLocalPlayer(mc, mc.level, mc.user, null) { public @Override void chat(String text) { sent[0] = text; } };
             set(CS, suggestions(), "player", remote);
             key('§', Keyboard.KEY_NONE); key('`', Keyboard.KEY_NONE); expect(box().equals("a"), "no § or backtick in a message to a server", box());
-            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§cb");
+            ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).append("§c`\r\nb’");
             mc.player = remote;
             try {
                 call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
-                expect("acb".equals(sent[0]), "a pasted § isn't sent to a server", sent[0]);
-                sent[0] = null; ((AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox")).setValue("§");
+                expect("a_c_ b_".equals(sent[0]), "pasted chars that vanilla refuses aren't sent to a server", sent[0]);
+                sent[0] = null; var box = (AC_EditBox) get(AC_ChatScreen.class, mc.screen, "messageBox"); box.replace(0, box.getLength(), "→");
                 call(AC_ChatScreen.class, mc.screen, "submitMessage", new Class<?>[0]);
-                expect(sent[0] == null, "a message of only § isn't sent to a server", sent[0]);
+                expect("_".equals(sent[0]), "chars that vanilla refuses are also replaced in lines from the history", sent[0]);
             }
             finally { mc.player = local; set(CS, suggestions(), "player", local); }
         });
