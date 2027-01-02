@@ -87,7 +87,13 @@ public abstract class ScrollableWidget extends GuiComponent {
         return layoutLocation.sub(contentOrigin).add(this.getScroll());
     }
 
+    /** Returns -1 if there is none, or if it is scrolled out of view. */
     public int getEntryUnderPoint(Point location) {
+        IntRect borderRect = this.getBorderRect();
+        if (location.y < borderRect.top() || location.y > borderRect.bot()) {
+            return -1;
+        }
+
         Point contentLocation = this.getLocationRelativeToContent(location);
         if (contentLocation.x >= 0 && contentLocation.x < this.getContentRect().width()) {
             double entryIndex = contentLocation.y / this.entryHeight;

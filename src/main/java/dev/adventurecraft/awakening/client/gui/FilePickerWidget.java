@@ -532,11 +532,6 @@ public class FilePickerWidget extends ScrollableWidget {
             return;
         }
 
-        IntRect contentRect = this.getBorderRect();
-        if (mousePoint.y > contentRect.bot() || mousePoint.y + this.entryHeight < contentRect.top()) {
-            return;
-        }
-
         int hoverDelay = 500;
         if (System.currentTimeMillis() >= this.mouseStillTime + hoverDelay) {
             int hoverIndex = getHoveredIndex();
