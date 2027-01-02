@@ -1,5 +1,6 @@
 package dev.adventurecraft.awakening.common.gui;
 
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.ListItem;
 import dev.adventurecraft.awakening.client.gui.ListScreen;
 import dev.adventurecraft.awakening.client.gui.ListWidget;
@@ -10,6 +11,9 @@ import dev.adventurecraft.awakening.layout.IntRect;
 import dev.adventurecraft.awakening.math.IntVec3;
 import dev.adventurecraft.awakening.primitives.TickTime;
 import dev.adventurecraft.awakening.script.EntityDescriptions;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawner;
 import dev.adventurecraft.awakening.tile.entity.AC_TileEntityMobSpawnerRenderer;
 import net.minecraft.client.Lighting;
@@ -434,10 +438,15 @@ public class AC_GuiMobSpawner extends ListScreen {
         entityTypes.add("ZombiePistol");
     }
 
-    private record MobItem(String name, String displayName) implements ListItem {
+    private record MobItem(String name, TextLayout displayName) implements ListItem {
 
         static MobItem of(String name) {
-            return new MobItem(name, NAME_SUFFIX.matcher(name).replaceFirst("§7$0"));
+            var suffix = NAME_SUFFIX.matcher(name);
+            int end = suffix.find() ? suffix.start() : name.length();
+            var out = new LayoutFormatter(StyleSchema.DRAWN);
+            out.write(name.substring(0, end));
+            out.write(name.substring(end), ChatFormat.GRAY.toStyle());
+            return new MobItem(name, out.build());
         }
 
         public @Override String key() {

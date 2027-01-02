@@ -1,11 +1,18 @@
 package dev.adventurecraft.awakening.client.gui;
 
+import dev.adventurecraft.awakening.chat.ChatFormat;
 import dev.adventurecraft.awakening.client.gui.components.IconButton;
+import dev.adventurecraft.awakening.client.gui.components.SuggestionPopup;
 import dev.adventurecraft.awakening.common.ScrollableWidget;
+import dev.adventurecraft.awakening.common.TextRendererState;
+import dev.adventurecraft.awakening.dom.Node;
 import dev.adventurecraft.awakening.extension.client.gui.screen.ExScreen;
 import dev.adventurecraft.awakening.extension.client.render.ExTextRenderer;
 import dev.adventurecraft.awakening.image.Rgba;
 import dev.adventurecraft.awakening.layout.*;
+import dev.adventurecraft.awakening.text.LayoutFormatter;
+import dev.adventurecraft.awakening.text.StyleSchema;
+import dev.adventurecraft.awakening.text.TextLayout;
 import dev.adventurecraft.awakening.util.DrawUtil;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -47,7 +54,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
     private final List<T> storageList = new ArrayList<>();
     private final List<T> displayList = new ArrayList<>();
     /** The names of the items that match the search, with the matches colored. */
-    private final Map<T, String> matchedNames = new IdentityHashMap<>();
+    private final Map<T, TextLayout> matchedNames = new IdentityHashMap<>();
 
     private final Screen parent;
     private int nextButtonX;
@@ -322,6 +329,7 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
         int activeSide = this.draggedColumn != 0 ? this.draggedColumn : this.findColumnSide(mousePoint);
         boolean isHovered = activeSide == 0 && this.isInHeader(mousePoint);
+        TextRendererState state = this.createTextState();
         for (int i = 0; i < this.shownColumns.size(); i++) {
             ListColumn<? super T> column = this.shownColumns.get(i);
             int x = this.getColumnX(i);
@@ -334,12 +342,16 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
             }
 
             boolean isSorted = column == this.sortColumn;
-            String label = column.getLabel() + (i == 0 ? " §7(" + this.getCountText() + ")" : "");
+            var label = new LayoutFormatter(StyleSchema.DRAWN);
+            label.write(column.getLabel());
+            if (i == 0) {
+                label.write(" (" + this.getCountText() + ")", ChatFormat.GRAY.toStyle());
+            }
             int space = width - CELL_PADDING * 2 - (isSorted ? ARROW_WIDTH : 0);
-            label = this.cutText(label, space);
-            int labelWidth = this.client.font.width(label);
+            state.begin(Tesselator.instance);
+            int labelWidth = drawCell(state, label.build(), x + CELL_PADDING, rect.y + 2, space, i != 0, Rgba.WHITE);
+            state.end();
             int labelX = x + CELL_PADDING + (i == 0 ? 0 : space - labelWidth);
-            this.client.font.drawShadow(label, labelX, rect.y + 2, Rgba.WHITE);
             if (isSorted) {
                 this.renderArrow(labelX + labelWidth + 5, rect.y + 4);
             }
@@ -358,22 +370,28 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         return this.searchPattern == null ? "" + total : this.getActiveList().size() + "/" + total;
     }
 
-    /** Cuts text that is wider than the space, without counting its style codes. */
-    protected String cutText(String text, int maxWidth) {
-        var measurer = (ExTextRenderer) this.client.font;
-        if (measurer.measureText(text, 0).width() <= maxWidth) {
-            return text;
-        }
-        int space = Math.max(maxWidth - this.client.font.width("..."), 0);
-        int end = measurer.measureText(text, 0, text.length(), space, false).charCount();
-        return text.substring(0, end) + "...";
+    private TextRendererState createTextState() {
+        TextRendererState state = ((ExTextRenderer) this.client.font).createState();
+        state.setShadowOffset(1, 1);
+        return state;
+    }
+
+    /**
+     * Cuts the text if it is wider than the space.
+     *
+     * @return the width of the text, at most the space
+     */
+    private static int drawCell(
+        TextRendererState state, TextLayout text, int x, float y, int space, boolean alignRight, int color
+    ) {
+        int width = Math.min(state.measure(text), space);
+        SuggestionPopup.drawText(state, text, alignRight ? x + space - width : x, y, space, color);
+        return width;
     }
 
     @Override
     protected void renderEntry(Tesselator ts, int entryIndex, Point entryLocation, int entryHeight) {
-        var exText = (ExTextRenderer) this.client.font;
         T item = this.getActiveList().get(entryIndex);
-        String displayName = this.matchedNames.getOrDefault(item, item.displayName());
 
         boolean isPicked = this.pickedKeys.contains(item.key());
         if (isPicked || this.hoveredIndex == entryIndex) {
@@ -393,15 +411,18 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
         }
 
         float y = (float) entryLocation.y + 4;
-        int nameWidth = this.getColumnWidth(0) - CELL_PADDING * 2;
-        exText.drawString(this.cutText(displayName, nameWidth), this.getColumnX(0) + CELL_PADDING, y, Rgba.WHITE, true);
-
-        for (int i = 1; i < this.shownColumns.size(); i++) {
-            int width = this.getColumnWidth(i);
-            String text = this.cutText(this.shownColumns.get(i).getText(item), width - CELL_PADDING * 2);
-            int textX = this.getColumnX(i) + width - CELL_PADDING - this.client.font.width(text);
-            exText.drawString(text, textX, y, 0xffb0b0b0, true);
+        TextRendererState state = this.createTextState();
+        state.begin(ts);
+        for (int i = 0; i < this.shownColumns.size(); i++) {
+            boolean isName = i == 0;
+            TextLayout text = isName
+                ? this.matchedNames.getOrDefault(item, item.displayName())
+                : TextLayout.of(Node.text(this.shownColumns.get(i).getText(item)), StyleSchema.DRAWN);
+            int space = this.getColumnWidth(i) - CELL_PADDING * 2;
+            int color = isName ? Rgba.WHITE : 0xffb0b0b0;
+            drawCell(state, text, this.getColumnX(i) + CELL_PADDING, y, space, !isName, color);
         }
+        state.end();
     }
 
     public void charTyped(char codepoint, int key) {
@@ -448,41 +469,30 @@ public abstract class ListWidget<T extends ListItem> extends ScrollableWidget {
 
     private void applySearchPattern(Pattern pattern) {
         final var matcher = pattern.matcher("");
-        final var builder = new StringBuilder();
 
-        this.storageList.stream().filter(item -> {
-            builder.setLength(0);
-            return this.matchItem(item, matcher, builder);
-        }).collect(Collectors.toCollection(() -> this.displayList));
+        this.storageList.stream()
+            .filter(item -> this.matchItem(item, matcher))
+            .collect(Collectors.toCollection(() -> this.displayList));
     }
 
-    private boolean matchItem(T item, Matcher matcher, StringBuilder builder) {
-        final String matchStyle = "§3";
-        final String resetStyle = "§r";
+    private boolean matchItem(T item, Matcher matcher) {
+        TextLayout name = item.displayName();
+        matcher.reset(item.name());
 
-        // TODO: colorize name before match styling?
-
-        final String name = item.name();
-        matcher.reset(name);
-
+        var out = new LayoutFormatter(StyleSchema.DRAWN);
         int last = 0;
         while (matcher.find()) {
-            int start = matcher.start();
-            int end = matcher.end();
-            builder.append(name, last, start); // append unmatched text ahead of match
-
-            builder.append(matchStyle); // push style
-            builder.append(name, start, end); // append matched text
-            builder.append(resetStyle); // pop style
-            last = end;
+            name.part(last, matcher.start()).display(out);
+            out.write(matcher.group(), ChatFormat.DARK_AQUA.toStyle());
+            last = matcher.end();
         }
 
         if (last == 0) {
             return false;
         }
-        builder.append(name, last, name.length()); // append remaining unmatched text
+        name.part(last, name.text().length()).display(out);
 
-        this.matchedNames.put(item, builder.toString());
+        this.matchedNames.put(item, out.build());
         return true;
     }
 

@@ -148,6 +148,14 @@ class TextLayoutTest {
     }
 
     @Test
+    void partKeepsItsStyles() {
+        TextLayout layout = legacy(Node.text("ab§ccd§ref"));
+        assertEquals(List.of(span("b", PLAIN), span("cd", RED_STYLE), span("e", PLAIN)), spans(layout.part(1, 5)));
+        assertEquals(List.of(span("d", RED_STYLE)), spans(layout.part(3, 4)));
+        assertEquals(0, layout.part(6, 6).spanCount());
+    }
+
+    @Test
     void onlyKeptPropertiesStartSpans() {
         var colorOnly = new StyleSchema(List.of(Style.COLOR));
         Node node = ListNode.of(Node.text("a", StyleRule.of(Style.BOLD, true)), Node.text("b"), Node.text("§cc"));

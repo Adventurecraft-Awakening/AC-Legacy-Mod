@@ -41,6 +41,10 @@ public final class StyleBatch {
         this.size = batch.size;
     }
 
+    StyleSchema schema() {
+        return this.schema;
+    }
+
     /** The number of rows. */
     public int size() {
         return this.size;

@@ -50,6 +50,21 @@ public final class TextRendererState implements TextMeasurer {
         return width;
     }
 
+    /** Like {@link #measureText}, but for a {@link TextLayout}. */
+    public TextRect measureLiteral(CharSequence text, int start, int end, long maxWidth, boolean newLines) {
+        int width = 0;
+        for (int i = start; i < end; i++) {
+            if (newLines && text.charAt(i) == '\n') {
+                return new TextRect(i + 1 - start, width); // It ends the line, so it needs no room.
+            }
+            width += this.measureLiteral(text, i, i + 1);
+            if (width > maxWidth) {
+                return new TextRect(i - start, width);
+            }
+        }
+        return new TextRect(end - start, width);
+    }
+
     /** Finds the end of the chars from {@code start} that fit the width, measured like {@link #measureLiteral}. */
     public int fitLiteral(CharSequence text, int start, int maxWidth) {
         int width = 0;

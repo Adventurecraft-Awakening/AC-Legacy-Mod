@@ -38,6 +38,21 @@ public final class TextLayout implements Node {
         return new TextLayout(this.text.replace(from, to), this.spanStarts, this.styles);
     }
 
+    /** The same spans, of only a part of the text. */
+    public TextLayout part(int start, int end) {
+        var out = new LayoutFormatter(this.styles.schema());
+        for (int i = 0; i < this.spanCount(); i++) {
+            int from = Math.max(this.spanStart(i), start);
+            int to = Math.min(this.spanEnd(i), end);
+            if (from < to) {
+                int pushed = this.styles.push(i, out);
+                out.append(this.text, from, to);
+                out.pop(pushed);
+            }
+        }
+        return out.build();
+    }
+
     public @Override Walk display(Formatter f) {
         for (int i = 0; i < this.spanCount(); i++) {
             int pushed = this.styles.push(i, f);

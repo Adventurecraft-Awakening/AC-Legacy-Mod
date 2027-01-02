@@ -285,7 +285,9 @@ public final class SuggestionPopup {
     }
 
     /** Cuts the text to the width. */
-    public static void drawText(TextRendererState state, TextLayout text, int x, int y, int maxWidth, int color) {
+    public static void drawText(
+        TextRendererState state, TextLayout text, float x, float y, int maxWidth, int color
+    ) {
         if (state.measure(text) <= maxWidth) {
             state.drawText(text, x, y, color);
             return;
