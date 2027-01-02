@@ -236,20 +236,21 @@ public class SearchPatternBox {
     }
 
     private void renderMistake(CodeTree.Mistake mistake) {
-        int length = this.textBox.getLength(); // The text can be newer than the mistake.
-        this.textBox.underline(
-            this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
-
         IntRect area = this.messageArea;
         var state = ((ExTextRenderer) this.font).createState();
         var text = new WrappedText(
             List.of("Regex:"), List.of(AC_EditBox.colorCodes(mistake.message())), state, area.width() - 8, 0);
         int y = this.textBox.getRect().bot() + 4;
 
-        // Over the header of the columns.
         var ts = Tesselator.instance;
-        var back = IntRect.fromEdges(area.left(), y - 2, area.right(), y + text.height());
         DrawUtil.beginFill(ts);
+
+        int length = this.textBox.getLength(); // The text can be newer than the mistake.
+        this.textBox.underline(
+            ts, this.font, Math.min(mistake.start(), length), Math.min(mistake.end(), length), CodeColors.ERROR);
+
+        // Over the header of the columns.
+        var back = IntRect.fromEdges(area.left(), y - 2, area.right(), y + text.height());
         DrawUtil.fillRect(ts, back.asFloat(), Rgba.fromRgba8(0, 0, 0, 0xe0));
         DrawUtil.endFill(ts);
 
