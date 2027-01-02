@@ -273,8 +273,13 @@ public class FilePickerWidget extends ScrollableWidget {
         return this.shownColumns.contains(sortColumn) ? sortColumn : FileColumn.NAME;
     }
 
+    /** The names start from A if the files were sorted by a column that is not shown here. */
+    private boolean isDescending() {
+        return isDescending && this.shownColumns.contains(sortColumn);
+    }
+
     private void sortBy(FileColumn column) {
-        isDescending = column == this.getSortColumn() && !isDescending;
+        isDescending = column == this.getSortColumn() && !this.isDescending();
         sortColumn = column;
         this.sortFiles();
         this.setScroll(Point.zero, false);
@@ -287,7 +292,7 @@ public class FilePickerWidget extends ScrollableWidget {
         Comparator<Entry> order = column == FileColumn.NAME
             ? byName
             : Comparator.comparingLong(entry -> entry.getOrder(column));
-        this.storageList.sort((isDescending ? order.reversed() : order).thenComparing(byName));
+        this.storageList.sort((this.isDescending() ? order.reversed() : order).thenComparing(byName));
         this.refresh();
     }
 
@@ -323,7 +328,7 @@ public class FilePickerWidget extends ScrollableWidget {
 
     private void renderArrow(int centerX, int y) {
         for (int row = 0; row < 3; row++) {
-            int half = isDescending ? 2 - row : row;
+            int half = this.isDescending() ? 2 - row : row;
             this.fill(centerX - half, y + row, centerX + half + 1, y + row + 1, 0xffffffff);
         }
     }
