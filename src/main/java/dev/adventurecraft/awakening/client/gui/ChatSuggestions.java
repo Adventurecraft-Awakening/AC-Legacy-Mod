@@ -201,12 +201,12 @@ final class ChatSuggestions {
                 }
                 // The first word is colored with the slash.
                 int start = written == 0 ? 0 : ServerCommandSource.COMMAND_PROMPT.length() + part.getRange().getStart();
-                out.write(text.substring(written, start));
+                out.write(text, written, start);
                 CodeColors.write(out, text.substring(start, end), colorOf(part.getNode(), context.getArguments()));
                 written = end;
             }
         }
-        out.write(text.substring(written, to));
+        out.write(text, written, to);
     }
 
     private static int colorOf(

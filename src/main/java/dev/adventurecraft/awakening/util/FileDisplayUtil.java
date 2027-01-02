@@ -1,6 +1,7 @@
 package dev.adventurecraft.awakening.util;
 
 import dev.adventurecraft.awakening.chat.ChatFormat;
+import dev.adventurecraft.awakening.dom.Formatter;
 import dev.adventurecraft.awakening.dom.StyleRule;
 import dev.adventurecraft.awakening.text.ByteSizeFormat;
 import dev.adventurecraft.awakening.text.LayoutFormatter;
@@ -18,13 +19,14 @@ import java.time.Duration;
 public final class FileDisplayUtil {
 
     private static final StyleRule SEPARATOR_STYLE = ChatFormat.GRAY.toStyle();
+    private static final StyleRule EXTENSION_STYLE = ChatFormat.YELLOW.toStyle();
 
     /** Writes the path with its separators and its extension in other colors. */
-    public static void colorizePath(CharSequence path, String separator, LayoutFormatter out) {
+    public static void colorizePath(CharSequence path, String separator, Formatter out) {
         int start = 0;
         int end;
         while ((end = StringUtils.indexOf(path, separator, start)) != -1) {
-            out.append(path, start, end);
+            out.write(path, start, end);
             out.write(separator, SEPARATOR_STYLE);
             start = end + separator.length();
         }
@@ -33,10 +35,8 @@ public final class FileDisplayUtil {
         if (extension < start) { // Folders can have dots too.
             extension = path.length();
         }
-        out.append(path, start, extension);
-        int pushed = ChatFormat.YELLOW.push(out);
-        out.append(path, extension, path.length());
-        out.pop(pushed);
+        out.write(path, start, extension);
+        out.write(path, extension, path.length(), EXTENSION_STYLE);
     }
 
     public static TextLayout colorizePath(Path path) {

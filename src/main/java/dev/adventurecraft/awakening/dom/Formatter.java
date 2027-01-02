@@ -32,22 +32,33 @@ public abstract class Formatter {
     }
 
     /**
-     * Receives each run of text. Read the properties it needs from {@link #style()} during the
-     * call. The text may be a buffer that is reused for the next run: copy it rather than keep it.
+     * Receives each run of text: the part from {@code start} to {@code end}. Read the properties it needs from
+     * {@link #style()} during the call. The text may be a buffer that is reused for the next run: copy it rather
+     * than keep it.
      *
      * @return {@link Walk#STOP} to end the walk.
      */
-    protected abstract Walk accept(CharSequence text);
+    protected abstract Walk accept(CharSequence text, int start, int end);
 
     /** Writes text in the current style. */
     public final Walk write(CharSequence text) {
-        return this.accept(text);
+        return this.write(text, 0, text.length());
+    }
+
+    /** Writes a part of the text in the current style, without copying it. */
+    public final Walk write(CharSequence text, int start, int end) {
+        return this.accept(text, start, end);
     }
 
     /** Writes text with the values set over the current style. */
     public final Walk write(CharSequence text, StyleRule rule) {
+        return this.write(text, 0, text.length(), rule);
+    }
+
+    /** Writes a part of the text with the values set over the current style, without copying it. */
+    public final Walk write(CharSequence text, int start, int end, StyleRule rule) {
         int pushed = this.styles.push(rule);
-        Walk walk = this.accept(text);
+        Walk walk = this.accept(text, start, end);
         this.styles.pop(pushed);
         return walk;
     }
@@ -68,7 +79,7 @@ public abstract class Formatter {
     /** Ends the run from {@link #beginRun} and writes it in the current style. */
     public final Walk endRun() {
         this.closeRun();
-        return this.accept(this.run);
+        return this.write(this.run);
     }
 
     /** Ends the run from {@link #beginRun} and writes it with the values set over the current style. */

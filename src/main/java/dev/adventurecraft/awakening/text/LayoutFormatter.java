@@ -24,13 +24,13 @@ public class LayoutFormatter extends Formatter {
         return this.text.length();
     }
 
-    protected @Override Walk accept(CharSequence text) {
-        this.append(text, 0, text.length());
+    protected @Override Walk accept(CharSequence text, int start, int end) {
+        this.append(text, start, end);
         return Walk.CONTINUE;
     }
 
     /** Appends a part of a run in the current style. */
-    public final void append(CharSequence text, int start, int end) {
+    protected final void append(CharSequence text, int start, int end) {
         if (start == end) {
             return; // A span is never empty.
         }

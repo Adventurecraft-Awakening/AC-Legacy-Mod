@@ -56,8 +56,7 @@ public final class TextLayout implements Node {
     public @Override Walk display(Formatter f) {
         for (int i = 0; i < this.spanCount(); i++) {
             int pushed = this.styles.push(i, f);
-            f.beginRun().append(this.text, this.spanStart(i), this.spanEnd(i));
-            Walk walk = f.endRun();
+            Walk walk = f.write(this.text, this.spanStart(i), this.spanEnd(i));
             f.pop(pushed);
             if (walk == Walk.STOP) {
                 return Walk.STOP;

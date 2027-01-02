@@ -446,8 +446,8 @@ public class AC_GuiMobSpawner extends ListScreen {
             var suffix = NAME_SUFFIX.matcher(name);
             int end = suffix.find() ? suffix.start() : name.length();
             var out = new LayoutFormatter(StyleSchema.DRAWN);
-            out.write(name.substring(0, end));
-            out.write(name.substring(end), SUFFIX_STYLE);
+            out.write(name, 0, end);
+            out.write(name, end, name.length(), SUFFIX_STYLE);
             return new MobItem(name, out.build());
         }
 

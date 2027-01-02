@@ -33,17 +33,15 @@ public final class LegacyFormatter extends LayoutFormatter {
     }
 
     /** Cuts the run at its codes, and appends each piece while its style is pushed. */
-    protected @Override Walk accept(CharSequence run) {
-        int length = run.length();
-        int start = 0;
+    protected @Override Walk accept(CharSequence run, int start, int end) {
         int pushed = 0;
-        for (int i = 0; i < length; i++) {
+        for (int i = start; i < end; i++) {
             if (run.charAt(i) != ChatFormat.CODE_PREFIX) {
                 continue;
             }
             this.append(run, start, i);
             start = i;
-            if (ChatFormat.isLegacyCode(run, i, length)) {
+            if (ChatFormat.isLegacyCode(run, i, end)) {
                 i++;
                 ChatFormat format = ChatFormat.getByLegacyCode(run.charAt(i));
                 if (format == ChatFormat.RESET) {
@@ -58,7 +56,7 @@ public final class LegacyFormatter extends LayoutFormatter {
                 start = i + 1;
             }
         }
-        this.append(run, start, length);
+        this.append(run, start, end);
         this.pop(pushed);
         return Walk.CONTINUE;
     }

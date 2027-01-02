@@ -121,6 +121,13 @@ class TextLayoutTest {
     }
 
     @Test
+    void codesOutsideOfTheWrittenPartAreIgnored() {
+        var out = new LegacyFormatter(SCHEMA, false);
+        out.write("§ca§cb", 2, 4);
+        assertEquals(List.of(span("a", PLAIN)), spans(out.build()));
+    }
+
+    @Test
     void codesHoldUntilTheNextOrReset() {
         Node node = Node.text("§cred §agreen§r plain");
         assertEquals(
